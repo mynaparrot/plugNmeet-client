@@ -171,8 +171,11 @@ export const ensureWhiteboardSurface = async (): Promise<string | null> => {
   if (isActiveSharedNotePad && !isSharedNotepadDocked) {
     store.dispatch(updateIsActiveSharedNotePad(false));
   }
-  // A board that has to be opened keeps moving after the canvas exists.
+  // A board that has to be opened keeps moving after the canvas exists. The room
+  // metadata broadcast can already have flagged the board active while its lazy
+  // bundle is still loading, so readiness is judged by the mount, not the flag.
   const wasActive = store.getState().bottomIconsActivity.isActiveWhiteboard;
+  const wasMounted = boardMounted();
   const openedAt = Date.now();
   if (!wasActive) {
     store.dispatch(updateIsActiveWhiteboard(true));
@@ -182,14 +185,14 @@ export const ensureWhiteboardSurface = async (): Promise<string | null> => {
   // the paint probe may be written to.
   const ready = await waitForCanvas();
   if (!ready) {
-    return 'The whiteboard is not open on this device right now.';
+    return 'The whiteboard is not open on this device right now; retry the same drawing tool once without unlocking the board.';
   }
 
-  if (!wasActive) {
+  if (!wasMounted) {
     await settleOpen(openedAt);
     // The canvas may have been remounted or re-scoped while it settled.
     if (!boardMounted() || !(await verifyCanvasPaintReady())) {
-      return 'The whiteboard is not open on this device right now.';
+      return 'The whiteboard is not open on this device right now; retry the same drawing tool once without unlocking the board.';
     }
   }
   return null;

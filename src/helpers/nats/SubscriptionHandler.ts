@@ -342,8 +342,11 @@ export default class SubscriptionHandler {
 
     // AI agent
     [NatsMsgServerToClientEvents.AI_AGENT_STATE]: (p) => this._handleAIAgent.handleState(p.msg),
-    [NatsMsgServerToClientEvents.AI_AGENT_TOOL_CALL]: (p) =>
-      this._handleAIAgent.handleToolCall(p.msg),
+    // Fire-and-forget: the dispatcher queues tool calls itself, and awaiting one here would stall
+    // this consumer (e.g. the session-data fetch it triggers).
+    [NatsMsgServerToClientEvents.AI_AGENT_TOOL_CALL]: (p) => {
+      void this._handleAIAgent.handleToolCall(p.msg);
+    },
   };
 
   /**
@@ -366,17 +369,19 @@ export default class SubscriptionHandler {
       if (typeof dec === 'undefined') return;
       value = dec;
     }
-    // Decompress the gzip'd session-data payload (after decrypt) so both
-    // controllers receive raw Yjs update bytes.
-    try {
-      value = decompress(value);
-    } catch (e) {
-      console.warn('session-data payload is not valid gzip; dropping', {
-        dataType: header.dataType,
-        key: header.key,
-        error: e,
-      });
-      return;
+    // Decompress the gzip'd session-data payload (after decrypt) so both controllers receive raw Yjs update bytes.
+    // An empty payload means "no data stored yet", which is not an error.
+    if (value && value.length > 0) {
+      try {
+        value = decompress(value);
+      } catch (e) {
+        console.warn('session-data payload is not valid gzip; dropping', {
+          dataType: header.dataType,
+          key: header.key,
+          error: e,
+        });
+        return;
+      }
     }
     if (header.dataType === SessionDataType.WHITEBOARD) {
       getWhiteboardController().handleSessionDataResponse(header, value);

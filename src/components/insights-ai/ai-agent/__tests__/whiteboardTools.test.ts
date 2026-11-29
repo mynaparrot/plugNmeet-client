@@ -1603,10 +1603,18 @@ describe('ensureBoardOpen', () => {
       ...buildRoomState(),
       bottomIconsActivity: { isActiveWhiteboard: false, isActiveSharedNotePad: false },
     };
+    // A closed board has no canvas: it mounts a moment after the tool arrives.
+    const api = board.api;
+    board.api = null;
+    board.controller.getSnapshot.mockReturnValue(null);
 
     const pending = executeWhiteboardWriteContentTool({ blocks: [{ text: 'hello' }] });
+    setTimeout(() => {
+      board.api = api;
+      board.controller.getSnapshot.mockReturnValue({ fileId: 'default', page: 1 });
+    }, 120);
 
-    // The canvas is already ready, but the board is still settling.
+    // The canvas is ready early, but the board is still settling.
     await vi.advanceTimersByTimeAsync(OPEN_SETTLE_MS - 200);
     expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
 
@@ -1664,6 +1672,36 @@ describe('ensureBoardOpen', () => {
 
     expect(result.ok).toBe(true);
     expect(dispatch).toHaveBeenCalledWith(updateIsActiveWhiteboard(true));
+    vi.useRealTimers();
+  });
+
+  it('still waits for the settle window when the room metadata already marked the board active', async () => {
+    vi.useFakeTimers();
+    // The room broadcast flips `isActiveWhiteboard` a moment before the tool
+    // arrives, while the lazy bundle is still loading: the flag is not readiness.
+    roomState.current = {
+      ...buildRoomState(),
+      bottomIconsActivity: { isActiveWhiteboard: true, isActiveSharedNotePad: false },
+    };
+    const api = board.api;
+    board.api = null;
+    board.controller.getSnapshot.mockReturnValue(null);
+
+    const pending = executeWhiteboardWriteContentTool({ blocks: [{ text: 'hello' }] });
+    setTimeout(() => {
+      board.api = api;
+      board.controller.getSnapshot.mockReturnValue({ fileId: 'default', page: 1 });
+    }, 120);
+
+    await vi.advanceTimersByTimeAsync(OPEN_SETTLE_MS - 200);
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(400);
+    const result = await pending;
+
+    expect(result.ok).toBe(true);
+    expect(board.controller.applyExternalElements).toHaveBeenCalledTimes(1);
+    expect(dispatch).not.toHaveBeenCalledWith(updateIsActiveWhiteboard(true));
     vi.useRealTimers();
   });
 
