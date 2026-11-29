@@ -27,7 +27,7 @@
     "@nats-io/jetstream": "3.4.0",
     "@nats-io/nats-core": "3.4.0",
     "@reduxjs/toolkit": "2.14.0",
-    "@sapphi-red/web-noise-suppressor": "0.4.1",
+    "@sapphi-red/web-noise-suppressor": "0.4.2",
     "@twilio/video-processors": "3.2.1",
     "axios": "1.21.1",
     "clsx": "2.1.1",
