@@ -20,9 +20,12 @@ const PATH_MAX_SEGMENT_STEPS = 12;
 /** Bounds the whole motion so a dense path cannot run for minutes. */
 const MAX_MOTION_POINTS = 320;
 
-/** Automatic cues are shorter than a deliberate `whiteboard_laser_point`. */
-const TRACE_DURATION_MS = 1100;
-const TRACE_HOLD_MS = 250;
+/**
+ * An automatic cue outlives the sentence that introduces it (2.6s total), so
+ * the trail is still on the board while the agent reads what it wrote.
+ */
+const TRACE_DURATION_MS = 2000;
+const TRACE_HOLD_MS = 600;
 /** Tighter than the pointing tool's loop, so a large drawing stays in frame. */
 const TRACE_PADDING = Math.min(CIRCLE_PADDING, 18);
 const TRACE_SWEEP_STEPS = 16;
