@@ -916,6 +916,7 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
           theme={theme}
           name="plugNmeet whiteboard"
           aiEnabled={canEdit}
+          ui={{ disabled: { minimap: true } }}
           UIOptions={{
             canvasActions: {
               loadScene: false,

@@ -66,8 +66,10 @@ const RENEW_TOKEN_FREQUENT = 3 * 60 * 1000,
   // 5s per-server handshake timeout instead of the 20s SDK default, so a
   // stalled proxy/cloudflare connection fails over to the next WS URL quickly
   INITIAL_CONNECT_TIMEOUT = 5000,
-  // full passes over the WS URL list before giving up; `waitOnFirstConnect`
-  // would loop forever and keep servers dropped during a failed pass out of play
+  // full passes over the WS URL list before giving up. `waitOnFirstConnect`
+  // retries without limit (only a repeated auth failure stops it) and the SDK
+  // gives no handle to cancel a dial, so a leave during the wait would still
+  // connect afterwards
   MAX_INITIAL_CONNECT_ATTEMPTS = 3,
   // warn about a drop early, but keep media/UI untouched for the full grace
   // period the server uses before it marks the user offline
@@ -118,6 +120,8 @@ export default class ConnectNats {
   // be re-created once approved (new token with different permissions)
   private _connectedInWaitingRoom = false;
   private _isReconnectingForApproval = false;
+  // bumped by every openConn/endSession so a dial that finishes late knows the session it was started for is gone
+  private connectGeneration = 0;
 
   // state setters
   private readonly _setErrorState: Dispatch<IErrorPageProps>;
@@ -320,6 +324,8 @@ export default class ConnectNats {
    * first and the already-running periodic tasks are kept as they are.
    */
   public openConn = async (isReconnect = false): Promise<boolean> => {
+    const generation = ++this.connectGeneration;
+
     if (isReconnect) {
       this._isReconnectingForApproval = true;
       this.messageQueue.setIsConnected(false);
@@ -341,16 +347,29 @@ export default class ConnectNats {
       }
     }
 
+    let nc: NatsConnection;
     try {
-      this._nc = await this.connectWithRetry();
-      this.messageQueue.setNc(this._nc);
-      console.info(`connected ${this._nc.getServer()}`);
+      nc = await this.connectWithRetry();
     } catch (e) {
+      // the session ended while we were dialing; nobody is waiting for this
+      if (generation !== this.connectGeneration) {
+        return false;
+      }
       this._isReconnectingForApproval = false;
       console.error(e);
       this.setErrorStatus(i18n.t('notifications.nats-error-title'), formatNatsError(e));
       return false;
     }
+
+    // leaving during the dial must not publish a ghost "online" connection
+    if (generation !== this.connectGeneration) {
+      void nc.close();
+      return false;
+    }
+
+    this._nc = nc;
+    this.messageQueue.setNc(nc);
+    console.info(`connected ${nc.getServer()}`);
 
     if (!isReconnect) {
       this._setRoomConnectionStatusState('receiving-data');
@@ -401,6 +420,9 @@ export default class ConnectNats {
   };
 
   public endSession = async (msg: string, backToMainRoom?: boolean) => {
+    // invalidate a connect that is still dialing, so it cannot come online after the user has left
+    this.connectGeneration++;
+
     // Hybrid mode: tell the native host to release its LiveKit publisher + media
     // (no-op in a regular browser)
     teardownNativePublisher();
