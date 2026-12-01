@@ -135,6 +135,20 @@ describe('notepad_write', () => {
     vi.useRealTimers();
   });
 
+  it('defaults mode to append when the model omits it', async () => {
+    setNotepadFeatures({ isAllow: true, isActive: true });
+
+    const res = await executeNotepadWriteTool({ markdown: '### Quick Review' });
+
+    expect(controller.applyExternalWrite).toHaveBeenCalledWith(
+      'append',
+      '### Quick Review',
+      undefined,
+      undefined,
+    );
+    expect(res).toMatchObject({ ok: true, length: 12, mode: 'append' });
+  });
+
   it('reopens a docked pad that another side panel had replaced', async () => {
     setNotepadFeatures(
       { isAllow: true, isActive: true },

@@ -128,7 +128,9 @@ const blockSummary = (block: NotepadBlockSummary, author: 'agent' | 'participant
 export const executeNotepadWriteTool = async (
   args: Record<string, unknown>,
 ): Promise<Record<string, unknown>> => {
-  const { mode, markdown, heading, block_id } = args;
+  const { markdown, heading, block_id } = args;
+  // The model often omits `mode`; appending is the safe, expected default.
+  const mode = args.mode === undefined || args.mode === '' ? 'append' : args.mode;
 
   if (!isWriteMode(mode)) {
     return {
