@@ -425,20 +425,34 @@
               <label class="switch">
                 <input type="checkbox" id="allow_web_fetch" />
                 <span class="track"><span class="thumb"></span></span>
-                <span class="switch-text">Web fetch<small>Approved HTTPS pages</small></span>
+                <span class="switch-text">Web fetch<small>Read approved external links</small></span>
               </label>
             </div>
 
-            <div id="knowledge-fields" class="grid grid-2" style="margin-top: 12px" hidden>
-              <div class="field">
-                <label for="allowed_knowledge_urls">Allowed knowledge URLs</label>
-                <textarea id="allowed_knowledge_urls" rows="3" placeholder="https://docs.example.com/api/"></textarea>
-                <p class="sub">One HTTPS prefix per line. The agent can only fetch these pages.</p>
+            <div id="knowledge-fields" style="margin-top: 12px" hidden>
+              <div class="mcp-card">
+                <div class="mcp-head">
+                  <strong>Knowledge sources</strong>
+                  <span class="sub">External links, up to 32</span>
+                </div>
+                <div id="knowledge-url-list"></div>
+                <div class="input-row" style="margin-top: 10px">
+                  <button class="btn-mini" type="button" id="add-knowledge-url">Add URL</button>
+                </div>
               </div>
-              <div class="field">
-                <label for="knowledge_cache_ttl_seconds">Knowledge cache TTL (seconds)</label>
-                <input type="number" id="knowledge_cache_ttl_seconds" min="60" max="86400" value="3600" />
-                <p class="sub">60 – 86400 seconds.</p>
+              <div class="grid grid-2" style="margin-top: 12px">
+                <div class="field">
+                  <label for="knowledge_cache_ttl_seconds">Knowledge cache TTL (seconds)</label>
+                  <input type="number" id="knowledge_cache_ttl_seconds" min="60" max="86400" value="3600" />
+                  <p class="sub">60 – 86400 seconds.</p>
+                </div>
+                <div class="field">
+                  <label>How it works</label>
+                  <p class="sub">
+                    Each HTTPS page or prefix is fetched by the agent. Add a full external link to let the
+                    agent read that single page, or an origin/path prefix to allow every page below it.
+                  </p>
+                </div>
               </div>
             </div>
           </section>

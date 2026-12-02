@@ -818,6 +818,11 @@ textarea:focus {
   color: var(--brand-strong);
 }
 
+.btn-mini:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .segmented {
   display: inline-flex;
   gap: 2px;
@@ -1122,6 +1127,10 @@ textarea:focus {
 
 .mcp-card + .mcp-card {
   margin-top: 10px;
+}
+
+.knowledge-row + .knowledge-row {
+  margin-top: 8px;
 }
 
 .mcp-head {

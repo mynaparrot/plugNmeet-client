@@ -666,8 +666,50 @@
       updatePreview();
     }
 
+    const KNOWLEDGE_URL_LIMIT = 32;
+
+    function knowledgeRow(url = '') {
+      const row = document.createElement('div');
+      row.className = 'knowledge-row input-row';
+      const input = document.createElement('input');
+      input.type = 'url';
+      input.className = 'knowledge-url';
+      input.placeholder = 'https://docs.example.com/api/';
+      input.value = url;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn-mini';
+      remove.dataset.removeKnowledgeUrl = '';
+      remove.textContent = 'Remove';
+      row.append(input, remove);
+      return row;
+    }
+
+    function addKnowledgeUrl(url) {
+      const list = $('knowledge-url-list');
+      if (list.children.length >= KNOWLEDGE_URL_LIMIT) return;
+      list.append(knowledgeRow(url));
+    }
+
+    function resetKnowledgeUrls() {
+      const list = $('knowledge-url-list');
+      list.replaceChildren();
+      addKnowledgeUrl();
+    }
+
+    const knowledgeUrls = () =>
+      Array.from(document.querySelectorAll('#knowledge-url-list .knowledge-url'))
+        .map((input) => input.value.trim())
+        .filter(Boolean);
+
     function syncWebFetch() {
-      $('knowledge-fields').hidden = !$('allow_web_fetch').checked;
+      const enabled = $('allow_web_fetch').checked;
+      $('knowledge-fields').hidden = !enabled;
+      if (enabled && !$('knowledge-url-list').children.length) {
+        addKnowledgeUrl();
+      }
+      $('add-knowledge-url').disabled =
+        $('knowledge-url-list').children.length >= KNOWLEDGE_URL_LIMIT;
       updatePreview();
     }
 
@@ -837,7 +879,7 @@
       features.speaking_rate = Number($('speaking_rate').value);
 
       if (features.allow_web_fetch) {
-        const urls = csv('allowed_knowledge_urls');
+        const urls = knowledgeUrls();
         if (!urls.length) {
           throw new Error('Add at least one HTTPS knowledge URL, or turn off web fetch.');
         }
@@ -1063,6 +1105,21 @@
       input.addEventListener('change', updatePreview);
     });
     $('allow_web_fetch').addEventListener('change', syncWebFetch);
+    $('add-knowledge-url').addEventListener('click', () => {
+      addKnowledgeUrl();
+      syncWebFetch();
+    });
+    $('knowledge-url-list').addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-remove-knowledge-url]');
+      if (!btn) return;
+      const list = $('knowledge-url-list');
+      if (list.children.length > 1) {
+        btn.parentElement.remove();
+      } else {
+        list.querySelector('.knowledge-url').value = '';
+      }
+      syncWebFetch();
+    });
     $('byok_enabled').addEventListener('change', syncByok);
     $('avatar_enabled').addEventListener('change', syncAvatar);
     $('speaking_rate').addEventListener('input', () => {
@@ -1188,6 +1245,7 @@
         document.querySelectorAll('[data-preset]').forEach((b) => b.classList.remove('active'));
         $('hero-agent-name').textContent = $('agent_display_name').value.trim() || 'AI Assistant';
         syncRoomMode();
+        resetKnowledgeUrls();
         syncWebFetch();
         syncByok();
         syncAvatar();
