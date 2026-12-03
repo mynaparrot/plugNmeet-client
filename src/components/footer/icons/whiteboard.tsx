@@ -70,6 +70,7 @@ const WhiteboardIcon = () => {
 
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   const debouncedSendRequest = useCallback(
+    // eslint-disable-next-line react/use-memo
     debounce(async (isActive: boolean) => {
       const currentRoom = store.getState().session.currentRoom;
       const isVisible = currentRoom.metadata?.roomFeatures?.whiteboardFeatures?.visible;

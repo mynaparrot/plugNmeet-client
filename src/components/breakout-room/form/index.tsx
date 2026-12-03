@@ -122,7 +122,7 @@ const FromElems = ({ createBreakoutRooms, isLoading, setMessage }: IFromElemsPro
   useEffect(() => {
     // Sync users state with participants from the store
     setUsers(mergeUsersWithPreassigned(participants, users, preassignedUsers));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [participants]);
 
   // if room number decreases then we'll reset otherwise user will be missing
@@ -224,18 +224,15 @@ const FromElems = ({ createBreakoutRooms, isLoading, setMessage }: IFromElemsPro
     ) {
       return;
     }
-    const newUsers = users.map((user) => {
-      if (user.id === droppedUser.id) {
-        user.roomId = droppedUser.roomId;
-      }
-      return user;
-    });
+    const newUsers = users.map((user) =>
+      user.id === droppedUser.id ? { ...user, roomId: droppedUser.roomId } : user,
+    );
 
     setUsers(newUsers);
     if (enableAiAgent && droppedUser.roomId > 0) {
       syncRoomAiContexts(newUsers, droppedUser.roomId);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [droppedUser]); // users/enableAiAgent are intentionally omitted
 
   const randomSelection = () => {

@@ -95,7 +95,7 @@ export const useMediaDevices = () => {
         }
       } catch {}
     }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const disableWebcam = useCallback(() => {

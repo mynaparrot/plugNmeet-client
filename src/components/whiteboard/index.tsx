@@ -702,7 +702,7 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
       void navigation.startBootstrap(runInitialNavigation, releaseTransitionLock);
     }, 50);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [excalidrawAPI]);
 
   // Effect for page or file changes
@@ -754,6 +754,7 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
 
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   const onPointerUpdate = useCallback(
+    // eslint-disable-next-line react/use-memo
     throttle(
       (payload: {
         pointer: CollaboratorPointer;
@@ -838,7 +839,7 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
         onReadyExcalidrawAPI(api);
       }
     },
-    // oxlint-disable-next-line eslint-plugin-react-hooks/exhaustive-deps
+    // oxlint-disable-next-line eslint-plugin-react-hooks/exhaustive-deps, react/memo-dependencies
     [],
   );
 

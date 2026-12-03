@@ -116,7 +116,7 @@ const AudioDevicePicker = ({
     return () => {
       disposed = true;
     };
-    //eslint-disable-next-line react-hooks/exhaustive-deps
+    //eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [refreshKey]);
 
   // The meter tests ONLY the selected mic: selecting a row opens its

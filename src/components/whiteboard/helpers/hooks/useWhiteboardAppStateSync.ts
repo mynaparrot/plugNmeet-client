@@ -142,7 +142,7 @@ const useWhiteboardAppStateSync = ({
     return () => {
       debouncedSync.cancel();
     };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [isFollowing, isPresenter, refreshWhiteboardSignal]);
 
   /** For presenter */
