@@ -10,6 +10,7 @@ import { IMediaDevice } from '../store/slices/interfaces/roomSettings';
 import sanitizeHtml from 'sanitize-html';
 import { RecorderBotOptions, RoomCreateFeatures } from 'plugnmeet-protocol-js';
 import { PnmConnectionQuality } from './livekit/ConnectionQualityMonitor';
+import { isAIAgentSessionRoom } from './aiAgentSession';
 
 export type inputMediaDeviceKind = 'audio' | 'video' | 'both';
 
@@ -123,14 +124,20 @@ export const getCappedResolutions = <T extends string>(
   return idx < 0 ? keys : keys.slice(idx);
 };
 
+// An AI agent session is a 1-on-1 conversation that always runs on speech, so
+// a stored preset from an earlier room or the host default can't override it.
 export const getAudioPresetName = () => {
+  const state = store.getState();
+  if (isAIAgentSessionRoom(state.session.currentRoom?.metadata)) {
+    return 'speech';
+  }
   const configured = validPreset(
-    getConfigValue<string>('defaultAudioPreset', 'music', 'DEFAULT_AUDIO_PRESET'),
+    getConfigValue<string>('defaultAudioPreset', '', 'DEFAULT_AUDIO_PRESET'),
     AUDIO_PRESET_KEYS,
     'music',
   );
   return validPreset(
-    store.getState().roomSettings.microphoneConfig.audioPreset,
+    state.roomSettings.microphoneConfig.audioPreset,
     AUDIO_PRESET_KEYS,
     configured,
   );

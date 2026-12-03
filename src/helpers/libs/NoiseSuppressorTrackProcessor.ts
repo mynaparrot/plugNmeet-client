@@ -307,8 +307,10 @@ class NoiseSuppressorTrackProcessor implements TrackProcessor<
   }
 
   /**
-   * Turns off browser noise suppression / voice isolation on the raw capture
-   * track. `applyConstraints` replaces the whole constraint set, so the full
+   * Turns off browser noise suppression on the raw capture track.
+   * `voiceIsolation` is left to LiveKit's default (near-field speaker
+   * isolation) so it does not stack stationary-noise suppression on GTCRN.
+   * `applyConstraints` replaces the whole constraint set, so the full
    * original is spread back in first to keep echo cancellation, AGC and the
    * selected device intact.
    */
@@ -324,7 +326,6 @@ class NoiseSuppressorTrackProcessor implements TrackProcessor<
     await track.applyConstraints({
       ...this.originalConstraints,
       noiseSuppression: false,
-      voiceIsolation: false,
     } as MediaTrackConstraints);
     this.suppressed = true;
   }

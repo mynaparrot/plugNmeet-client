@@ -129,7 +129,6 @@ describe('capture constraint lifecycle', () => {
       autoGainControl: true,
       sampleRate: 48000,
       noiseSuppression: false,
-      voiceIsolation: false,
       deviceId: 'dev-1',
     });
   });
@@ -476,7 +475,6 @@ describe('device switch and restart', () => {
       echoCancellation: true,
       autoGainControl: true,
       noiseSuppression: false,
-      voiceIsolation: false,
       deviceId: 'dev-2',
     });
 
