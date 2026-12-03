@@ -409,8 +409,19 @@ const MicrophoneIcon = () => {
     if (!ready) {
       return;
     }
+    // Set first so a re-render cannot fire a duplicate request in flight.
     notifiedSessionIdRef.current = sessionId;
-    void sendAIAgentContext('participant_ready', 'participant_ready');
+    sendAIAgentContext('participant_ready', 'participant_ready')
+      .then((res) => {
+        if (!res.status && notifiedSessionIdRef.current === sessionId) {
+          notifiedSessionIdRef.current = '';
+        }
+      })
+      .catch(() => {
+        if (notifiedSessionIdRef.current === sessionId) {
+          notifiedSessionIdRef.current = '';
+        }
+      });
   }, [
     agent,
     roomMetadata,

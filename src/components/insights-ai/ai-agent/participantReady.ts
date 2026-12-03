@@ -1,3 +1,5 @@
+import { AIAgentRuntimeState } from 'plugnmeet-protocol-js';
+
 import { isAIAgentSessionRoom } from '../../../helpers/aiAgentSession';
 import type { IAIAgentState } from '../../../store/slices/interfaces/aiAgent';
 import type { IRoomMetadata } from '../../../store/slices/interfaces/session';
@@ -24,6 +26,8 @@ export const shouldNotifyParticipantReady = (gate: IParticipantReadyGate): boole
     !!sessionId &&
     gate.notifiedSessionId !== sessionId &&
     isAIAgentRunning(gate.agent) &&
+    // A connecting agent is still preparing its knowledge, so it cannot greet yet.
+    gate.agent?.state !== AIAgentRuntimeState.AI_AGENT_RUNTIME_STATE_CONNECTING &&
     isAIAgentSessionRoom(gate.roomMetadata) &&
     !gate.isObserver &&
     !gate.isRecorder &&

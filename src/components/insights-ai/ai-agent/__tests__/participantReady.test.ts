@@ -60,6 +60,19 @@ describe('shouldNotifyParticipantReady', () => {
     expect(shouldNotifyParticipantReady(gate({ notifiedSessionId: 's0' }))).toBe(true);
   });
 
+  it('waits until the agent finished connecting', () => {
+    expect(
+      shouldNotifyParticipantReady(
+        gate({ agent: agent({ state: AIAgentRuntimeState.AI_AGENT_RUNTIME_STATE_CONNECTING }) }),
+      ),
+    ).toBe(false);
+    expect(
+      shouldNotifyParticipantReady(
+        gate({ agent: agent({ state: AIAgentRuntimeState.AI_AGENT_RUNTIME_STATE_LISTENING }) }),
+      ),
+    ).toBe(true);
+  });
+
   it('ignores a stopped agent, or a room that is not an AI session room', () => {
     expect(
       shouldNotifyParticipantReady(
