@@ -112,6 +112,7 @@ const TOOL_LABELS: Record<string, string> = {
   send_ai_chat_message: 'ai-agent.tool.sending-chat-message',
   publish_chat_message: 'ai-agent.tool.sending-chat-message',
   fetch_external_knowledge: 'ai-agent.tool.searching-knowledge-base',
+  prepare_knowledge: 'ai-agent.tool.preparing-knowledge',
   record_learning_progress: 'ai-agent.tool.recording-progress',
   get_room_info: 'ai-agent.tool.checking-room-info',
   set_workspace_lock: 'ai-agent.tool.updating-workspace-lock',

@@ -247,6 +247,7 @@ describe('ai agent status model', () => {
     expect(formatAIAgentToolName('send_ai_chat_message')).toBe(
       'ai-agent.tool.sending-chat-message',
     );
+    expect(formatAIAgentToolName('prepare_knowledge')).toBe('ai-agent.tool.preparing-knowledge');
   });
 
   it('drops the internal namespace of an external tool', () => {

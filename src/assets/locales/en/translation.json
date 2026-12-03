@@ -1281,6 +1281,7 @@
       "checking-poll-results": "Checking poll results",
       "sending-chat-message": "Sending chat message",
       "searching-knowledge-base": "Searching knowledge base",
+      "preparing-knowledge": "Preparing lesson materials…",
       "recording-progress": "Recording progress",
       "checking-room-info": "Checking room info",
       "updating-workspace-lock": "Updating workspace lock",
