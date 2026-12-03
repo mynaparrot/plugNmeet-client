@@ -248,6 +248,13 @@ describe('ai agent status model', () => {
       'ai-agent.tool.sending-chat-message',
     );
     expect(formatAIAgentToolName('prepare_knowledge')).toBe('ai-agent.tool.preparing-knowledge');
+    expect(formatAIAgentToolName('evaluate_speech')).toBe('ai-agent.tool.evaluating-speech');
+    expect(formatAIAgentToolName('manage_user_wait_clock')).toBe(
+      'ai-agent.tool.adjusting-wait-timer',
+    );
+    expect(formatAIAgentToolName('configure_speech_to_text')).toBe(
+      'ai-agent.tool.configuring-transcription',
+    );
   });
 
   it('drops the internal namespace of an external tool', () => {

@@ -122,9 +122,11 @@ const TOOL_LABELS: Record<string, string> = {
   create_breakout_rooms: 'ai-agent.tool.managing-breakout-rooms',
   manage_breakout_rooms: 'ai-agent.tool.managing-breakout-rooms',
   manage_participants: 'ai-agent.tool.managing-participants',
+  evaluate_speech: 'ai-agent.tool.evaluating-speech',
   configure_speech_to_text: 'ai-agent.tool.configuring-transcription',
   configure_chat_translation: 'ai-agent.tool.configuring-translation',
   configure_meeting_summarization: 'ai-agent.tool.configuring-summarization',
+  manage_user_wait_clock: 'ai-agent.tool.adjusting-wait-timer',
 };
 
 /** Drops the internal `pnm_` / `ext_<server>_` namespace so only the action stays. */

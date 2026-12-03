@@ -1294,9 +1294,11 @@
       "updating-recording": "Updating recording",
       "managing-breakout-rooms": "Managing breakout rooms",
       "managing-participants": "Managing participants",
+      "evaluating-speech": "Evaluating speech",
       "configuring-transcription": "Configuring transcription",
       "configuring-translation": "Configuring translation",
-      "configuring-summarization": "Configuring summarization"
+      "configuring-summarization": "Configuring summarization",
+      "adjusting-wait-timer": "Adjusting wait timer"
     },
     "errors": {
       "only-admin": "Only admin can perform this task.",
