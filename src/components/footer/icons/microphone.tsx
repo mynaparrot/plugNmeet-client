@@ -40,6 +40,7 @@ import { MicrophoneOff } from '../../../assets/Icons/MicrophoneOff';
 import { PlusIcon } from '../../../assets/Icons/PlusIcon';
 import { CloseIconSVG } from '../../../assets/Icons/CloseIconSVG';
 import { useMicrophoneActivity } from './hooks/useMicrophoneActivity';
+import { usePushToTalk } from './hooks/usePushToTalk';
 import {
   isHybridMode,
   publishNativeMedia,
@@ -105,6 +106,17 @@ const MicrophoneIcon = () => {
     [isObserver, isAdmin, isMicLock, defaultLock],
   );
 
+  const { isPushToTalkActive, cancelPushToTalk } = usePushToTalk({
+    currentRoom,
+    isActiveMicrophone,
+    isMicMuted,
+    isLocked,
+    isRecorder,
+    isDesktop: showTooltip,
+    hybrid,
+    nativeAvailable,
+  });
+
   // for change in mic lock setting
   // NOTE: native lock handled in useHybridLockForwarder (nativeBridge/hooks.ts)
   useEffect(() => {
@@ -166,6 +178,12 @@ const MicrophoneIcon = () => {
     if (hybrid && !nativeAvailable) {
       return t('footer.icons.native-publisher-unavailable');
     }
+    if (isPushToTalkActive) {
+      return t('footer.icons.push-to-talk-active');
+    }
+    if (isActiveMicrophone && isMicMuted && showTooltip && !isLocked) {
+      return t('footer.menus.unmute-microphone-ptt');
+    }
     if (!isActiveMicrophone && !isLocked) {
       return t('footer.icons.start-microphone-sharing');
     } else if (!isActiveMicrophone && isLocked) {
@@ -178,6 +196,12 @@ const MicrophoneIcon = () => {
       return t('footer.menus.unmute-microphone');
     }
   };
+
+  // A manual click takes over from push-to-talk, so releasing Space must not undo it.
+  const onMicClick = useCallback(() => {
+    cancelPushToTalk();
+    void manageMic();
+  }, [cancelPushToTalk, manageMic]);
 
   const reportNoiseSuppressionFailure = useCallback(() => {
     dispatch(updateMicrophoneConfig({ noiseSuppression: false }));
@@ -462,12 +486,24 @@ const MicrophoneIcon = () => {
   return (
     <>
       <div className={wrapperClasses}>
-        {showMutedTooltip && (
+        {isPushToTalkActive && (
+          <div className="pointer-events-none absolute z-20 -start-3 rtl:microphone-rtl-left bottom-[48px] 3xl:bottom-[55px]">
+            <div className="w-max bg-Gray-50 dark:bg-dark-secondary2 border border-Green-300 dark:border-Green-700 rounded-lg shadow-lg px-3.5 py-2 flex items-center gap-2">
+              <Microphone classes={'h-4 3xl:h-5 w-auto text-Green-600 dark:text-Green-400'} />
+              <p className="text-sm text-gray-900 dark:text-white">
+                {t('footer.icons.push-to-talk-active')}
+              </p>
+            </div>
+          </div>
+        )}
+        {showMutedTooltip && !isPushToTalkActive && (
           <div className="micro-muted-tooltip tooltip-left absolute -start-3 rtl:microphone-rtl-left bottom-[48px] 3xl:bottom-[55px]">
             <div className="inner w-max bg-Gray-50 dark:bg-dark-secondary2 rounded-lg shadow-lg px-4 pe-6 py-4 flex items-center gap-2 relative">
               <MicrophoneOff classes={'h-4 3xl:h-5 w-auto text-Red-600 dark:text-Red-200'} />
               <p className="text-sm text-gray-900 dark:text-white">
-                {t('footer.icons.you-are-muted')}
+                {showTooltip && !isLocked
+                  ? t('footer.icons.you-are-muted-ptt')
+                  : t('footer.icons.you-are-muted')}
               </p>
               <button
                 className="text-gray-950 dark:text-white absolute cursor-pointer top-1 end-1"
@@ -482,7 +518,7 @@ const MicrophoneIcon = () => {
           <button
             type="button"
             className={iconDivClasses}
-            onClick={manageMic}
+            onClick={onMicClick}
             aria-label={getTooltipText()}
           >
             <span className="tooltip tooltip-left -start-3 rtl:microphone-rtl-left">
