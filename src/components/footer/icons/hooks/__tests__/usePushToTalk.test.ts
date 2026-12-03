@@ -23,9 +23,11 @@ const flushMicrotasks = async () => {
 
 const createFakeTarget = () => {
   const listeners = new Map<string, ((event: unknown) => void)[]>();
+  const options = new Map<string, unknown>();
   return {
-    addEventListener: (type: string, handler: (event: unknown) => void) => {
+    addEventListener: (type: string, handler: (event: unknown) => void, opts?: unknown) => {
       listeners.set(type, [...(listeners.get(type) ?? []), handler]);
+      options.set(type, opts);
     },
     removeEventListener: (type: string, handler: (event: unknown) => void) => {
       listeners.set(
@@ -33,6 +35,7 @@ const createFakeTarget = () => {
         (listeners.get(type) ?? []).filter((item) => item !== handler),
       );
     },
+    listenerOptions: (type: string) => options.get(type),
     emit: (type: string, event: unknown = {}) => {
       for (const handler of listeners.get(type) ?? []) {
         handler(event);
@@ -61,6 +64,7 @@ const stubDocument = ({
 
 const createKeyDown = (overrides: Record<string, unknown> = {}) => {
   const preventDefault = vi.fn();
+  const stopPropagation = vi.fn();
   const target = fakeElement();
   const event = {
     code: 'Space',
@@ -72,9 +76,10 @@ const createKeyDown = (overrides: Record<string, unknown> = {}) => {
     target,
     composedPath: () => [target],
     preventDefault,
+    stopPropagation,
     ...overrides,
   } as unknown as KeyboardEvent;
-  return { event, preventDefault };
+  return { event, preventDefault, stopPropagation };
 };
 
 const setup = (overrides: Partial<PushToTalkInputs> = {}) => {
@@ -188,7 +193,6 @@ describe('shouldIgnorePushToTalkTarget', () => {
     ['textarea', fakeElement({ inside: true })],
     ['contenteditable', fakeElement({ editable: true })],
     ['button', fakeElement({ inside: true })],
-    ['excalidraw', fakeElement({ inside: true })],
   ])('ignores the event when the target is inside %s', (_name, target) => {
     const { event } = createKeyDown({ target, composedPath: () => [target] });
     expect(shouldIgnorePushToTalkTarget(event)).toBe(true);
@@ -298,6 +302,51 @@ describe('PushToTalkController', () => {
     fakeWindow.emit('keyup', { code: 'Space' });
     expect(mute).toHaveBeenCalledTimes(1);
     expect(controller.isHeld).toBe(false);
+  });
+
+  it('listens in the capture phase and stops the event only when it takes the press', () => {
+    const { controller, unmute } = setup();
+    const fakeWindow = createFakeTarget();
+    const fakeDocument = { ...createFakeTarget(), hidden: false };
+    bindPushToTalkListeners(
+      controller,
+      fakeWindow as unknown as Window,
+      fakeDocument as unknown as Document,
+    );
+
+    expect(fakeWindow.listenerOptions('keydown')).toEqual({ capture: true });
+
+    const taken = createKeyDown();
+    fakeWindow.emit('keydown', taken.event);
+    expect(unmute).toHaveBeenCalledTimes(1);
+    expect(taken.stopPropagation).toHaveBeenCalledTimes(1);
+
+    // A press push-to-talk ignores must keep bubbling to the editor underneath.
+    const ignored = createKeyDown({ target: fakeElement({ inside: true }) });
+    fakeWindow.emit('keydown', ignored.event);
+    expect(ignored.stopPropagation).not.toHaveBeenCalled();
+  });
+
+  it('takes Space while the whiteboard canvas is focused', () => {
+    const { controller, unmute, mute } = setup();
+    const fakeWindow = createFakeTarget();
+    const fakeDocument = { ...createFakeTarget(), hidden: false };
+    bindPushToTalkListeners(
+      controller,
+      fakeWindow as unknown as Window,
+      fakeDocument as unknown as Document,
+    );
+
+    // The canvas element itself is not interactive, so it no longer opts out.
+    const canvas = fakeElement();
+    fakeWindow.emit(
+      'keydown',
+      createKeyDown({ target: canvas, composedPath: () => [canvas] }).event,
+    );
+    expect(unmute).toHaveBeenCalledTimes(1);
+
+    fakeWindow.emit('keyup', { code: 'Space' });
+    expect(mute).toHaveBeenCalledTimes(1);
   });
 
   it('re-mutes on window blur and on a hidden document so the mic cannot stay open', () => {

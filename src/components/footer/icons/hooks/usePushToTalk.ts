@@ -13,7 +13,6 @@ const PUSH_TO_TALK_IGNORE_SELECTOR = [
   'summary',
   '[contenteditable="true"]',
   '[contenteditable=""]',
-  '.excalidraw',
   '[role="textbox"]',
   '[role="searchbox"]',
   '[role="combobox"]',
@@ -127,14 +126,15 @@ export class PushToTalkController {
     return this.held;
   }
 
-  handleKeyDown(event: KeyboardEvent): void {
+  /** Returns true when the event was consumed by push-to-talk. */
+  handleKeyDown(event: KeyboardEvent): boolean {
     const hasCommandModifier = event.ctrlKey || event.altKey || event.metaKey;
 
     // A command shortcut (ctrl+alt+m, ctrl+alt+o, ...) while Space is held takes over the
     // mic; drop the hold so the following keyup cannot fight that decision.
     if (this.held && hasCommandModifier) {
       this.cancel();
-      return;
+      return false;
     }
 
     if (
@@ -144,7 +144,7 @@ export class PushToTalkController {
       hasCommandModifier ||
       event.shiftKey
     ) {
-      return;
+      return false;
     }
 
     const config = this.getConfig();
@@ -156,17 +156,18 @@ export class PushToTalkController {
       config.isRecorder ||
       (config.hybrid && !config.nativeAvailable)
     ) {
-      return;
+      return false;
     }
 
     if (shouldIgnorePushToTalkTarget(event)) {
-      return;
+      return false;
     }
 
     event.preventDefault();
     this.held = true;
     config.onActiveChange(true);
     config.unmute();
+    return true;
   }
 
   release(): void {
@@ -193,7 +194,15 @@ export const bindPushToTalkListeners = (
   targetWindow: Window = window,
   targetDocument: Document = document,
 ): (() => void) => {
-  const onKeyDown = (event: KeyboardEvent) => controller.handleKeyDown(event);
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!controller.handleKeyDown(event)) {
+      return;
+    }
+    // The listener runs in the capture phase, so stopping the event here keeps the
+    // editor's own Space shortcuts (Excalidraw's pan) from also acting on the press
+    // that push-to-talk just took over.
+    event.stopPropagation();
+  };
   const onKeyUp = (event: KeyboardEvent) => {
     if (event.code === 'Space') {
       controller.release();
@@ -206,13 +215,15 @@ export const bindPushToTalkListeners = (
     }
   };
 
-  targetWindow.addEventListener('keydown', onKeyDown);
+  // Capture phase: the editor underneath may bind its own keydown handlers, and Space
+  // must reach push-to-talk before those can start their own interaction.
+  targetWindow.addEventListener('keydown', onKeyDown, { capture: true });
   targetWindow.addEventListener('keyup', onKeyUp);
   targetWindow.addEventListener('blur', onRelease);
   targetDocument.addEventListener('visibilitychange', onVisibilityChange);
 
   return () => {
-    targetWindow.removeEventListener('keydown', onKeyDown);
+    targetWindow.removeEventListener('keydown', onKeyDown, { capture: true });
     targetWindow.removeEventListener('keyup', onKeyUp);
     targetWindow.removeEventListener('blur', onRelease);
     targetDocument.removeEventListener('visibilitychange', onVisibilityChange);
