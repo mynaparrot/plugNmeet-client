@@ -89,16 +89,16 @@ jobs:
             exit 1
           fi
 
-          # every beta push to main publishes the already built zip under a
-          # commit-specific prerelease tag; production releases are skipped
-          tag="beta-${GITHUB_SHA::12}"
+          # every beta push to main replaces the client.zip asset on one
+          # rolling fixed-tag prerelease, so the download URL stays stable;
+          # production releases are skipped
+          tag="beta"
 
           if gh release view "$tag" > /dev/null 2>&1; then
-            # re-run of the same commit
             gh release upload "$tag" tmp/upload/client.zip --clobber
           else
             gh release create "$tag" tmp/upload/client.zip \
               --prerelease \
               --target "$GITHUB_SHA" \
-              --title "Beta ${GITHUB_SHA::12}"
+              --title "Beta"
           fi
