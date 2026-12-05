@@ -37,8 +37,9 @@ jobs:
       - name: Release as beta
         if: ${{ ! steps.release.outputs.release_created }}
         run: |
-          # update package version
-          pnpm version prerelease --no-commit-hooks --no-git-tag-version
+          # update package version; --preid pins the beta channel, otherwise pnpm
+          # keeps whatever prerelease identifier the previous version used
+          pnpm version prerelease --preid=beta --no-commit-hooks --no-git-tag-version
 
           # push changes
           git config user.name github-actions
@@ -78,3 +79,26 @@ jobs:
           password: ${{ secrets.PNM_FTP_PASSWORD }}
           local-dir: './tmp/upload/'
           state-name: '.client-sync-state.json'
+      - name: Publish beta prerelease
+        if: ${{ ! steps.release.outputs.release_created && always() && !cancelled() }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ ! -f tmp/upload/client.zip ]; then
+            echo "::error::tmp/upload/client.zip not found; the build did not produce an artifact"
+            exit 1
+          fi
+
+          # every beta push to main publishes the already built zip under a
+          # commit-specific prerelease tag; production releases are skipped
+          tag="beta-${GITHUB_SHA::12}"
+
+          if gh release view "$tag" > /dev/null 2>&1; then
+            # re-run of the same commit
+            gh release upload "$tag" tmp/upload/client.zip --clobber
+          else
+            gh release create "$tag" tmp/upload/client.zip \
+              --prerelease \
+              --target "$GITHUB_SHA" \
+              --title "Beta ${GITHUB_SHA::12}"
+          fi
