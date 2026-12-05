@@ -19,16 +19,15 @@ import { BlockNoteView } from '@blocknote/mantine';
 import { withCollaboration } from '@blocknote/core/yjs';
 import { filterSuggestionItems } from '@blocknote/core/extensions';
 
-// @ts-ignore
 import '@blocknote/core/fonts/inter.css';
-// @ts-ignore
 import '@blocknote/mantine/style.css';
 import './notepad.css';
 
 import { useTranslation } from 'react-i18next';
 import { useAppSelector } from '../../store';
 import { participantsSelector } from '../../store/slices/participantSlice';
-import type { NotepadSnapshot } from './NotepadController';
+import { getNotepadController, type NotepadSnapshot } from './NotepadController';
+import { createExternalWriteApplier, createNotepadContentReader } from './helpers/externalWrite';
 import NotepadAIToolbarButton from './helpers/NotepadAIToolbarButton';
 import NotepadAIMenu from './helpers/NotepadAIMenu';
 import NotepadAIDisabledNotice from './helpers/NotepadAIDisabledNotice';
@@ -128,6 +127,21 @@ const NotepadEditor = forwardRef<NotepadEditorHandle, INotepadEditorProps>(
       [snapshot.fragment, snapshot.awareness, snapshot.generation, dictionary, user, onlineUsers],
     );
 
+    // The controller performs the Y transaction and the persistence; only this
+    // editor can turn markdown into blocks or report them by author, so it
+    // lends both conversions.
+    useEffect(() => {
+      const controller = getNotepadController();
+      controller.setExternalWriteApplier(createExternalWriteApplier(editor));
+      controller.setContentReader(
+        createNotepadContentReader(editor, (id) => controller.getExternalBlockText(id)),
+      );
+      return () => {
+        controller.setExternalWriteApplier(null);
+        controller.setContentReader(null);
+      };
+    }, [editor]);
+
     const scrollContainerRef = useRef<HTMLDivElement>(null);
 
     const scrollToBottom = useCallback(() => {
@@ -191,7 +205,7 @@ const NotepadEditor = forwardRef<NotepadEditorHandle, INotepadEditorProps>(
               needed to reach the formatting options, and unlike the floating
               toolbar it never has to chase the selection on touch devices. */}
           {editable && (
-            <div className="notepad-toolbar-bar order-first sticky top-0 z-20 flex shrink-0 items-center border-b border-Gray-200 bg-white px-2 py-1 dark:border-Gray-800 dark:bg-[#1f1f1f]">
+            <div className="notepad-toolbar-bar order-first sticky top-0 z-20 flex shrink-0 items-center border-b border-Gray-200 bg-white px-2 py-1 dark:border-Gray-800 dark:bg-dark-surface">
               <FormattingToolbar>
                 {getFormattingToolbarItems()}
                 <NotepadAIToolbarButton onClick={openAIMenu} />

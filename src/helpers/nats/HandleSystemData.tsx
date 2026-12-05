@@ -19,7 +19,10 @@ import {
 import i18n from '../i18n';
 import { pollsApi } from '../../store/services/pollsApi';
 import { cleanHtmlForChat, getConfigValue, randomString } from '../utils';
-import { handleInsightsChatAIStreamResult } from '../../components/insights-ai/ai-text-chat/helpers/insightsChatAI';
+import {
+  handleInsightsAIAgentMessage,
+  handleInsightsChatAIStreamResult,
+} from '../../components/insights-ai/ai-text-chat/helpers/insightsChatAI';
 import { handleNotepadAIStreamResult } from '../../components/shared-notepad/helpers/notepadAI';
 import { handleWhiteboardAIStreamResult } from '../../components/whiteboard/ai/whiteboardAI';
 import { handlePollAIStreamResult } from '../../components/polls/create/pollAI';
@@ -183,23 +186,28 @@ export default class HandleSystemData {
             // a duplicate event must not re-trigger.
             if (token && !this.hasHandledUserMoved) {
               this.hasHandledUserMoved = true;
-              // An empty/missing targetRoomId means moving to the main room.
-              const roomLabel = parsed.targetRoomId
-                ? parsed.title
-                : i18n.t('breakout-room.main-room');
-              store.dispatch(
-                addUserNotification({
-                  message: i18n.t('breakout-room.user-moved', {
-                    room: roomLabel,
-                  }),
-                  typeOption: 'info',
-                  autoClose: false,
-                }),
-              );
-              // Give the user a moment to read the notification before redirecting.
-              setTimeout(() => {
+              if (store.getState().session.currentUser?.metadata?.waitForApproval) {
+                // waiting-room users enter the new room immediately
                 window.location.replace(buildAccessTokenUrl(token));
-              }, 2000);
+              } else {
+                // An empty/missing targetRoomId means moving to the main room.
+                const roomLabel = parsed.targetRoomId
+                  ? parsed.title
+                  : i18n.t('breakout-room.main-room');
+                store.dispatch(
+                  addUserNotification({
+                    message: i18n.t('breakout-room.user-moved', {
+                      room: roomLabel,
+                    }),
+                    typeOption: 'info',
+                    autoClose: false,
+                  }),
+                );
+                // Give the user a moment to read the notification before redirecting.
+                setTimeout(() => {
+                  window.location.replace(buildAccessTokenUrl(token));
+                }, 2000);
+              }
             }
           } catch {
             // malformed payload — ignore
@@ -252,7 +260,7 @@ export default class HandleSystemData {
         const rootUrl = getConfigValue<string>('serverUrl', 'http://localhost:8080');
         const downloadLink =
           rootUrl + '/download/uploadedFile/' + window.encodeURIComponent(payload.filePath);
-        const htmlLink = `<a href="${downloadLink}" target="_blank" class="text-[#24aef7] hover:underline">${payload.fileName}</a>`;
+        const htmlLink = `<a href="${downloadLink}" target="_blank" class="text-secondary-color hover:underline">${payload.fileName}</a>`;
 
         return i18n.t('notifications.private-download-link-ready', {
           link: htmlLink,
@@ -278,6 +286,10 @@ export default class HandleSystemData {
     }
     if (data.requestFrom === InsightsAIRequestSource.INSIGHTS_AI_REQUEST_SOURCE_POLL) {
       handlePollAIStreamResult(data);
+      return;
+    }
+    if (data.requestFrom === InsightsAIRequestSource.INSIGHTS_AI_REQUEST_SOURCE_AI_AGENT) {
+      handleInsightsAIAgentMessage(data);
       return;
     }
     handleInsightsChatAIStreamResult(data);

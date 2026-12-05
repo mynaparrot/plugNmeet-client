@@ -46,6 +46,14 @@ const KeyboardShortcuts = () => {
           </tr>
           <tr>
             <td className="ps-2 border-b border-e border-slate-700 text-xs sm:text-sm md:text-base">
+              space (hold)
+            </td>
+            <td className="ps-2 border-b border-slate-700 text-xs sm:text-sm md:text-base">
+              {t('header.keyboard-shortcuts.push-to-talk')}
+            </td>
+          </tr>
+          <tr>
+            <td className="ps-2 border-b border-e border-slate-700 text-xs sm:text-sm md:text-base">
               ctrl + alt/option + a
             </td>
             <td className="ps-2 border-b border-slate-700 text-xs sm:text-sm md:text-base">

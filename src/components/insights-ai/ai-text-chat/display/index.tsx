@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import Draggable from 'react-draggable';
 
 import { updateIsActiveInsightsAiTextChat } from '../../../../store/slices/bottomIconsActivitySlice';
+import { aiAgentSelector } from '../../../../store/slices/aiAgentSlice';
 import { useAppDispatch, useAppSelector } from '../../../../store';
 import { AIMessage } from '../../../chat/messages/message/messageTypes';
 import { AiUserMessage } from '../aiUserMessage';
@@ -11,6 +12,14 @@ import TextBoxArea from './textBoxArea';
 import { useAiTextChat } from '../useAiTextChat';
 import { PopupCloseSVGIcon } from '../../../../assets/Icons/PopupCloseSVGIcon';
 import { ScrollToBottomIconSVG } from '../../../../assets/Icons/ScrollToBottom';
+import { cleanHtmlForChat } from '../../../../helpers/utils';
+import { getAIAgentDisplayName, isAIAgentRunning } from '../../ai-agent/ui/statusModel';
+import {
+  isAIAgentAutoStart,
+  selectInsightsAIAgentFeatures,
+  selectIsAIAgentChatEnabled,
+  selectIsInsightsAiTextChatEnabled,
+} from '../../featureGate';
 
 const InsightsAiTextChat = () => {
   const { t } = useTranslation();
@@ -20,12 +29,20 @@ const InsightsAiTextChat = () => {
   const [showScrollDownBtn, setShowScrollDownBtn] = useState(false);
 
   const isActive = useAppSelector((state) => state.bottomIconsActivity.isActiveInsightsAiTextChat);
-  const isEnabled = useAppSelector(
-    (state) =>
-      state.session.currentRoom?.metadata?.roomFeatures?.insightsFeatures?.aiFeatures
-        ?.aiTextChatFeatures?.isEnabled,
-  );
+  const isEnabled = useAppSelector(selectIsInsightsAiTextChatEnabled);
+  const metadata = useAppSelector((state) => state.session.currentRoom?.metadata);
+  const agentFeatures = useAppSelector(selectInsightsAIAgentFeatures);
+  const agent = useAppSelector(aiAgentSelector);
   const { finalMessages, interimMessage, isAwaitingResponse, send } = useAiTextChat();
+
+  const isAgentChat = useAppSelector(selectIsAIAgentChatEnabled);
+  const isAdmin = useAppSelector((state) => !!state.session.currentUser?.metadata?.isAdmin);
+  const aiName = isAgentChat
+    ? getAIAgentDisplayName(agent, agentFeatures?.agentDisplayName)
+    : t('insights.ai-text-chat.name');
+  // With auto-start the agent launches by itself, so a "not started" notice is noise
+  const showNotStartedNotice =
+    isAgentChat && !isAIAgentRunning(agent) && !isAIAgentAutoStart(metadata);
 
   const parsedFinalMessages = useMemo(() => {
     return finalMessages.map((msg) => {
@@ -48,6 +65,18 @@ const InsightsAiTextChat = () => {
     }
     return messages;
   }, [parsedFinalMessages, interimMessage]);
+
+  const welcomeTitle = isAgentChat
+    ? t('insights.ai-text-chat.welcome.agent-title', { name: aiName })
+    : t('insights.ai-text-chat.welcome.assistant-title');
+
+  const welcomeDesc = useMemo(() => {
+    const desc = isAgentChat
+      ? t('insights.ai-text-chat.welcome.agent-desc')
+      : t('insights.ai-text-chat.welcome.assistant-desc') +
+        (isAdmin ? t('insights.ai-text-chat.welcome.moderator-desc') : '');
+    return cleanHtmlForChat(desc);
+  }, [isAgentChat, isAdmin, t]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -149,12 +178,28 @@ const InsightsAiTextChat = () => {
               </div>
 
               <div className="h-full pt-[45px] flex flex-col">
+                {showNotStartedNotice && (
+                  <div className="mx-3 3xl:mx-5 mt-2 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+                    {t('ai-agent.errors.session-not-started')}
+                  </div>
+                )}
+
                 <div
                   ref={scrollRef}
                   className="message-list-wrapper relative overflow-auto scrollBar px-3 3xl:px-5 pt-2 xl:pt-3 flex-grow mb-1"
                   onScroll={handleScroll}
                 >
                   <div>
+                    <div className="my-2.5 rounded-xl border border-Gray-200 bg-white p-3.5 text-xs text-Gray-700 md:text-sm dark:border-Gray-700 dark:bg-dark-secondary dark:text-Gray-200">
+                      <div className="mb-2 text-sm font-semibold text-Gray-950 dark:text-white">
+                        {welcomeTitle}
+                      </div>
+                      <div
+                        dir="auto"
+                        className="message-content break-words"
+                        dangerouslySetInnerHTML={{ __html: welcomeDesc }}
+                      />
+                    </div>
                     {allMessages.map((msg) => {
                       if (!msg) return null;
 
@@ -164,7 +209,7 @@ const InsightsAiTextChat = () => {
                         <div key={msg.id} className="wrapper flex gap-2 3xl:gap-3 my-2.5">
                           {msg.role === 'model' ? (
                             <AIMessage
-                              name={t('insights.ai-text-chat.name')}
+                              name={aiName}
                               message={msg.parsedMessage}
                               isStreaming={isStreaming}
                               sentAt={msg.createdAt}

@@ -101,7 +101,7 @@ const useScreenshare = (): UseScreenshareReturn => {
     if (!sessionScreenSharing.isActive && isActiveScreenshare) {
       dispatch(updateIsActiveScreenshare(false));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [sessionScreenSharing]);
 
   const toggleScreenShare = useCallback(async () => {

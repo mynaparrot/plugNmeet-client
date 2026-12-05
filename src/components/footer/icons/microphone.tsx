@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createLocalTracks, LocalAudioTrack, LocalTrack, Track } from 'livekit-client';
 import { useTranslation } from 'react-i18next';
 import { isEmpty } from 'es-toolkit/compat';
@@ -11,15 +11,25 @@ import {
   updateIsMicMuted,
   updateShowMicrophoneModal,
 } from '../../../store/slices/bottomIconsActivitySlice';
+import { updateCanPlaybackAudio } from '../../../store/slices/sessionSlice';
+import { isAIAgentSessionObserver, isAIAgentSessionRoom } from '../../../helpers/aiAgentSession';
+import { aiAgentSelector } from '../../../store/slices/aiAgentSlice';
+import { sendAIAgentContext } from '../../insights-ai/ai-agent/api';
+import { shouldNotifyParticipantReady } from '../../insights-ai/ai-agent/participantReady';
 import MicMenu from './mic-menu';
 import MicrophoneModal from '../modals/microphone';
+import {
+  getStoredAudioDeviceId,
+  resolveInitialDeviceId,
+  sortAudioDevices,
+} from '../modals/microphone/deviceUtils';
 import {
   addAudioDevices,
   addUserNotification,
   updateMicrophoneConfig,
   updateSelectedAudioDevice,
 } from '../../../store/slices/roomSettingsSlice';
-import { getAudioPreset, sleep } from '../../../helpers/utils';
+import { getAudioPreset, getInputMediaDevices, sleep } from '../../../helpers/utils';
 import { getMediaServerConnRoom } from '../../../helpers/livekit/utils';
 import {
   applyNoiseSuppressorState,
@@ -30,6 +40,7 @@ import { MicrophoneOff } from '../../../assets/Icons/MicrophoneOff';
 import { PlusIcon } from '../../../assets/Icons/PlusIcon';
 import { CloseIconSVG } from '../../../assets/Icons/CloseIconSVG';
 import { useMicrophoneActivity } from './hooks/useMicrophoneActivity';
+import { usePushToTalk } from './hooks/usePushToTalk';
 import {
   isHybridMode,
   publishNativeMedia,
@@ -44,12 +55,13 @@ const MicrophoneIcon = () => {
   const currentRoom = getMediaServerConnRoom();
   const isPublishing = useRef<boolean>(false);
 
-  const { showTooltip, isAdmin, defaultLock } = useMemo(() => {
+  const { showTooltip, isAdmin, defaultLock, isRecorder } = useMemo(() => {
     const session = store.getState().session;
     return {
       showTooltip: session.userDeviceType === 'desktop',
       isAdmin: !!session.currentUser?.metadata?.isAdmin,
       defaultLock: !!session.currentRoom?.metadata?.defaultLockSettings?.lockMicrophone,
+      isRecorder: !!session.currentUser?.isRecorder,
     };
   }, []);
 
@@ -63,8 +75,16 @@ const MicrophoneIcon = () => {
     (state) => state.session.currentUser?.metadata?.lockSettings?.lockMicrophone,
   );
   const isMicMuted = useAppSelector((state) => state.bottomIconsActivity.isMicMuted);
+  const roomMetadata = useAppSelector((state) => state.session.currentRoom?.metadata);
+  const currentUserId = useAppSelector((state) => state.session.currentUser?.userId);
   const selectedAudioDevice = useAppSelector((state) => state.roomSettings.selectedAudioDevice);
   const knownAudioDevices = useAppSelector((state) => state.roomSettings.audioDevices);
+  const canPlaybackAudio = useAppSelector((state) => state.session.canPlaybackAudio);
+  const agent = useAppSelector(aiAgentSelector);
+
+  // Gates the agent's greeting: it must not fire before the mic question is settled.
+  const [isMicSetupReady, setIsMicSetupReady] = useState(false);
+  const notifiedSessionIdRef = useRef<string>('');
 
   const hybrid = isHybridMode();
   const { available: nativeAvailable } = useNativePublisherStatus();
@@ -74,11 +94,28 @@ const MicrophoneIcon = () => {
     isMicMuted,
   );
 
+  // An observer of a 1-on-1 AI session (e.g. an admin) must stay muted.
+  const isObserver = useMemo(
+    () => isAIAgentSessionObserver(roomMetadata, currentUserId),
+    [roomMetadata, currentUserId],
+  );
+
   // Lock if not an admin & user-specific lock is set, or fall back to room default.
   const isLocked = useMemo(
-    () => !isAdmin && (isMicLock ?? defaultLock),
-    [isAdmin, isMicLock, defaultLock],
+    () => isObserver || (!isAdmin && (isMicLock ?? defaultLock)),
+    [isObserver, isAdmin, isMicLock, defaultLock],
   );
+
+  const { isPushToTalkActive, cancelPushToTalk } = usePushToTalk({
+    currentRoom,
+    isActiveMicrophone,
+    isMicMuted,
+    isLocked,
+    isRecorder,
+    isDesktop: showTooltip,
+    hybrid,
+    nativeAvailable,
+  });
 
   // for change in mic lock setting
   // NOTE: native lock handled in useHybridLockForwarder (nativeBridge/hooks.ts)
@@ -141,6 +178,12 @@ const MicrophoneIcon = () => {
     if (hybrid && !nativeAvailable) {
       return t('footer.icons.native-publisher-unavailable');
     }
+    if (isPushToTalkActive) {
+      return t('footer.icons.push-to-talk-active');
+    }
+    if (isActiveMicrophone && isMicMuted && showTooltip && !isLocked) {
+      return t('footer.menus.unmute-microphone-ptt');
+    }
     if (!isActiveMicrophone && !isLocked) {
       return t('footer.icons.start-microphone-sharing');
     } else if (!isActiveMicrophone && isLocked) {
@@ -153,6 +196,12 @@ const MicrophoneIcon = () => {
       return t('footer.menus.unmute-microphone');
     }
   };
+
+  // A manual click takes over from push-to-talk, so releasing Space must not undo it.
+  const onMicClick = useCallback(() => {
+    cancelPushToTalk();
+    void manageMic();
+  }, [cancelPushToTalk, manageMic]);
 
   const reportNoiseSuppressionFailure = useCallback(() => {
     dispatch(updateMicrophoneConfig({ noiseSuppression: false }));
@@ -199,81 +248,97 @@ const MicrophoneIcon = () => {
 
   const onCloseMicrophoneModal = useCallback(
     async (deviceId?: string) => {
-      dispatch(updateShowMicrophoneModal(false));
-
-      if (!currentRoom) {
-        return;
-      }
-
-      const activeTrack = currentRoom.localParticipant.getTrackPublication(Track.Source.Microphone)
-        ?.track as LocalAudioTrack | undefined;
-
-      // Already publishing: never recapture/republish the mic. A device swap is
-      // routed through LiveKit so the processor lifecycle stays intact.
-      if (activeTrack) {
-        if (deviceId && deviceId !== selectedAudioDevice) {
-          await currentRoom.switchActiveDevice('audioinput', deviceId);
-          dispatch(updateSelectedAudioDevice(deviceId));
-        }
-        return;
-      }
-
-      if (isEmpty(deviceId) || isPublishing.current) {
-        return;
-      }
-      isPublishing.current = true;
-
-      let audioTrack: LocalTrack | undefined;
-      let published = false;
       try {
-        const localTracks = await createLocalTracks({
-          audio: {
-            deviceId: deviceId,
-          },
-          video: false,
-        });
+        dispatch(updateShowMicrophoneModal(false));
 
-        audioTrack = localTracks.find((track) => track.kind === Track.Kind.Audio);
+        if (!currentRoom) {
+          return;
+        }
 
-        if (audioTrack) {
-          await currentRoom.localParticipant.publishTrack(audioTrack, {
-            audioPreset: getAudioPreset(),
-            source: Track.Source.Microphone,
+        // Any close gesture of the picker is the user's click: use it to resume the
+        // room audio, so a listen-only join still hears the agent. A rejected
+        // startAudio() only leaves the flag alone, so the "Enable audio" fallback
+        // can still ask for a gesture.
+        if (!store.getState().session.canPlaybackAudio) {
+          currentRoom
+            .startAudio()
+            .then(() => dispatch(updateCanPlaybackAudio(true)))
+            .catch((e) => console.error('Failed to start audio playback:', e));
+        }
+
+        const activeTrack = currentRoom.localParticipant.getTrackPublication(
+          Track.Source.Microphone,
+        )?.track as LocalAudioTrack | undefined;
+
+        // Already publishing: never recapture/republish the mic. A device swap is
+        // routed through LiveKit so the processor lifecycle stays intact.
+        if (activeTrack) {
+          if (deviceId && deviceId !== selectedAudioDevice) {
+            await currentRoom.switchActiveDevice('audioinput', deviceId);
+            dispatch(updateSelectedAudioDevice(deviceId));
+          }
+          return;
+        }
+
+        if (isEmpty(deviceId) || isPublishing.current) {
+          return;
+        }
+        isPublishing.current = true;
+
+        let audioTrack: LocalTrack | undefined;
+        let published = false;
+        try {
+          const localTracks = await createLocalTracks({
+            audio: {
+              deviceId: deviceId,
+            },
+            video: false,
           });
-          published = true;
 
-          // Attach only after the SDK owns the published track, because
-          // `setProcessor` runs on the SDK's own AudioContext, which doesn't
-          // exist until then. Read the preference fresh (not from a stale
-          // closure) so the very first publish honours the current config.
-          const wantNoiseSuppression =
-            store.getState().roomSettings.microphoneConfig.noiseSuppression;
-          if (wantNoiseSuppression && audioTrack instanceof LocalAudioTrack) {
-            await setTrackNoiseSuppression(audioTrack, true);
+          audioTrack = localTracks.find((track) => track.kind === Track.Kind.Audio);
+
+          if (audioTrack) {
+            await currentRoom.localParticipant.publishTrack(audioTrack, {
+              audioPreset: getAudioPreset(),
+              source: Track.Source.Microphone,
+            });
+            published = true;
+
+            // Attach only after the SDK owns the published track, because
+            // `setProcessor` runs on the SDK's own AudioContext, which doesn't
+            // exist until then. Read the preference fresh (not from a stale
+            // closure) so the very first publish honours the current config.
+            const wantNoiseSuppression =
+              store.getState().roomSettings.microphoneConfig.noiseSuppression;
+            if (wantNoiseSuppression && audioTrack instanceof LocalAudioTrack) {
+              await setTrackNoiseSuppression(audioTrack, true);
+            }
+
+            // Flip the mic "active" only once the initial attach has settled: the
+            // modal's live toggle keys off isActiveMicrophone, so exposing it
+            // earlier would let the user toggle suppression while this attach is
+            // still in flight and race the candidate.
+            dispatch(updateIsActiveMicrophone(true));
+
+            if (muteOnStartRef.current) {
+              await currentRoom.localParticipant.setMicrophoneEnabled(false);
+              dispatch(updateIsMicMuted(true));
+            }
           }
-
-          // Flip the mic "active" only once the initial attach has settled: the
-          // modal's live toggle keys off isActiveMicrophone, so exposing it
-          // earlier would let the user toggle suppression while this attach is
-          // still in flight and race the candidate.
-          dispatch(updateIsActiveMicrophone(true));
-
-          if (muteOnStartRef.current) {
-            await currentRoom.localParticipant.setMicrophoneEnabled(false);
-            dispatch(updateIsMicMuted(true));
+          if (deviceId != null) {
+            dispatch(updateSelectedAudioDevice(deviceId));
           }
-        }
-        if (deviceId != null) {
-          dispatch(updateSelectedAudioDevice(deviceId));
-        }
-      } catch (e) {
-        console.error(e);
-        // Drop the candidate we captured so a failed publish leaves no live mic.
-        if (!published) {
-          audioTrack?.stop();
+        } catch (e) {
+          console.error(e);
+          // Drop the candidate we captured so a failed publish leaves no live mic.
+          if (!published) {
+            audioTrack?.stop();
+          }
+        } finally {
+          isPublishing.current = false;
         }
       } finally {
-        isPublishing.current = false;
+        setIsMicSetupReady(true);
       }
     },
     [dispatch, currentRoom, muteOnStartRef, selectedAudioDevice, setTrackNoiseSuppression],
@@ -296,24 +361,106 @@ const MicrophoneIcon = () => {
     [dispatch, setTrackNoiseSuppression],
   );
 
-  // only for initial if device was selected in landing page
+  // Initial mic setup: restore the remembered device, otherwise leave the picker (or isMicSetupReady) to decide,
+  // so the agent's greeting is never early.
   const didInitialAutoPublish = useRef(false);
   useEffect(() => {
     if (didInitialAutoPublish.current) {
       return;
     }
     didInitialAutoPublish.current = true;
-    if (selectedAudioDevice) {
-      sleep(500).then(() => onCloseMicrophoneModal(selectedAudioDevice));
-    }
+
+    const canRestoreStoredId =
+      !selectedAudioDevice && knownAudioDevices.length === 0 && !isLocked && !hybrid;
+
+    const setupInitialMic = async () => {
+      let deviceId = selectedAudioDevice ?? '';
+      if (canRestoreStoredId) {
+        deviceId = getStoredAudioDeviceId() ?? '';
+      }
+
+      if (deviceId && !isLocked) {
+        if (knownAudioDevices.length === 0) {
+          try {
+            const devices = await getInputMediaDevices('audio');
+            const sorted = sortAudioDevices(devices.audio);
+            dispatch(addAudioDevices(sorted));
+            deviceId = resolveInitialDeviceId(sorted, deviceId);
+            if (deviceId && deviceId !== selectedAudioDevice) {
+              dispatch(updateSelectedAudioDevice(deviceId));
+            }
+          } catch {
+            // Enumeration failed; keep the id we already had.
+          }
+        }
+        if (deviceId) {
+          await sleep(500);
+          await onCloseMicrophoneModal(deviceId);
+          return;
+        }
+      }
+
+      // Nothing to publish (no device, or it was unplugged): a 1-on-1 AI Agent
+      // room opens the picker, because closing it is the click that also
+      // unlocks audio playback.
+      const isAutoOpen = isAIAgentSessionRoom(roomMetadata) && !isRecorder && !isLocked && !hybrid;
+      if (isAutoOpen) {
+        // Nothing is published here, so there is nothing to wait for; opening the
+        // picker right away hides the "Enable audio" fallback from the first frame.
+        dispatch(updateShowMicrophoneModal(true));
+        return;
+      }
+      setIsMicSetupReady(true);
+    };
+
+    setupInitialMic().then();
     //eslint-disable-next-line
   }, []);
+
+  // Tell the agent the participant is ready to talk, once per live session.
+  useEffect(() => {
+    const sessionId = agent?.sessionId ?? '';
+    const ready = shouldNotifyParticipantReady({
+      agent,
+      notifiedSessionId: notifiedSessionIdRef.current,
+      roomMetadata,
+      isObserver,
+      isRecorder,
+      isMicSetupReady,
+      showMicrophoneModal,
+      canPlaybackAudio,
+    });
+    if (!ready) {
+      return;
+    }
+    // Set first so a re-render cannot fire a duplicate request in flight.
+    notifiedSessionIdRef.current = sessionId;
+    sendAIAgentContext('participant_ready', 'participant_ready')
+      .then((res) => {
+        if (!res.status && notifiedSessionIdRef.current === sessionId) {
+          notifiedSessionIdRef.current = '';
+        }
+      })
+      .catch(() => {
+        if (notifiedSessionIdRef.current === sessionId) {
+          notifiedSessionIdRef.current = '';
+        }
+      });
+  }, [
+    agent,
+    roomMetadata,
+    isObserver,
+    isRecorder,
+    isMicSetupReady,
+    showMicrophoneModal,
+    canPlaybackAudio,
+  ]);
 
   const wrapperClasses = clsx(
     'relative footer-icon cursor-pointer min-w-10 md:min-w-11 3xl:min-w-[52px] h-10 md:h-11 3xl:h-[52px] rounded-[15px] 3xl:rounded-[20px] border-[3px] 3xl:border-4',
     {
       'border-Red-100!': isMicMuted && isActiveMicrophone,
-      'border-[rgba(124,206,247,0.25)]': isActiveMicrophone,
+      'border-focus-ring': isActiveMicrophone,
       'border-transparent': !isActiveMicrophone,
       'border-Red-100! dark:!border-Red-600 cursor-not-allowed': isLocked,
     },
@@ -339,12 +486,24 @@ const MicrophoneIcon = () => {
   return (
     <>
       <div className={wrapperClasses}>
-        {showMutedTooltip && (
+        {isPushToTalkActive && (
+          <div className="pointer-events-none absolute z-20 -start-3 rtl:microphone-rtl-left bottom-[48px] 3xl:bottom-[55px]">
+            <div className="w-max bg-Gray-50 dark:bg-dark-secondary2 border border-Green-300 dark:border-Green-700 rounded-lg shadow-lg px-3.5 py-2 flex items-center gap-2">
+              <Microphone classes={'h-4 3xl:h-5 w-auto text-Green-600 dark:text-Green-400'} />
+              <p className="text-sm text-gray-900 dark:text-white">
+                {t('footer.icons.push-to-talk-active')}
+              </p>
+            </div>
+          </div>
+        )}
+        {showMutedTooltip && !isPushToTalkActive && (
           <div className="micro-muted-tooltip tooltip-left absolute -start-3 rtl:microphone-rtl-left bottom-[48px] 3xl:bottom-[55px]">
             <div className="inner w-max bg-Gray-50 dark:bg-dark-secondary2 rounded-lg shadow-lg px-4 pe-6 py-4 flex items-center gap-2 relative">
               <MicrophoneOff classes={'h-4 3xl:h-5 w-auto text-Red-600 dark:text-Red-200'} />
               <p className="text-sm text-gray-900 dark:text-white">
-                {t('footer.icons.you-are-muted')}
+                {showTooltip && !isLocked
+                  ? t('footer.icons.you-are-muted-ptt')
+                  : t('footer.icons.you-are-muted')}
               </p>
               <button
                 className="text-gray-950 dark:text-white absolute cursor-pointer top-1 end-1"
@@ -359,7 +518,7 @@ const MicrophoneIcon = () => {
           <button
             type="button"
             className={iconDivClasses}
-            onClick={manageMic}
+            onClick={onMicClick}
             aria-label={getTooltipText()}
           >
             <span className="tooltip tooltip-left -start-3 rtl:microphone-rtl-left">

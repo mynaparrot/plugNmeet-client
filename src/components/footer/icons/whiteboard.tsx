@@ -6,9 +6,11 @@ import { debounce } from 'es-toolkit';
 
 import { store, useAppDispatch, useAppSelector } from '../../../store';
 import { updateIsActiveWhiteboard } from '../../../store/slices/bottomIconsActivitySlice';
+import { addUserNotification } from '../../../store/slices/roomSettingsSlice';
 import sendAPIRequest from '../../../helpers/api/plugNmeetAPI';
 import { WhiteBoardIconSVG } from '../../../assets/Icons/WhiteBoardIconSVG';
 import { participantsSelector } from '../../../store/slices/participantSlice';
+import { isWorkspaceControlledByAIAgent } from '../../../helpers/aiAgentSession';
 
 const WhiteboardIcon = () => {
   const { t } = useTranslation();
@@ -38,10 +40,14 @@ const WhiteboardIcon = () => {
     (state) => participantsSelector.selectById(state, currentUserId ?? '')?.metadata.isPresenter,
   );
 
+  const isAiWorkspaceControlled = useAppSelector(isWorkspaceControlledByAIAgent);
   const canControlWhiteboard = useMemo(() => {
     // only user who is admin and presenter can control whiteboard
-    return isAdmin && isPresenter && !isRecorder;
-  }, [isAdmin, isPresenter, isRecorder]);
+    return !isAiWorkspaceControlled && isAdmin && isPresenter && !isRecorder;
+  }, [isAdmin, isPresenter, isRecorder, isAiWorkspaceControlled]);
+  // The AI agent automates the board; a board the presenter opened stays open.
+  const isPresenterBoardInProgress = !canControlWhiteboard && !!isVisible && !!isActiveWhiteboard;
+  const isLockedControl = isAiWorkspaceControlled || isPresenterBoardInProgress;
 
   useEffect(() => {
     if (!allowedWhiteboard) {
@@ -64,6 +70,7 @@ const WhiteboardIcon = () => {
 
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   const debouncedSendRequest = useCallback(
+    // eslint-disable-next-line react/use-memo
     debounce(async (isActive: boolean) => {
       const currentRoom = store.getState().session.currentRoom;
       const isVisible = currentRoom.metadata?.roomFeatures?.whiteboardFeatures?.visible;
@@ -110,19 +117,41 @@ const WhiteboardIcon = () => {
     if (store.getState().bottomIconsActivity.isActiveScreenshare) {
       return;
     }
+    if (isAiWorkspaceControlled) {
+      dispatch(
+        addUserNotification({
+          message: t('ai-agent.notifications.workspace-controlled-by-ai'),
+          typeOption: 'warning',
+        }),
+      );
+      return;
+    }
+    if (isPresenterBoardInProgress) {
+      dispatch(
+        addUserNotification({
+          message: t('footer.notice.whiteboard-in-progress'),
+          typeOption: 'warning',
+        }),
+      );
+      return;
+    }
     isLocalAction.current = true;
     dispatch(updateIsActiveWhiteboard(!isActiveWhiteboard));
-  }, [dispatch, isActiveWhiteboard]);
+  }, [dispatch, isActiveWhiteboard, isAiWorkspaceControlled, isPresenterBoardInProgress, t]);
 
-  const tooltipText = isActiveWhiteboard
-    ? t('footer.icons.hide-whiteboard')
-    : t('footer.icons.show-whiteboard');
+  const tooltipText = isAiWorkspaceControlled
+    ? t('ai-agent.notifications.workspace-controlled-by-ai')
+    : isPresenterBoardInProgress
+      ? t('footer.notice.whiteboard-in-progress')
+      : isActiveWhiteboard
+        ? t('footer.icons.hide-whiteboard')
+        : t('footer.icons.show-whiteboard');
 
   return (
     allowedWhiteboard && (
       <button
         type="button"
-        className={`whiteboard hidden md:block relative footer-icon cursor-pointer w-11 3xl:w-[52px] h-11 3xl:h-[52px] rounded-[15px] 3xl:rounded-[18px] border-[3px] 3xl:border-4 focus-ring ${isActiveWhiteboard ? 'border-[rgba(124,206,247,0.25)] dark:border-Gray-800' : 'border-transparent'}`}
+        className={`whiteboard hidden md:block relative footer-icon cursor-pointer w-11 3xl:w-[52px] h-11 3xl:h-[52px] rounded-[15px] 3xl:rounded-[18px] border-[3px] 3xl:border-4 focus-ring ${isActiveWhiteboard ? 'border-focus-ring dark:border-Gray-800' : 'border-transparent'}`}
         onClick={toggleWhiteboard}
         aria-label={tooltipText.toString()}
       >
@@ -132,6 +161,12 @@ const WhiteboardIcon = () => {
           } ${isActiveWhiteboard ? 'bg-gray-100 dark:bg-Gray-700' : 'bg-white dark:bg-Gray-800'}`}
         >
           <span className="tooltip">{tooltipText}</span>
+          {isLockedControl && (
+            <i
+              aria-hidden="true"
+              className="pnm-lock primaryColor absolute top-1 end-1 text-[10px]"
+            />
+          )}
           <WhiteBoardIconSVG />
         </div>
       </button>

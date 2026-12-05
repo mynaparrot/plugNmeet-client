@@ -11,6 +11,7 @@ import VolumeControl from './volumeControl';
 import DurationView from './durationView';
 import DarkThemeSwitcher from './darkThemeSwitcher';
 import CountdownTimer from '../countdown-timer';
+import AIAgentStatusBar from '../insights-ai/ai-agent/ui/AIAgentStatusBar';
 import HeaderLogo from './headerLogo';
 import { getNatsConn } from '../../helpers/nats';
 import { HeaderMenuIcon } from '../../assets/Icons/HeaderMenuIcon';
@@ -19,16 +20,19 @@ import ConnectionStatus from './connectionStatus';
 import MediaDegradationBanner from './mediaDegradationBanner';
 import ConfirmationModal from '../../helpers/ui/confirmationModal';
 import BackToMainBtn from '../breakout-room/backToMainBtn';
+import { getEndActionUi } from '../breakout-room/utils/breakoutRoom';
 import { APP_LAYOUT_CLASSES } from '../../helpers/dimensions';
 
 const Header = () => {
   const roomTitle = useAppSelector((state) => state.session.currentRoom.metadata?.roomTitle);
+  const metadata = useAppSelector((state) => state.session.currentRoom.metadata);
+  const isAdmin = useAppSelector((state) => !!state.session.currentUser?.metadata?.isAdmin);
   const isRecorder = store.getState().session.currentUser?.isRecorder;
 
   const { t } = useTranslation();
+  const endAction = getEndActionUi(metadata, isAdmin);
   const [title, setTitle] = useState<string>('');
   const [showModal, setShowModal] = useState<boolean>(false);
-  const [modalText, setModalText] = useState('');
   const [onConfirm, setOnConfirm] = useState<() => void>(() => () => {});
   const [showExportHub, setShowExportHub] = useState<boolean>(false);
 
@@ -43,10 +47,9 @@ const Header = () => {
       const conn = getNatsConn();
       await conn.leaveRoom('notifications.user-logged-out');
     };
-    setModalText(t('header.menus.alert.logout'));
     setOnConfirm(() => confirm);
     setShowModal(true);
-  }, [t]);
+  }, []);
 
   return (
     !isRecorder && (
@@ -59,8 +62,14 @@ const Header = () => {
           <div className="left md:relative z-20 flex flex-1 items-center gap-2 md:gap-2.5 lg:gap-5 justify-start">
             <HeaderLogo />
             <DarkThemeSwitcher />
-            <div className="max-md:absolute max-md:top-full max-md:start-3 max-md:mt-1.5 md:relative">
+            {/* Mobile: both pills share the same full-width origin under the header, matching
+                #main-area exactly so react-draggable's `bounds` math lines up; px-3 keeps the
+                default positions 12px off the edges. */}
+            <div className="max-md:absolute max-md:top-full max-md:inset-x-0 max-md:px-3 max-md:mt-1.5 max-md:pointer-events-none md:relative">
               <CountdownTimer />
+            </div>
+            <div className="max-md:absolute max-md:top-full max-md:inset-x-0 max-md:px-3 max-md:mt-1.5 max-md:pointer-events-none max-md:flex max-md:justify-end md:relative">
+              <AIAgentStatusBar />
             </div>
           </div>
           <div className="middle flex-initial min-w-0 flex items-center justify-center z-10 order-2 py-0.5 mx-2 gap-2">
@@ -107,8 +116,8 @@ const Header = () => {
             onConfirm();
             setShowModal(false);
           }}
-          title={t('header.menus.alert.confirm')}
-          text={modalText}
+          title={t(endAction.titleKey)}
+          text={t(endAction.textKey)}
         />
         <RoomSettings />
         <KeyboardShortcuts />

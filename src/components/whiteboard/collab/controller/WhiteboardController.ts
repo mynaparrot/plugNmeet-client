@@ -34,9 +34,15 @@ import { DB_STORE_NAMES, idbStore } from '../../../../helpers/libs/idb';
 import { isIncomingNewer, pageKey as buildPageKey, WHITEBOARD_ELEMENTS_MAP } from '../utils';
 import { store } from '../../../../store';
 import { participantsSelector } from '../../../../store/slices/participantSlice';
-import { base64ToUint8, isUserRecorder, uint8ToBase64 } from '../../../../helpers/utils';
+import {
+  base64ToUint8,
+  isInternalParticipant,
+  isUserRecorder,
+  uint8ToBase64,
+} from '../../../../helpers/utils';
 import type { IParticipant } from '../../../../store/slices/interfaces/participant';
 import type {
+  WhiteboardBounds,
   WhiteboardControllerConfig,
   WhiteboardPresence,
   WhiteboardScope,
@@ -62,6 +68,7 @@ import {
   SAVE_FLUSH_RETRY_DELAY_MS,
   SAVE_FLUSH_TIMEOUT_MS,
   STALE_PEER_NUDGE_THROTTLE_MS,
+  VIEWPORT_REVEAL_MARGIN,
   WHITEBOARD_REMOTE_ORIGIN,
 } from './constants';
 import { WhiteboardPresenceManager } from './WhiteboardPresenceManager';
@@ -83,6 +90,13 @@ interface SyncRequestPayload {
   message: string;
 }
 
+/**
+ * Elements written outside the editor UI are tagged in `customData`; they are
+ * never counted as participant work (vision loop) and never re-tagged.
+ */
+const isExternallyAuthored = (element: ExcalidrawElement) =>
+  !!(element.customData as { ai_agent?: unknown } | undefined)?.ai_agent;
+
 export class WhiteboardController {
   private doc: Y.Doc | null = null;
   private elementsMap: Y.Map<string> | null = null;
@@ -97,6 +111,9 @@ export class WhiteboardController {
   private page = 0;
   private generation = 0;
   private config: WhiteboardControllerConfig | null = null;
+  // `(fileId, page)` the mounted canvas last finished painting, as reported by
+  // the `<Whiteboard>` component. Null while a navigation/reset is in flight.
+  private settledScope: { fileId: string; page: number } | null = null;
   /** Peer handshake: every target in turn, each answer filling only what is missing. */
   private readonly syncRequest = new SequentialSyncRequest({
     getTargets: () => this.getSyncRequestTargets(),
@@ -154,6 +171,14 @@ export class WhiteboardController {
   // re-broadcasts the now-complete state).
   private readonly unconfirmedCanonicalKeys = new Set<string>();
   private snapshot: WhiteboardYjsSnapshot | null = null;
+  // Depth of `applyExternalElements` calls in flight. While > 0 the write is
+  // not a participant edit: no vision notification and no `canWrite()` gate.
+  private externalWriteDepth = 0;
+  // Whether the active doc holds programmatic (AI agent) content. Such content
+  // is persisted by the same save/retry/IDB path as presenter content, even
+  // though this client is not the presenter.
+  private hasExternalWrites = false;
+  private readonly participantSceneListeners = new Set<() => void>();
 
   /**
    * Serializes concurrent `sync()` calls so page/file changes that fire in
@@ -166,9 +191,17 @@ export class WhiteboardController {
   private isCurrentUserPresenter = (): boolean =>
     !!store.getState().session.currentUser?.metadata?.isPresenter;
 
-  /** Whether `userId` is an online, approved presenter. */
+  /** Presenter content and AI agent content are both worth persisting. */
+  private canPersistSessionData = (): boolean =>
+    this.isCurrentUserPresenter() || this.hasExternalWrites;
+
+  /**
+   * Whether `userId` is an online, approved presenter. Internal participants
+   * (bots, the agent's synthetic participant) can never answer a peer sync.
+   */
   private isUserPresenter = (userId?: string): boolean =>
     !!userId &&
+    !isInternalParticipant(userId) &&
     participantsSelector
       .selectAll(store.getState())
       .some(
@@ -193,7 +226,8 @@ export class WhiteboardController {
           p.userId !== currentUserId &&
           p.isOnline &&
           !p.metadata?.waitForApproval &&
-          p.metadata?.isPresenter,
+          p.metadata?.isPresenter &&
+          !isInternalParticipant(p.userId),
       );
   };
 
@@ -201,15 +235,15 @@ export class WhiteboardController {
     participant: IParticipant,
     defaultRoomLock: boolean | undefined,
   ): boolean => {
-    if (participant.metadata?.isPresenter) {
-      return true;
-    }
     if (isUserRecorder(participant.userId)) {
       return false;
     }
-    const lock = participant.metadata?.lockSettings?.lockWhiteboard;
-    if (typeof lock === 'boolean') {
-      return !lock;
+    if (participant.metadata?.isPresenter) {
+      return true;
+    }
+    const userLock = participant.metadata?.lockSettings?.lockWhiteboard;
+    if (typeof userLock === 'boolean') {
+      return !userLock;
     }
     return !(defaultRoomLock ?? true);
   };
@@ -243,6 +277,32 @@ export class WhiteboardController {
     }
     const authorized = this.storeScope();
     return this.fileId === authorized.fileId && this.page === authorized.page;
+  };
+
+  /** Reported by the mounted canvas; `null` while a switch or reset is in flight. */
+  setCanvasSettled = (scope: { fileId: string; page: number } | null) => {
+    this.settledScope = scope;
+  };
+
+  /**
+   * Whether an external writer may touch the canvas now: the CRDT doc holds the
+   * scope Redux points at, the live Excalidraw instance is wired, the mounted
+   * canvas has finished painting that exact scope, and the canonical server
+   * snapshot of the page is confirmed (partial hydration is never written on).
+   */
+  isReadyForExternalWrite = (): boolean => {
+    const settled = this.settledScope;
+    return (
+      !!this.doc &&
+      !!this.elementsMap &&
+      !!this.fileId &&
+      !!this.config?.excalidrawAPI &&
+      !!settled &&
+      settled.fileId === this.fileId &&
+      settled.page === this.page &&
+      !this.unconfirmedCanonicalKeys.has(this.pageKey(this.fileId, this.page)) &&
+      this.isActiveScopeSettled()
+    );
   };
 
   /**
@@ -306,9 +366,261 @@ export class WhiteboardController {
     }
   };
 
-  configure = (config: WhiteboardControllerConfig) => {
+  /** `null` detaches the controller from an unmounted canvas. */
+  configure = (config: WhiteboardControllerConfig | null) => {
     this.config = config;
-    this.presence.ensurePresence();
+    if (config) {
+      this.presence.ensurePresence();
+    }
+  };
+
+  /**
+   * Commit elements produced outside the editor UI (programmatic drawing).
+   *
+   * The call bypasses `canWrite()` on purpose: the UI permission model governs
+   * human input, while the caller decides who may write programmatically. The
+   * write is still a normal CRDT write, so it reaches every peer and is
+   * persisted even when this client is not the presenter.
+   */
+  applyExternalElements = (
+    elements: readonly ExcalidrawElement[],
+    appStatePatch?: Record<string, unknown>,
+    options?: { persistNow?: boolean },
+  ): boolean => {
+    const { doc, elementsMap } = this;
+    if (!doc || !elementsMap || !this.fileId || elements.length === 0) {
+      return false;
+    }
+
+    const api = this.config?.excalidrawAPI;
+    if (appStatePatch && api) {
+      api.updateScene({ appState: appStatePatch as never });
+    }
+
+    const stamped = this.bumpExternalElementVersions(elements, elementsMap);
+
+    this.externalWriteDepth++;
+    try {
+      this.mergeElements(stamped);
+      // Everything in this doc now deserves the presenter's persistence path.
+      this.hasExternalWrites = true;
+    } finally {
+      this.externalWriteDepth--;
+    }
+
+    if (api) {
+      // New ink lands on top, known ids are replaced (undo restores), and none
+      // of it may become a step in the human undo history.
+      const incoming = new Map(stamped.map((element) => [element.id, element]));
+      const current = api.getSceneElements();
+      const next = current.map((element) => incoming.get(element.id) ?? element);
+      const known = new Set(current.map((element) => element.id));
+      for (const element of stamped) {
+        if (!known.has(element.id)) {
+          next.push(element);
+        }
+      }
+      api.updateScene({ elements: next, captureUpdate: 'NEVER' });
+    }
+
+    // An animation loop writes one step at a time: the caller suppresses the
+    // save per step and flushes once at the end (`persistNow: false`). The CRDT
+    // delta already reached the peers and the debounced save is still armed.
+    if (!this.isCurrentUserPresenter() && options?.persistNow !== false) {
+      void this.saveAsExternalWriter();
+    }
+    return true;
+  };
+
+  /**
+   * Lift externally produced elements past anything already stored under the
+   * same id (an element or a tombstone). Such a write is intentional - a
+   * programmatic draw, an undo, a replace - so `updateElementIfNewer` must not
+   * reject it, or the canvas would paint what the CRDT never accepted and the
+   * write would vanish on reload.
+   */
+  private bumpExternalElementVersions = (
+    elements: readonly ExcalidrawElement[],
+    elementsMap: Y.Map<string>,
+  ): ExcalidrawElement[] =>
+    elements.map((element) => {
+      const storedRaw = elementsMap.get(element.id);
+      if (!storedRaw) {
+        return element;
+      }
+      try {
+        const stored = JSON.parse(storedRaw) as ExcalidrawElement;
+        if (typeof stored.version === 'number' && (element.version ?? 1) <= stored.version) {
+          return { ...element, version: stored.version + 1, updated: Date.now() };
+        }
+      } catch {
+        // Malformed stored value: `mergeElements` overwrites it.
+      }
+      return element;
+    });
+
+  /**
+   * Pointer of a collaborator that is not a participant (the agent's laser).
+   * `null` retracts it.
+   */
+  setExternalCollaboratorPointer = (
+    id: string,
+    name: string,
+    pointer: { x: number; y: number; tool?: 'laser' | 'pointer'; button?: 'up' | 'down' } | null,
+    color?: string,
+  ) => {
+    this.presence.setExternalCollaboratorPointer(id, name, pointer, color);
+  };
+
+  /** Scrolls (and syncs peers to) the area those elements occupy, if it is off-screen. */
+  revealElementsInViewport = (elements: readonly ExcalidrawElement[]): boolean => {
+    if (elements.length === 0) {
+      return false;
+    }
+    // An arrow or a line carries signed dimensions, so the bounds are normalized.
+    const minX = Math.min(
+      ...elements.map((element) => Math.min(element.x, element.x + element.width)),
+    );
+    const minY = Math.min(
+      ...elements.map((element) => Math.min(element.y, element.y + element.height)),
+    );
+    const maxX = Math.max(
+      ...elements.map((element) => Math.max(element.x, element.x + element.width)),
+    );
+    const maxY = Math.max(
+      ...elements.map((element) => Math.max(element.y, element.y + element.height)),
+    );
+    return this.revealBBoxInViewport({ x: minX, y: minY, width: maxX - minX, height: maxY - minY });
+  };
+
+  /**
+   * Brings a scene rectangle into view without touching `zoom`: the whiteboard
+   * zoom is A4-width based, so only the scroll may move. Peers are always told
+   * about the new position, because followers may be looking elsewhere.
+   */
+  revealBBoxInViewport = (bounds: WhiteboardBounds): boolean => {
+    const api = this.config?.excalidrawAPI;
+    const appState = api?.getAppState();
+    const zoom = appState?.zoom.value;
+    if (!api || !appState || !zoom || !appState.width || !appState.height) {
+      return false;
+    }
+
+    const margin = VIEWPORT_REVEAL_MARGIN;
+    const { scrollX, scrollY } = this.scrollIntoView(bounds, appState, margin);
+    if (Math.round(appState.scrollX) !== scrollX || Math.round(appState.scrollY) !== scrollY) {
+      api.updateScene({ appState: { scrollX, scrollY } as never });
+    }
+    this.broadcastAppState(scrollX, scrollY);
+    return true;
+  };
+
+  /** Sends the current viewport so followers land where the board is looking. */
+  broadcastCurrentAppState = () => {
+    const appState = this.config?.excalidrawAPI?.getAppState();
+    if (!appState) {
+      return;
+    }
+    this.broadcastAppState(Math.round(appState.scrollX), Math.round(appState.scrollY));
+  };
+
+  private broadcastAppState = (scrollX: number, scrollY: number) => {
+    const appState = this.config?.excalidrawAPI?.getAppState();
+    const conn = getNatsConn();
+    if (!appState || !conn) {
+      return;
+    }
+    const message = JSON.stringify({
+      height: appState.height,
+      width: appState.width,
+      scrollX,
+      scrollY,
+      zoomValue: appState.zoom.value,
+      theme: appState.theme,
+      viewBackgroundColor: appState.viewBackgroundColor,
+      zenModeEnabled: appState.zenModeEnabled,
+      gridSize: appState.gridSize,
+    });
+    void conn.sendWhiteboardData(DataMsgBodyType.WHITEBOARD_APP_STATE_CHANGE, { message });
+  };
+
+  /**
+   * Minimal scroll that keeps `bounds` inside the viewport with `margin` to
+   * spare. Horizontal scroll only moves when the content really left the page,
+   * because `scrollX` carries the A4 alignment.
+   */
+  private scrollIntoView = (
+    bounds: WhiteboardBounds,
+    appState: {
+      scrollX: number;
+      scrollY: number;
+      width: number;
+      height: number;
+      zoom: { value: number };
+    },
+    margin: number,
+  ): { scrollX: number; scrollY: number } => {
+    const zoom = appState.zoom.value;
+    let scrollX = appState.scrollX;
+    let scrollY = appState.scrollY;
+
+    const top = (bounds.y + scrollY) * zoom;
+    const bottom = (bounds.y + bounds.height + scrollY) * zoom;
+    const left = (bounds.x + scrollX) * zoom;
+    const right = (bounds.x + bounds.width + scrollX) * zoom;
+    const maxX = appState.width - margin;
+    const maxY = appState.height - margin;
+
+    if (bottom > maxY) {
+      scrollY -= (bottom - maxY) / zoom;
+    } else if (top < margin) {
+      scrollY += (margin - top) / zoom;
+    }
+    if (right > maxX) {
+      scrollX -= (right - maxX) / zoom;
+    } else if (left < margin) {
+      scrollX += (margin - left) / zoom;
+    }
+
+    return { scrollX: Math.round(scrollX), scrollY: Math.round(scrollY) };
+  };
+
+  /**
+   * Fires when a human changes the scene. Elements written through
+   * `applyExternalElements` (and anything tagged in `customData.ai_agent`) are
+   * ignored, so an agent's own ink never looks like participant work.
+   */
+  onParticipantSceneChange = (listener: () => void): (() => void) => {
+    this.participantSceneListeners.add(listener);
+    return () => {
+      this.participantSceneListeners.delete(listener);
+    };
+  };
+
+  private notifyParticipantSceneChange = () => {
+    for (const listener of this.participantSceneListeners) {
+      try {
+        listener();
+      } catch (e) {
+        console.error('[WhiteboardController] participant scene listener failed', e);
+      }
+    }
+  };
+
+  private isExternalWrite = (): boolean => this.externalWriteDepth > 0;
+
+  /**
+   * Persist a programmatic write, which may come from a non-presenter client.
+   * Public so a batched writer (an animation loop) can flush once at its end.
+   */
+  saveAsExternalWriter = async () => {
+    try {
+      // Same retry/backoff as presenter saves, plus the local IDB export cache.
+      await this.saveWithRetry();
+      await this.flushLocalSnapshot();
+    } catch (e) {
+      console.error('[WhiteboardController] failed to save external write', e);
+    }
   };
 
   /**
@@ -458,6 +770,7 @@ export class WhiteboardController {
     this.resetSaveRetry();
     this.presence.destroyPresence();
     this.config = null;
+    this.settledScope = null;
   };
 
   private clearSaveTimers = () => {
@@ -490,11 +803,11 @@ export class WhiteboardController {
     // when idle this no-ops via empty-diff. Unconfirmed content is stashed and
     // retried in the background.
     const confirmed = await this._saveRemoteNow({ forceCheckpoint: hadPendingSave });
-    if (!confirmed && this.doc && this.isCurrentUserPresenter()) {
+    if (!confirmed && this.doc && this.canPersistSessionData()) {
       this.stashPendingUpload(this.doc);
     }
-    // Track the last-seen live state in the local export cache (presenter-only;
-    // flushLocalSnapshot is a no-op for other roles).
+    // Track the last-seen live state in the local export cache (a no-op when
+    // this client holds neither presenter nor agent content).
     await this.flushLocalSnapshot();
 
     if (this.initialRequestRetryTimer) {
@@ -524,7 +837,10 @@ export class WhiteboardController {
     this.roomSid = '';
     this.fileId = '';
     this.page = 0;
+    this.settledScope = null;
     this.pendingAnnotations = 0;
+    // A new page starts clean: only a fresh external write marks it again.
+    this.hasExternalWrites = false;
   };
 
   /** Run `task` once every previously queued save has settled. */
@@ -552,7 +868,8 @@ export class WhiteboardController {
     if (!this.config || !doc || !elementsMap || !this.fileId) {
       return Promise.resolve(true);
     }
-    if (!this.isCurrentUserPresenter() || elementsMap.size === 0) {
+    // Presenter content, and agent content written into this doc, is persisted.
+    if (!this.canPersistSessionData() || elementsMap.size === 0) {
       return Promise.resolve(true);
     }
 
@@ -618,7 +935,11 @@ export class WhiteboardController {
       this.resetSaveRetry();
       return;
     }
-    this.scheduleSaveRetry();
+    // Only the presenter retries a failed save in the background. A non-presenter (agent) failure is picked up
+    // by its next write instead, so a write the room no longer authorizes is never re-sent on a timer.
+    if (this.isCurrentUserPresenter()) {
+      this.scheduleSaveRetry();
+    }
   };
 
   private resetSaveRetry = () => {
@@ -630,7 +951,7 @@ export class WhiteboardController {
   };
 
   private scheduleSaveRetry = () => {
-    if (this.saveRetryTimer || !this.doc || !this.isCurrentUserPresenter()) return;
+    if (this.saveRetryTimer || !this.doc || !this.canPersistSessionData()) return;
     const delay = backoffDelay(SAVE_RETRY_BASE_MS, SAVE_RETRY_MAX_MS, this.saveRetryAttempt);
     this.saveRetryTimer = setTimeout(() => {
       this.saveRetryTimer = null;
@@ -646,7 +967,7 @@ export class WhiteboardController {
    */
   flushBeforeSwitch = async (): Promise<boolean> => {
     const doc = this.doc;
-    if (!doc || !this.isCurrentUserPresenter()) {
+    if (!doc || !this.canPersistSessionData()) {
       return true; // nothing this user is allowed to persist
     }
     this.resetSaveRetry();
@@ -683,7 +1004,7 @@ export class WhiteboardController {
   };
 
   private schedulePendingUploadRetry = (key: string, attempt = 0) => {
-    if (!this.isCurrentUserPresenter()) {
+    if (!this.canPersistSessionData()) {
       // Not authoritative any more: never overwrite the new presenter's state.
       this.pendingPageUploads.delete(key);
       return;
@@ -706,7 +1027,7 @@ export class WhiteboardController {
     if (!pending) {
       return;
     }
-    if (!this.isCurrentUserPresenter()) {
+    if (!this.canPersistSessionData()) {
       this.pendingPageUploads.delete(key);
       return;
     }
@@ -732,7 +1053,7 @@ export class WhiteboardController {
    * to the local IDB export cache.
    */
   flushLocalSnapshot = async () => {
-    if (!this.isCurrentUserPresenter() || !this.doc || !this.fileId) return;
+    if (!this.canPersistSessionData() || !this.doc || !this.fileId) return;
     await saveWhiteboardPageSnapshot(this.fileId, this.page, Y.encodeStateAsUpdate(this.doc));
   };
 
@@ -791,7 +1112,9 @@ export class WhiteboardController {
     this.pendingAnnotations++;
 
     const config = this.config;
-    if (!config || !config.canWrite()) {
+    // A programmatic write is not gated on the local permission flag, otherwise
+    // a non-editing delegate's ink would stay local.
+    if (!config || (!config.canWrite() && !this.isExternalWrite())) {
       return;
     }
     // Live edits stay raw (small and frequent — gzip overhead not worth it).
@@ -958,11 +1281,22 @@ export class WhiteboardController {
     if (!doc || !elementsMap) {
       return;
     }
+    // Only a genuinely new value counts as a change: re-applying the scene we
+    // just painted from the CRDT is a no-op and must not wake listeners.
+    let participantChanged = false;
     doc.transact(() => {
       for (const incoming of elements) {
-        this.updateElementIfNewer(elementsMap, incoming, isEditingElement);
+        if (!this.updateElementIfNewer(elementsMap, incoming, isEditingElement)) {
+          continue;
+        }
+        if (!this.isExternalWrite() && !isExternallyAuthored(incoming)) {
+          participantChanged = true;
+        }
       }
     });
+    if (participantChanged) {
+      this.notifyParticipantSceneChange();
+    }
   };
 
   /**
@@ -974,31 +1308,32 @@ export class WhiteboardController {
     elementsMap: Y.Map<string>,
     incoming: ExcalidrawElement,
     isEditingElement?: (id: string) => boolean,
-  ) => {
+  ): boolean => {
     const serialized = JSON.stringify(incoming);
     const stored = elementsMap.get(incoming.id);
     if (stored === serialized) {
-      return;
+      return false;
     }
 
     // Mirror Excalidraw: a locally edited/resized/new element always wins,
     // regardless of its version.
     if (isEditingElement?.(incoming.id)) {
       elementsMap.set(incoming.id, serialized);
-      return;
+      return true;
     }
 
     if (stored) {
       try {
         const current = JSON.parse(stored) as ExcalidrawElement;
         if (!isIncomingNewer(current, incoming)) {
-          return;
+          return false;
         }
       } catch {
         // Malformed stored value; replace it below.
       }
     }
     elementsMap.set(incoming.id, serialized);
+    return true;
   };
 
   /** Read all elements stored in the CRDT map (including tombstones). */
@@ -1188,7 +1523,13 @@ export class WhiteboardController {
 
     return participantsSelector
       .selectAll(state)
-      .filter((p) => p.userId !== currentUserId && p.isOnline && !p.metadata?.waitForApproval)
+      .filter(
+        (p) =>
+          p.userId !== currentUserId &&
+          p.isOnline &&
+          !p.metadata?.waitForApproval &&
+          !isInternalParticipant(p.userId),
+      )
       .sort((a, b) => {
         const presenterDiff = (b.metadata?.isPresenter ? 1 : 0) - (a.metadata?.isPresenter ? 1 : 0);
         if (presenterDiff !== 0) {

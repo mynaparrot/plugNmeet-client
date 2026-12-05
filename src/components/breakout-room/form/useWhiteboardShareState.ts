@@ -66,8 +66,9 @@ export const useWhiteboardShareState = () => {
       return true;
     }
     return defaultBoardHasContent();
-    // One-time read at mount; intentional empty deps.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Only the first render's value reaches useState, so recomputes after a
+    // manual toggle are deliberately ignored.
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies
   }, [contentShareDisabled]);
 
   const [shareWhiteboard, setShareWhiteboard] = useState<boolean>(initialShareWhiteboard);

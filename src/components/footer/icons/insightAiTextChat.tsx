@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { store, useAppDispatch, useAppSelector } from '../../../store';
 import { updateIsActiveInsightsAiTextChat } from '../../../store/slices/bottomIconsActivitySlice';
 import { AiIconSVG } from '../../../assets/Icons/AiIconSVG';
+import { selectIsInsightsAiTextChatEnabled } from '../../insights-ai/featureGate';
 
 const InsightsAiTextChatIcon = () => {
   const dispatch = useAppDispatch();
@@ -16,11 +17,7 @@ const InsightsAiTextChatIcon = () => {
     };
   }, []);
 
-  const isEnabled = useAppSelector(
-    (state) =>
-      state.session.currentRoom.metadata?.roomFeatures?.insightsFeatures?.aiFeatures
-        ?.aiTextChatFeatures?.isEnabled,
-  );
+  const isEnabled = useAppSelector(selectIsInsightsAiTextChatEnabled);
 
   const isActiveAiTextChat = useAppSelector(
     (state) => state.bottomIconsActivity.isActiveInsightsAiTextChat,
@@ -41,7 +38,7 @@ const InsightsAiTextChatIcon = () => {
   const wrapperClasses = clsx(
     'ai-chat-f-icon hidden md:block relative footer-icon cursor-pointer w-10 md:w-11 3xl:w-[52px] h-10 md:h-11 3xl:h-[52px] rounded-[15px] 3xl:rounded-[18px] border-[3px] 3xl:border-4',
     {
-      'border-[rgba(124,206,247,0.25)] dark:border-Gray-800': isActiveAiTextChat,
+      'border-focus-ring dark:border-Gray-800': isActiveAiTextChat,
       'border-transparent': !isActiveAiTextChat,
       'focus-ring': true,
     },
@@ -65,7 +62,7 @@ const InsightsAiTextChatIcon = () => {
     >
       <div className={innerDivClasses}>
         <span className="tooltip">{tooltipText}</span>
-        <AiIconSVG classes="h-4 w-auto" />
+        <AiIconSVG classes="h-4 3xl:h-5 w-auto" />
       </div>
     </button>
   );

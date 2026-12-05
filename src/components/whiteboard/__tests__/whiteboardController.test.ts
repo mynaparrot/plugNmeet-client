@@ -56,6 +56,12 @@ vi.mock('../../../helpers/utils', () => ({
   uint8ToBase64: (value: Uint8Array) => Buffer.from(value).toString('base64'),
   base64ToUint8: (value: string) => new Uint8Array(Buffer.from(value, 'base64')),
   isUserRecorder: (userId: string) => userId.startsWith('recorder'),
+  isInternalParticipant: (userId?: string) =>
+    !!userId &&
+    (userId.startsWith('recorder') ||
+      userId.startsWith('pnm_agent-') ||
+      userId.startsWith('pnm_tts_agent-') ||
+      userId.startsWith('pnm_agent_')),
 }));
 
 vi.mock('../../../helpers/libs/idb', () => ({
@@ -70,6 +76,8 @@ vi.mock('../collab/whiteboardPersistence', () => ({
   listWhiteboardPages: vi.fn(async () => []),
   loadWhiteboardPageSnapshot: vi.fn(async () => undefined),
   saveWhiteboardPageSnapshot: vi.fn(async () => undefined),
+  loadWhiteboardLastPage: vi.fn(async () => undefined),
+  saveWhiteboardLastPage: vi.fn(async () => undefined),
 }));
 
 import { store } from '../../../store';
@@ -80,10 +88,14 @@ import {
   SYNC_TARGET_TIMEOUT_MS,
   SequentialSyncRequest,
 } from '../../../helpers/collab-sync/sequentialSyncRequest';
-import { loadWhiteboardPageSnapshot } from '../collab/whiteboardPersistence';
+import {
+  loadWhiteboardPageSnapshot,
+  saveWhiteboardPageSnapshot,
+} from '../collab/whiteboardPersistence';
 import {
   SAVE_ACK_TIMEOUT_MS,
   SAVE_MAX_WAIT_MS,
+  SAVE_RETRY_BASE_MS,
   SessionDataSyncState,
   decompress,
 } from '../../../helpers/collab-sync/sessionDataSync';
@@ -140,6 +152,8 @@ const makeController = () => {
         zenModeEnabled: false,
         gridSize: null,
       }),
+      getSceneElements: () => [],
+      updateScene: vi.fn(),
     } as never,
     roomSid: 'room-sid',
     onRemoteUpdate: () => undefined,
@@ -856,6 +870,169 @@ describe('serialized doc lifecycle', () => {
   });
 });
 
+describe('external write readiness', () => {
+  it('needs the canvas to settle on the active scope before an external write', async () => {
+    const controller = setup([{ userId: 'me', isPresenter: true }]);
+    await controller.sync('file1', 1, { hydrate: false });
+
+    // The CRDT doc is live, but nothing has painted this scope yet.
+    expect(controller.isReadyForExternalWrite()).toBe(false);
+
+    controller.setCanvasSettled({ fileId: 'file1', page: 1 });
+    expect(controller.isReadyForExternalWrite()).toBe(true);
+
+    // A page switch invalidates it until the new page has settled.
+    controller.setCanvasSettled(null);
+    expect(controller.isReadyForExternalWrite()).toBe(false);
+  });
+
+  it('refuses an external write for a scope the canvas did not settle on', async () => {
+    const controller = setup([{ userId: 'me', isPresenter: true }]);
+    await controller.sync('file1', 1, { hydrate: false });
+
+    controller.setCanvasSettled({ fileId: 'file2', page: 1 });
+    expect(controller.isReadyForExternalWrite()).toBe(false);
+  });
+});
+
+describe('agent-only room (no human presenter)', () => {
+  /** The only presenter is an internal participant, so nobody answers a sync. */
+  const agentOnly = () =>
+    setup([{ userId: 'me' }, { userId: 'pnm_agent-ai_agent-1', isPresenter: true }]);
+
+  const inkUpdate = () => {
+    const doc = new Y.Doc();
+    doc.getMap<string>('elements').set('agent-ink', JSON.stringify(el('agent-ink')));
+    return Y.encodeStateAsUpdate(doc);
+  };
+
+  it('hydrates the page from the server because no presenter can answer a sync', async () => {
+    const controller = agentOnly();
+
+    const syncing = controller.sync('file1', 1, { hydrate: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(JSON.parse(conn.sendMessageToSystemWorker.mock.calls[0][0].msg).key).toBe('file1_1');
+
+    controller.handleSessionDataResponse(header('file1_1'), inkUpdate());
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(SAVE_ACK_TIMEOUT_MS); // the diff fetch times out
+    await syncing;
+
+    // The server snapshot is in the doc, so a reload paints what was written.
+    expect(controller.getElements().map((element) => element.id)).toEqual(['agent-ink']);
+  });
+
+  it('keeps an external write unready while the canonical snapshot is unconfirmed', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const controller = agentOnly();
+
+    const syncing = controller.sync('file1', 1, { hydrate: true });
+    await vi.advanceTimersByTimeAsync(SAVE_ACK_TIMEOUT_MS);
+    await vi.advanceTimersByTimeAsync(SAVE_ACK_TIMEOUT_MS);
+    await vi.advanceTimersByTimeAsync(SAVE_ACK_TIMEOUT_MS);
+    await syncing;
+    expect(warn).toHaveBeenCalled();
+
+    // Settled canvas, but the doc is only partially hydrated: never write on it.
+    controller.setCanvasSettled({ fileId: 'file1', page: 1 });
+    expect(controller.isReadyForExternalWrite()).toBe(false);
+
+    controller.handleSessionDataResponse(header('file1_1'), inkUpdate());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.isReadyForExternalWrite()).toBe(true);
+  });
+
+  it('saves agent content written by a non-presenter and mirrors it into IDB', async () => {
+    const controller = agentOnly();
+    await controller.sync('file1', 1, { hydrate: false });
+    controller.setCanvasSettled({ fileId: 'file1', page: 1 });
+    expect(controller.isReadyForExternalWrite()).toBe(true);
+
+    expect(controller.applyExternalElements([el('a1')])).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+
+    // The write reaches SESSION_DATA even though this client is no presenter.
+    expect(saveHeaders()[0].key).toBe('file1_1');
+    expect(docFrom(0).has('a1')).toBe(true);
+
+    // The ack is lost: the export cache still gets the state, but only the
+    // presenter retries a failed save in the background.
+    await vi.advanceTimersByTimeAsync(SAVE_ACK_TIMEOUT_MS);
+    expect(saveWhiteboardPageSnapshot).toHaveBeenCalledWith('file1', 1, expect.any(Uint8Array));
+
+    conn.sendMessageToCoreWorker.mockClear();
+    await vi.advanceTimersByTimeAsync(SAVE_RETRY_BASE_MS + SAVE_ACK_TIMEOUT_MS);
+    expect(saveHeaders()).toHaveLength(0);
+
+    // The next external write re-arms the save, which also carries the content
+    // whose ack was lost.
+    controller.applyExternalElements([el('a2')]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(saveHeaders()).toHaveLength(1);
+  });
+});
+
+describe('external write version bump', () => {
+  const element = (id: string, version: number, isDeleted = false) =>
+    ({ id, version, versionNonce: 1, isDeleted }) as never;
+
+  it('lifts an applied element past a newer element or tombstone in the map', async () => {
+    const controller = setup([{ userId: 'me' }]);
+    await controller.sync('file1', 1, { hydrate: false });
+    controller.setCanvasSettled({ fileId: 'file1', page: 1 });
+
+    // An element and a tombstone already sit in the map with a higher version:
+    // without the bump the write is silently rejected, painted on the canvas
+    // anyway, and gone after a reload.
+    const doc = (controller as unknown as { doc: Y.Doc }).doc;
+    const map = doc.getMap<string>('elements');
+    map.set('kept', JSON.stringify(element('kept', 9)));
+    map.set('tomb', JSON.stringify(element('tomb', 7, true)));
+
+    expect(controller.applyExternalElements([element('kept', 1), element('tomb', 2)])).toBe(true);
+
+    const stored = controller.getElements();
+    expect(stored.find((entry) => entry.id === 'kept')?.version).toBe(10);
+    expect(stored.find((entry) => entry.id === 'tomb')).toMatchObject({
+      isDeleted: false,
+      version: 8,
+    });
+
+    // The persisted page carries them as well, so every peer paints them.
+    await vi.advanceTimersByTimeAsync(0);
+    expect(saveHeaders()[0].key).toBe('file1_1');
+    const persisted = docFrom(0);
+    expect(JSON.parse(persisted.get('kept')!).version).toBe(10);
+    expect(JSON.parse(persisted.get('tomb')!)).toMatchObject({ isDeleted: false, version: 8 });
+  });
+});
+
+describe('internal participants', () => {
+  it('bootstraps from the server when only the AI agent participant is a presenter', async () => {
+    const controller = setup([
+      { userId: 'me' },
+      { userId: 'pnm_agent_ai_agent-1', isPresenter: true },
+    ]);
+
+    // No real presenter can answer a peer sync, so the store scope is used and
+    // no request is sent to a participant that would only time out.
+    await expect(controller.requestInitialData()).resolves.toEqual({ fileId: 'file1', page: 1 });
+    expect(syncRequestSends()).toHaveLength(0);
+  });
+
+  it('never targets internal participants for a peer sync', async () => {
+    const controller = setup([
+      { userId: 'me' },
+      { userId: 'pnm_agent_ai_agent-1', isPresenter: true },
+      { userId: 'recorder-1' },
+      { userId: 'peer1' },
+    ]);
+    await controller.sync('file1', 1, { hydrate: false });
+
+    expect(syncRequestSends().map((call) => call[1].to)).toEqual(['peer1']);
+  });
+});
+
 describe('initial bootstrap ownership', () => {
   const donorInitialData = (page: number) => ({
     currentPageNumber: page,
@@ -1422,6 +1599,108 @@ describe('presenter scope self-healing', () => {
 
       expect(sends(DataMsgBodyType.WHITEBOARD_SYNC_RESPONSE)).toHaveLength(0);
       expect(loadWhiteboardPageSnapshot).toHaveBeenCalledWith('file1', 1);
+    });
+  });
+});
+
+describe('viewport reveal', () => {
+  const viewport = (appState: Record<string, unknown>, updateScene = vi.fn()) => {
+    const api = { getAppState: () => appState, updateScene } as never;
+    const controller = new WhiteboardController();
+    controller.configure({
+      excalidrawAPI: api,
+      roomSid: 'room-sid',
+      onRemoteUpdate: () => undefined,
+      canWrite: () => true,
+    });
+    return { controller, updateScene };
+  };
+
+  const appState = (scrollY: number, zoom = 1) => ({
+    height: 600,
+    width: 800,
+    scrollX: 0,
+    scrollY,
+    zoom: { value: zoom },
+    theme: 'light',
+    viewBackgroundColor: '#ffffff',
+    zenModeEnabled: false,
+    gridSize: null,
+  });
+
+  const box = (y: number, height = 40) => ({ x: 100, y, width: 300, height });
+
+  const appStateSends = () => sends(DataMsgBodyType.WHITEBOARD_APP_STATE_CHANGE);
+
+  it('scrolls content below the viewport into view without touching the zoom', () => {
+    setStoreState([{ userId: 'me' }]);
+    // 40px margin at zoom 1: content ending at scene 900 needs scrollY -340.
+    const { controller, updateScene } = viewport(appState(0));
+
+    expect(controller.revealBBoxInViewport(box(860, 40))).toBe(true);
+
+    expect(updateScene).toHaveBeenCalledWith({ appState: { scrollX: 0, scrollY: -340 } });
+    const [type, body] = appStateSends()[0];
+    expect(type).toBe(DataMsgBodyType.WHITEBOARD_APP_STATE_CHANGE);
+    expect(JSON.parse(body.message!)).toMatchObject({
+      scrollX: 0,
+      scrollY: -340,
+      zoomValue: 1,
+      width: 800,
+      height: 600,
+    });
+  });
+
+  it('normalizes the box of arrows and lines drawn with negative sizes', () => {
+    setStoreState([{ userId: 'me' }]);
+    const { controller } = viewport(appState(0));
+    const reveal = vi.spyOn(controller, 'revealBBoxInViewport');
+
+    // An arrow drawn right-to-left and bottom-to-top carries signed dimensions.
+    controller.revealElementsInViewport([{ x: 900, y: 860, width: -800, height: -20 }] as never);
+
+    expect(reveal).toHaveBeenCalledWith({ x: 100, y: 840, width: 800, height: 20 });
+  });
+
+  it('leaves the viewport alone when the content is already visible', () => {
+    setStoreState([{ userId: 'me' }]);
+    const { controller, updateScene } = viewport(appState(0));
+
+    expect(controller.revealElementsInViewport([box(200)] as never)).toBe(true);
+
+    expect(updateScene).not.toHaveBeenCalled();
+    // Followers still have to land here, so the state is never withheld.
+    expect(appStateSends()).toHaveLength(1);
+  });
+
+  it('scrolls horizontally only when the content left the page', () => {
+    setStoreState([{ userId: 'me' }]);
+    const { controller, updateScene } = viewport(appState(0));
+
+    controller.revealBBoxInViewport({ x: -200, y: 200, width: 100, height: 40 });
+
+    expect(updateScene).toHaveBeenCalledWith({ appState: { scrollX: 240, scrollY: 0 } });
+  });
+
+  it('does nothing without a mounted api or elements', () => {
+    setStoreState([{ userId: 'me' }]);
+    const controller = new WhiteboardController();
+
+    expect(controller.revealElementsInViewport([box(200)] as never)).toBe(false);
+    expect(controller.revealBBoxInViewport(box(200))).toBe(false);
+    expect(appStateSends()).toHaveLength(0);
+  });
+
+  it('broadcasts the current viewport on demand', () => {
+    setStoreState([{ userId: 'me' }]);
+    const { controller } = viewport(appState(-120, 0.8));
+
+    controller.broadcastCurrentAppState();
+
+    expect(JSON.parse(appStateSends()[0][1].message!)).toMatchObject({
+      scrollX: 0,
+      scrollY: -120,
+      zoomValue: 0.8,
     });
   });
 });

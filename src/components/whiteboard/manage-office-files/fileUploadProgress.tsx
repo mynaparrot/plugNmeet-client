@@ -92,7 +92,7 @@ const FileUploadProgress = ({
     return () => {
       officeFileProcessor.unregisterCallbacks();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [file, cleanupProcess]);
 
   const handleDelete = useCallback(() => {

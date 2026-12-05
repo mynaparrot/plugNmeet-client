@@ -36,13 +36,14 @@ const MicIcon = ({ userId, isRemoteParticipant }: MicIconProps) => {
     if (typeof audioVolume !== 'undefined' && audioVolume !== volume) {
       setVolume(audioVolume);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [audioVolume]);
 
   // Create a debounced version of the dispatch function.
   // This will only run 200ms after the last time it was called.
   // oxlint-disable-next-line exhaustive-deps
   const debouncedUpdate = useCallback(
+    // eslint-disable-next-line react/use-memo
     debounce((newVolume: number) => {
       dispatch(
         updateParticipant({

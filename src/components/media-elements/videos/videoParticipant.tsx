@@ -55,6 +55,7 @@ const VideoParticipant = ({
     }
   }, [participant, activateWebcamsView]);
 
+  /* eslint-disable react/memo-dependencies */
   const renderVideoElms = useMemo(() => {
     const elements: Array<React.ReactNode> = [];
     for (const track of participant.videoTrackPublications.values()) {
@@ -90,6 +91,7 @@ const VideoParticipant = ({
     activateWebcamsView,
     incomingWebcamPaused,
   ]);
+  /* eslint-enable react/memo-dependencies */
 
   return (
     <div

@@ -25,6 +25,7 @@ import HandleDataMessage from './HandleDataMessage';
 import HandleWhiteboard from './HandleWhiteboard';
 import HandleChat from './HandleChat';
 import HandleSystemData from './HandleSystemData';
+import HandleAIAgent from './HandleAIAgent';
 
 import { store } from '../../store';
 import { decompress } from '../collab-sync/sessionDataSync';
@@ -52,6 +53,7 @@ export default class SubscriptionHandler {
   private readonly _handleChat: HandleChat;
   private readonly _handleDataMsg: HandleDataMessage;
   private readonly _handleWhiteboard: HandleWhiteboard;
+  private readonly _handleAIAgent: HandleAIAgent;
 
   private _afterUserReadyCalled = false;
 
@@ -64,6 +66,7 @@ export default class SubscriptionHandler {
     this._handleParticipants = new HandleParticipants(this.connectNats);
     this._handleDataMsg = new HandleDataMessage(this.connectNats);
     this._handleWhiteboard = new HandleWhiteboard();
+    this._handleAIAgent = new HandleAIAgent();
   }
 
   get handleParticipants(): HandleParticipants {
@@ -336,6 +339,14 @@ export default class SubscriptionHandler {
     [NatsMsgServerToClientEvents.SESSION_DATA_SAVE_RESPONSE]: (p) => {
       this.handleSessionDataSaveResponse(p);
     },
+
+    // AI agent
+    [NatsMsgServerToClientEvents.AI_AGENT_STATE]: (p) => this._handleAIAgent.handleState(p.msg),
+    // Fire-and-forget: the dispatcher queues tool calls itself, and awaiting one here would stall
+    // this consumer (e.g. the session-data fetch it triggers).
+    [NatsMsgServerToClientEvents.AI_AGENT_TOOL_CALL]: (p) => {
+      void this._handleAIAgent.handleToolCall(p.msg);
+    },
   };
 
   /**
@@ -358,17 +369,19 @@ export default class SubscriptionHandler {
       if (typeof dec === 'undefined') return;
       value = dec;
     }
-    // Decompress the gzip'd session-data payload (after decrypt) so both
-    // controllers receive raw Yjs update bytes.
-    try {
-      value = decompress(value);
-    } catch (e) {
-      console.warn('session-data payload is not valid gzip; dropping', {
-        dataType: header.dataType,
-        key: header.key,
-        error: e,
-      });
-      return;
+    // Decompress the gzip'd session-data payload (after decrypt) so both controllers receive raw Yjs update bytes.
+    // An empty payload means "no data stored yet", which is not an error.
+    if (value && value.length > 0) {
+      try {
+        value = decompress(value);
+      } catch (e) {
+        console.warn('session-data payload is not valid gzip; dropping', {
+          dataType: header.dataType,
+          key: header.key,
+          error: e,
+        });
+        return;
+      }
     }
     if (header.dataType === SessionDataType.WHITEBOARD) {
       getWhiteboardController().handleSessionDataResponse(header, value);

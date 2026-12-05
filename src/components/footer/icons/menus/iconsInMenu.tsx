@@ -16,6 +16,14 @@ import { BreakoutRoomIconSVG } from '../../../../assets/Icons/BreakoutRoomIconSV
 import { SpeechIconSVG } from '../../../../assets/Icons/SpeechIconSVG';
 import { AiIconSVG } from '../../../../assets/Icons/AiIconSVG';
 import { ShareScreenIconSVG } from '../../../../assets/Icons/ShareScreenIconSVG';
+import { addUserNotification } from '../../../../store/slices/roomSettingsSlice';
+import { selectIsInsightsAiTextChatEnabled } from '../../../insights-ai/featureGate';
+import { isWorkspaceControlledByAIAgent } from '../../../../helpers/aiAgentSession';
+import {
+  canAccessBreakoutRooms,
+  isAgenticSessionsMode,
+} from '../../../breakout-room/utils/breakoutRoom';
+import { useGetBreakoutRoomsQuery } from '../../../../store/services/breakoutRoomApi';
 import useScreenshare from '../hooks/useScreenshare';
 import MenuItemHelper from './menuItemHelper';
 
@@ -37,22 +45,103 @@ const IconsInMenu = () => {
     };
   }, []);
 
+  // While an AI agent runs, the workspace surfaces are automation only.
+  const isAiWorkspaceControlled = useAppSelector(isWorkspaceControlledByAIAgent);
+  const isPresenter = useAppSelector((state) => !!state.session.currentUser?.metadata?.isPresenter);
+  const notifyWorkspaceControlled = useCallback(() => {
+    dispatch(
+      addUserNotification({
+        message: t('ai-agent.notifications.workspace-controlled-by-ai'),
+        typeOption: 'warning',
+      }),
+    );
+  }, [dispatch, t]);
+
   const isActiveWhiteboard = useAppSelector(
     (state) => state.bottomIconsActivity.isActiveWhiteboard,
+  );
+  const isWhiteboardVisibleByPresenter = useAppSelector(
+    (state) => !!state.session.currentRoom.metadata?.roomFeatures?.whiteboardFeatures?.visible,
   );
   const toggleWhiteboard = useCallback(() => {
     if (store.getState().bottomIconsActivity.isActiveScreenshare) {
       return;
     }
+    if (isAiWorkspaceControlled) {
+      notifyWorkspaceControlled();
+      return;
+    }
+    if (!isPresenter && isWhiteboardVisibleByPresenter && isActiveWhiteboard) {
+      dispatch(
+        addUserNotification({
+          message: t('footer.notice.whiteboard-in-progress'),
+          typeOption: 'warning',
+        }),
+      );
+      return;
+    }
     dispatch(updateIsActiveWhiteboard(!isActiveWhiteboard));
-  }, [dispatch, isActiveWhiteboard]);
+  }, [
+    dispatch,
+    isActiveWhiteboard,
+    isWhiteboardVisibleByPresenter,
+    isAiWorkspaceControlled,
+    isPresenter,
+    notifyWorkspaceControlled,
+    t,
+  ]);
 
   const isActiveSharedNotePad = useAppSelector(
     (state) => state.bottomIconsActivity.isActiveSharedNotePad,
   );
+  const isSharedNotepadDocked = useAppSelector(
+    (state) => state.bottomIconsActivity.isSharedNotepadDocked,
+  );
+  const activeSidePanel = useAppSelector((state) => state.bottomIconsActivity.activeSidePanel);
+  const isNotepadVisibleByPresenter = useAppSelector(
+    (state) => !!state.session.currentRoom.metadata?.roomFeatures?.sharedNotePadFeatures?.visible,
+  );
+  // Docked, the pad shares the panel slot, so the item mirrors the panel like Chat does.
+  const isNotepadShown =
+    isActiveSharedNotePad && (!isSharedNotepadDocked || activeSidePanel === 'SHARED_NOTEPAD');
+  const isPresenterPadInProgress = !isPresenter && isNotepadVisibleByPresenter;
   const toggleSharedNotePad = useCallback(() => {
+    // An AI-run workspace only drives the side panel slot: room-wide visibility stays with the agent.
+    if (isAiWorkspaceControlled) {
+      if (!isActiveSharedNotePad) {
+        dispatch(updateIsActiveSharedNotePad(true));
+      } else {
+        dispatch(setActiveSidePanel('SHARED_NOTEPAD'));
+      }
+      return;
+    }
+    // Docked, the pad shares the panel slot: reopen it, or let the click fall through
+    // to the room-wide visibility request when this user may close the pad.
+    if (isSharedNotepadDocked && isActiveSharedNotePad) {
+      if (activeSidePanel !== 'SHARED_NOTEPAD' || isPresenterPadInProgress) {
+        dispatch(setActiveSidePanel('SHARED_NOTEPAD'));
+        return;
+      }
+    }
+    if (isPresenterPadInProgress) {
+      dispatch(
+        addUserNotification({
+          message: t('footer.notice.notepad-in-progress'),
+          typeOption: 'warning',
+        }),
+      );
+      return;
+    }
     dispatch(updateIsActiveSharedNotePad(!isActiveSharedNotePad));
-  }, [dispatch, isActiveSharedNotePad]);
+  }, [
+    dispatch,
+    activeSidePanel,
+    isActiveSharedNotePad,
+    isPresenterPadInProgress,
+    isAiWorkspaceControlled,
+    isSharedNotepadDocked,
+    t,
+  ]);
 
   const isActivePoll = useAppSelector(
     (state) => state.session.currentRoom.metadata?.roomFeatures?.pollsFeatures?.isActive,
@@ -67,13 +156,21 @@ const IconsInMenu = () => {
   const isActiveBreakoutRoomsPanel = useAppSelector(
     (state) => state.bottomIconsActivity.activeSidePanel === 'BREAKOUT_ROOMS',
   );
-  const isBreakoutRoomsPanelVisible = useAppSelector((state) => {
-    const meta = state.session.currentRoom?.metadata;
-    return !!meta?.roomFeatures?.breakoutRoomFeatures?.isActive && !meta?.isBreakoutRoom;
-  });
+  const isBreakoutRoomsPanelVisible = useAppSelector((state) =>
+    canAccessBreakoutRooms(
+      state.session.currentRoom?.metadata,
+      !!state.session.currentUser?.metadata?.isAdmin,
+    ),
+  );
   const toggleBreakoutRoomsPanel = useCallback(() => {
     dispatch(setActiveSidePanel('BREAKOUT_ROOMS'));
   }, [dispatch]);
+  // AI-agent-only rooms label the panel as AI sessions instead of breakout rooms.
+  const metadata = useAppSelector((state) => state.session.currentRoom?.metadata);
+  const { data: roomsData } = useGetBreakoutRoomsQuery(undefined, {
+    skip: !isBreakoutRoomsPanelVisible,
+  });
+  const isAutoAgentic = isAgenticSessionsMode(metadata, roomsData?.rooms);
 
   const isActiveDisplaySpeechSettingOptionsModal = useAppSelector(
     (state) => state.bottomIconsActivity.showSpeechSettingOptionsModal,
@@ -87,11 +184,7 @@ const IconsInMenu = () => {
     dispatch(updateDisplaySpeechSettingOptionsModal(!isActiveDisplaySpeechSettingOptionsModal));
   }, [dispatch, isActiveDisplaySpeechSettingOptionsModal]);
 
-  const isEnabledAiTextChat = useAppSelector(
-    (state) =>
-      !!state.session.currentRoom.metadata?.roomFeatures?.insightsFeatures?.aiFeatures
-        ?.aiTextChatFeatures?.isEnabled,
-  );
+  const isEnabledAiTextChat = useAppSelector(selectIsInsightsAiTextChatEnabled);
   const isActiveAiTextChat = useAppSelector(
     (state) => state.bottomIconsActivity.isActiveInsightsAiTextChat,
   );
@@ -134,11 +227,11 @@ const IconsInMenu = () => {
           onClick={toggleSharedNotePad}
           icon={<SharedNotepadIconSVG classes="" />}
           text={
-            isActiveSharedNotePad
+            isNotepadShown
               ? t('footer.icons.hide-shared-notepad')
               : t('footer.icons.show-shared-notepad')
           }
-          isActive={isActiveSharedNotePad}
+          isActive={isNotepadShown}
           customClass="md:hidden"
         />
       )}
@@ -158,11 +251,16 @@ const IconsInMenu = () => {
       {isBreakoutRoomsPanelVisible && (
         <MenuItemHelper
           onClick={toggleBreakoutRoomsPanel}
+          // Always the breakout-room glyph: the AI sparkle is reserved for AI Text Chat.
           icon={<BreakoutRoomIconSVG classes="w-auto" />}
           text={
-            isActiveBreakoutRoomsPanel
-              ? t('footer.icons.hide-breakout-rooms-panel')
-              : t('footer.icons.show-breakout-rooms-panel')
+            isAutoAgentic
+              ? isActiveBreakoutRoomsPanel
+                ? t('footer.icons.hide-ai-sessions-panel')
+                : t('footer.icons.show-ai-sessions-panel')
+              : isActiveBreakoutRoomsPanel
+                ? t('footer.icons.hide-breakout-rooms-panel')
+                : t('footer.icons.show-breakout-rooms-panel')
           }
           isActive={isActiveBreakoutRoomsPanel}
           customClass="md:hidden"

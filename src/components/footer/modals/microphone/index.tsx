@@ -1,14 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import Modal from '../../../../helpers/ui/modal';
 import ActionButton from '../../../../helpers/ui/actionButton';
 import Dropdown from '../../../../helpers/ui/dropdown';
 import SettingsSwitch from '../../../../helpers/ui/settingsSwitch';
-import { useAppDispatch, useAppSelector } from '../../../../store';
+import { store, useAppDispatch, useAppSelector } from '../../../../store';
 import { updateMicrophoneConfig } from '../../../../store/slices/roomSettingsSlice';
 import { AUDIO_PRESET_KEYS, getAudioPresetName } from '../../../../helpers/utils';
 import { isNoiseSuppressorSupported } from '../../../../helpers/libs/NoiseSuppressorTrackProcessor';
+import { isAIAgentSessionRoom } from '../../../../helpers/aiAgentSession';
 import { isHybridMode } from '../../../../helpers/nativeBridge';
 import { IMediaDevice } from '../../../../store/slices/interfaces/roomSettings';
 import AudioDevicePicker from './audioDevicePicker';
@@ -45,6 +46,15 @@ const MicrophoneModal = ({
   const noiseSuppression = useAppSelector(
     (state) => state.roomSettings.microphoneConfig.noiseSuppression,
   );
+  const storedAudioPreset = useAppSelector(
+    (state) => state.roomSettings.microphoneConfig.audioPreset,
+  );
+  // A 1-on-1 AI agent session always runs on the speech preset, so there is
+  // nothing to pick there. Read once: that never changes for a room's lifetime.
+  const showAudioPreset = useMemo(
+    () => !isAIAgentSessionRoom(store.getState().session.currentRoom?.metadata),
+    [],
+  );
   // With a live mic the toggle applies instantly and the store is the source of
   // truth; otherwise it is a draft that is only committed by Save.
   const isLive = isActiveMicrophone && mode !== 'select';
@@ -53,6 +63,9 @@ const MicrophoneModal = ({
 
   const [selectedMic, setSelectMic] = useState<string>(initialDeviceId);
   const [selectedPreset, setSelectedPreset] = useState(getAudioPresetName);
+  // Only an explicit pick is persisted; otherwise an empty stored preset keeps
+  // following the room/host default (the dropdown still shows the effective one).
+  const [presetTouched, setPresetTouched] = useState(false);
   const [draftNoiseSuppression, setDraftNoiseSuppression] = useState(noiseSuppression);
   const [pendingNoiseSuppression, setPendingNoiseSuppression] = useState(false);
 
@@ -70,7 +83,7 @@ const MicrophoneModal = ({
     if (!onlyClose) {
       dispatch(
         updateMicrophoneConfig({
-          audioPreset: selectedPreset,
+          audioPreset: presetTouched ? selectedPreset : storedAudioPreset,
           noiseSuppression: isLive ? noiseSuppression : draftNoiseSuppression,
         }),
       );
@@ -121,24 +134,29 @@ const MicrophoneModal = ({
       )}
       customBodyClass="microphone-modal !overflow-[initial]"
     >
-      <div className="mb-4">
-        <Dropdown
-          id="audio-preset"
-          label={t('footer.modal.audio-quality')}
-          value={selectedPreset}
-          onChange={setSelectedPreset}
-          disabled={isActiveMicrophone}
-          options={AUDIO_PRESET_KEYS.map((preset) => ({
-            value: preset,
-            text: t(`footer.modal.audio-preset.${preset}`),
-          }))}
-        />
-        {isActiveMicrophone && (
-          <p className="text-xs text-Gray-500 dark:text-Gray-400">
-            {t('footer.modal.quality-next-start')}
-          </p>
-        )}
-      </div>
+      {showAudioPreset && (
+        <div className="mb-4">
+          <Dropdown
+            id="audio-preset"
+            label={t('footer.modal.audio-quality')}
+            value={selectedPreset}
+            onChange={(preset: string) => {
+              setPresetTouched(true);
+              setSelectedPreset(preset);
+            }}
+            disabled={isActiveMicrophone}
+            options={AUDIO_PRESET_KEYS.map((preset) => ({
+              value: preset,
+              text: t(`footer.modal.audio-preset.${preset}`),
+            }))}
+          />
+          {isActiveMicrophone && (
+            <p className="text-xs text-Gray-500 dark:text-Gray-400">
+              {t('footer.modal.quality-next-start')}
+            </p>
+          )}
+        </div>
+      )}
       {showNoiseSuppression && (
         <div className="mb-6 rounded-xl border border-Gray-200 dark:border-Gray-700 bg-Gray-50 dark:bg-dark-secondary2 p-3 sm:p-4">
           <SettingsSwitch

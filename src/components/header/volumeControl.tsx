@@ -31,19 +31,20 @@ const VolumeControl = () => {
     if (roomVolume !== localRoomVolume) {
       setLocalRoomVolume(roomVolume);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [roomVolume]);
 
   useEffect(() => {
     if (screenShareVolume !== localScreenShareVolume) {
       setLocalScreenShareVolume(screenShareVolume);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [screenShareVolume]);
 
   // Debounce updates from local state back to Redux.
   // oxlint-disable-next-line exhaustive-deps
   const debouncedRoomVolumeUpdate = useCallback(
+    // eslint-disable-next-line react/use-memo
     debounce((newVolume: number) => {
       dispatch(updateRoomAudioVolume(newVolume));
       // Also update all individual participants
@@ -56,6 +57,7 @@ const VolumeControl = () => {
 
   // oxlint-disable-next-line exhaustive-deps
   const debouncedScreenShareVolumeUpdate = useCallback(
+    // eslint-disable-next-line react/use-memo
     debounce((newVolume: number) => {
       dispatch(updateRoomScreenShareAudioVolume(newVolume));
     }, 200),

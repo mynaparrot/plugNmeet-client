@@ -60,7 +60,7 @@ const UploadFile = ({
     return () => {
       externalMediaProcessor.unregisterCallbacks();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const onChange = useCallback(

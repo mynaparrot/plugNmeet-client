@@ -10,6 +10,7 @@ import { IMediaDevice } from '../store/slices/interfaces/roomSettings';
 import sanitizeHtml from 'sanitize-html';
 import { RecorderBotOptions, RoomCreateFeatures } from 'plugnmeet-protocol-js';
 import { PnmConnectionQuality } from './livekit/ConnectionQualityMonitor';
+import { isAIAgentSessionRoom } from './aiAgentSession';
 
 export type inputMediaDeviceKind = 'audio' | 'video' | 'both';
 
@@ -123,14 +124,20 @@ export const getCappedResolutions = <T extends string>(
   return idx < 0 ? keys : keys.slice(idx);
 };
 
+// An AI agent session is a 1-on-1 conversation that always runs on speech, so
+// a stored preset from an earlier room or the host default can't override it.
 export const getAudioPresetName = () => {
+  const state = store.getState();
+  if (isAIAgentSessionRoom(state.session.currentRoom?.metadata)) {
+    return 'speech';
+  }
   const configured = validPreset(
-    getConfigValue<string>('defaultAudioPreset', 'music', 'DEFAULT_AUDIO_PRESET'),
+    getConfigValue<string>('defaultAudioPreset', '', 'DEFAULT_AUDIO_PRESET'),
     AUDIO_PRESET_KEYS,
     'music',
   );
   return validPreset(
-    store.getState().roomSettings.microphoneConfig.audioPreset,
+    state.roomSettings.microphoneConfig.audioPreset,
     AUDIO_PRESET_KEYS,
     configured,
   );
@@ -392,6 +399,23 @@ export const isUserRecorder = (userId: string) => {
   return userId === 'RECORDER_BOT' || userId === 'RTMP_BOT';
 };
 
+/** Prefixes of the synthetic participants b-server creates for agents. */
+export const AGENT_USER_ID_PREFIX = 'pnm_agent-';
+export const TTS_AGENT_USER_ID_PREFIX = 'pnm_tts_agent-';
+/** Underscore form used by older builds and test fixtures. */
+const LEGACY_AGENT_USER_ID_PREFIX = 'pnm_agent_';
+
+const INTERNAL_USER_ID_PREFIXES = [
+  AGENT_USER_ID_PREFIX,
+  TTS_AGENT_USER_ID_PREFIX,
+  LEGACY_AGENT_USER_ID_PREFIX,
+];
+
+/** Mirrors b-server's `config.IsUserIdInternal` (bots and AI agent participants). */
+export const isInternalParticipant = (userId?: string): boolean =>
+  !!userId &&
+  (isUserRecorder(userId) || INTERNAL_USER_ID_PREFIXES.some((p) => userId.startsWith(p)));
+
 export const isValidHttpUrl = (url: string) => {
   try {
     const newUrl = new URL(url);
@@ -497,7 +521,7 @@ export const cleanHtmlForChat = (rawText: string) => {
     // plus language-* emitted by our own fenced code formatter.
     // oxfmt-ignore
     allowedClasses: {
-      a: ['attachment-message', 'flex', 'items-center', 'gap-3', 'break-all', 'text-[#24aef7]', 'hover:underline'],
+      a: ['attachment-message', 'flex', 'items-center', 'gap-3', 'break-all', 'text-secondary-color', 'hover:underline'],
       span: ['block', 'flex', 'flex-col', 'items-center', 'items-start', 'justify-between', 'gap-3', 'gap-2', 'gap-1.5', 'min-w-0', 'flex-1', 'break-words', 'break-all', 'overflow-hidden', 'text-start', 'text-sm', 'me-1', 'mb-1', 'font-medium', 'font-semibold', 'uppercase', 'tracking-wide', 'text-Green-700', 'text-Gray-950', 'shrink-0', 'text-xs', 'text-Gray-600', 'text-Gray-700', 'dark:text-dark-text', 'dark:text-white', 'dark:text-Green-300', 'mt-1.5', 'mt-2', 'border-t', 'border-Gray-200', 'pt-2', 'dark:border-Gray-700', 'h-10', 'w-10', 'rounded', 'rounded-lg', 'rounded-full', 'rounded-xl', 'bg-Gray-50', 'bg-Green-100', 'bg-white', 'dark:bg-Gray-700', 'dark:bg-Gray-800', 'dark:bg-Green-900', 'px-2', 'px-1.5', 'px-2.5', 'py-0.5', 'py-1.5', 'justify-center'],
       strong: ['block', 'break-words', 'break-all', 'overflow-hidden', 'text-sm', 'font-semibold', 'font-bold', 'text-Gray-950', 'dark:text-white'],
       code: [/^language-[a-z0-9+-]+$/],

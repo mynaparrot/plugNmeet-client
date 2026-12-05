@@ -51,7 +51,10 @@ import { executeChatTranslation } from '../../components/translation-transcripti
 import { teardownNativePublisher } from '../nativeBridge';
 import { getNotepadController } from '../../components/shared-notepad/NotepadController';
 import { getWhiteboardController } from '../../components/whiteboard/collab';
-import { autoReturnToMainRoom } from '../../components/breakout-room/utils/breakoutRoom';
+import {
+  autoReturnToMainRoom,
+  canReturnToMainRoom,
+} from '../../components/breakout-room/utils/breakoutRoom';
 
 const RENEW_TOKEN_FREQUENT = 3 * 60 * 1000,
   PING_INTERVAL = 10 * 1000,
@@ -63,8 +66,10 @@ const RENEW_TOKEN_FREQUENT = 3 * 60 * 1000,
   // 5s per-server handshake timeout instead of the 20s SDK default, so a
   // stalled proxy/cloudflare connection fails over to the next WS URL quickly
   INITIAL_CONNECT_TIMEOUT = 5000,
-  // full passes over the WS URL list before giving up; `waitOnFirstConnect`
-  // would loop forever and keep servers dropped during a failed pass out of play
+  // full passes over the WS URL list before giving up. `waitOnFirstConnect`
+  // retries without limit (only a repeated auth failure stops it) and the SDK
+  // gives no handle to cancel a dial, so a leave during the wait would still
+  // connect afterwards
   MAX_INITIAL_CONNECT_ATTEMPTS = 3,
   // warn about a drop early, but keep media/UI untouched for the full grace
   // period the server uses before it marks the user offline
@@ -115,6 +120,8 @@ export default class ConnectNats {
   // be re-created once approved (new token with different permissions)
   private _connectedInWaitingRoom = false;
   private _isReconnectingForApproval = false;
+  // bumped by every openConn/endSession so a dial that finishes late knows the session it was started for is gone
+  private connectGeneration = 0;
 
   // state setters
   private readonly _setErrorState: Dispatch<IErrorPageProps>;
@@ -317,6 +324,8 @@ export default class ConnectNats {
    * first and the already-running periodic tasks are kept as they are.
    */
   public openConn = async (isReconnect = false): Promise<boolean> => {
+    const generation = ++this.connectGeneration;
+
     if (isReconnect) {
       this._isReconnectingForApproval = true;
       this.messageQueue.setIsConnected(false);
@@ -338,16 +347,29 @@ export default class ConnectNats {
       }
     }
 
+    let nc: NatsConnection;
     try {
-      this._nc = await this.connectWithRetry();
-      this.messageQueue.setNc(this._nc);
-      console.info(`connected ${this._nc.getServer()}`);
+      nc = await this.connectWithRetry();
     } catch (e) {
+      // the session ended while we were dialing; nobody is waiting for this
+      if (generation !== this.connectGeneration) {
+        return false;
+      }
       this._isReconnectingForApproval = false;
       console.error(e);
       this.setErrorStatus(i18n.t('notifications.nats-error-title'), formatNatsError(e));
       return false;
     }
+
+    // leaving during the dial must not publish a ghost "online" connection
+    if (generation !== this.connectGeneration) {
+      void nc.close();
+      return false;
+    }
+
+    this._nc = nc;
+    this.messageQueue.setNc(nc);
+    console.info(`connected ${nc.getServer()}`);
 
     if (!isReconnect) {
       this._setRoomConnectionStatusState('receiving-data');
@@ -398,6 +420,9 @@ export default class ConnectNats {
   };
 
   public endSession = async (msg: string, backToMainRoom?: boolean) => {
+    // invalidate a connect that is still dialing, so it cannot come online after the user has left
+    this.connectGeneration++;
+
     // Hybrid mode: tell the native host to release its LiveKit publisher + media
     // (no-op in a regular browser)
     teardownNativePublisher();
@@ -451,17 +476,25 @@ export default class ConnectNats {
     // read from the store: metadata may have been updated since the initial
     // data (e.g. waiting room approval, logoutUrl changes)
     const meta = store.getState().session.currentRoom.metadata;
-    // If we're inside a breakout room, try to auto-return to the main room
-    if (meta?.isBreakoutRoom && !backToMainRoom) {
+    // An admin always goes back to the main room they came from, even when
+    // observing a participant's 1-on-1 AI session room. A learner of such a room
+    // never returns: its end is the end of their session.
+    if (!backToMainRoom && canReturnToMainRoom(meta, this._isAdmin)) {
       const returned = await autoReturnToMainRoom();
       if (returned) {
         return;
       }
     }
 
-    // Handle post-session navigation after a delay
+    // Handle post-session navigation after a delay. Only a room that carries a
+    // logout url redirects there: a normal room, or the learner's 1-on-1 AI
+    // session room that inherited it from its parent. A breakout room never
+    // redirects an admin, who belongs to the main room.
     setTimeout(() => {
-      if (!meta?.isBreakoutRoom && meta?.logoutUrl && isValidHttpUrl(meta.logoutUrl)) {
+      if (meta?.isBreakoutRoom && this._isAdmin) {
+        return;
+      }
+      if (meta?.logoutUrl && isValidHttpUrl(meta.logoutUrl)) {
         window.location.replace(meta.logoutUrl);
       }
     }, 3000);
@@ -762,7 +795,7 @@ export default class ConnectNats {
   public sendChatMsg = async (
     to: string,
     msg: string,
-    meta?: Omit<ChatMeta, '$typeName' | '$unknown'>,
+    meta?: Partial<Omit<ChatMeta, '$typeName' | '$unknown'>>,
   ) => {
     if (!this._nc || this._nc.isClosed()) {
       return;

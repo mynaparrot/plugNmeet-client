@@ -137,7 +137,7 @@ const PollForm = ({ pollDataWithOption, isRunning }: PollFormProps) => {
       }
     }
     // We only want this to run when the response comes back.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [addReqResponse]);
 
   const onClickSelectOption = useCallback(
@@ -228,7 +228,7 @@ const PollForm = ({ pollDataWithOption, isRunning }: PollFormProps) => {
       );
     }
     return elms;
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies
   }, [onClickSelectOption, pollDataWithOption, selectedOptions, isRunning]);
 
   // admins read answers in the Details modal; the sidebar lists them once the poll closes

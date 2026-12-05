@@ -26,6 +26,12 @@ import { BreakoutRoomIconSVG } from '../../../../assets/Icons/BreakoutRoomIconSV
 import { RoomLockIconSVG } from '../../../../assets/Icons/RoomLockIconSVG';
 import { AiIconSVG } from '../../../../assets/Icons/AiIconSVG';
 import { TimerIconSVG } from '../../../../assets/Icons/TimerIconSVG';
+import { hasInsightsAiSettingsTabs } from '../../../insights-ai/featureGate';
+import { isWorkspaceControlledByAIAgent } from '../../../../helpers/aiAgentSession';
+import {
+  isAIAgentSessionRoom,
+  isAutoPerUserAISessionRoom,
+} from '../../../../helpers/aiAgentSession';
 import MenuItemHelper from './menuItemHelper';
 
 const AdminMenus = () => {
@@ -43,6 +49,8 @@ const AdminMenus = () => {
       isBreakoutRoom: !!currentRoom?.metadata?.isBreakoutRoom,
     };
   }, []);
+  // Reactive on purpose: metadata can arrive/update after the first render.
+  const metadata = useAppSelector((state) => state.session.currentRoom?.metadata);
 
   const { toggleSharedNotepad, sharedNotepadStatus } = useSharedNotepad();
   const { toggleCountdownTimer, isActiveCountdownTimer } = useCountdownTimer();
@@ -75,16 +83,22 @@ const AdminMenus = () => {
     dispatch(updateDisplayInsightsAISettingsModal(true));
   }, [dispatch]);
 
+  const isAutoAgentic = isAutoPerUserAISessionRoom(metadata);
+  // A 1-on-1 AI session has no group controls to offer.
+  const isAgentSession = isAIAgentSessionRoom(metadata);
+  // The agent owns the workspace surfaces, so they are not toggled from here.
+  const isAiWorkspaceControlled = useAppSelector(isWorkspaceControlledByAIAgent);
+  const isAiAgentAllowed = !!metadata?.roomFeatures?.insightsFeatures?.aiAgentFeatures?.isAllow;
+
   return (
     <>
-      {roomFeatures?.insightsFeatures?.isAllow &&
-        roomFeatures?.insightsFeatures?.aiFeatures?.isAllow && (
-          <MenuItemHelper
-            onClick={openInsightsAISettingsModal}
-            icon={<AiIconSVG classes="w-6" />}
-            text={t('footer.menus.ai-settings')}
-          />
-        )}
+      {hasInsightsAiSettingsTabs(metadata) && (
+        <MenuItemHelper
+          onClick={openInsightsAISettingsModal}
+          icon={<AiIconSVG classes="w-6" />}
+          text={t('footer.menus.ai-settings')}
+        />
+      )}
       {roomFeatures?.externalBroadcastingFeatures?.isAllow &&
         roomFeatures?.externalBroadcastingFeatures?.isAllowRtmp && (
           <MenuItemHelper
@@ -139,7 +153,7 @@ const AdminMenus = () => {
           isActive={isActiveDisplayExternalLink}
         />
       )}
-      {roomFeatures?.sharedNotePadFeatures?.isAllow && (
+      {!isAiWorkspaceControlled && roomFeatures?.sharedNotePadFeatures?.isAllow && (
         <MenuItemHelper
           onClick={toggleSharedNotepad}
           icon={<SharedNotepadIconSVG classes="" />}
@@ -163,17 +177,21 @@ const AdminMenus = () => {
           isActive={isActiveCountdownTimer}
         />
       )}
-      <div className="divider h-1 w-[110%] bg-Gray-50 dark:bg-Gray-700 -ms-3 my-0.5"></div>
-      <MenuItemHelper
-        onClick={muteAllUsers}
-        icon={<i className="pnm-mic-mute" />}
-        text={t('footer.menus.mute-all-users')}
-      />
-      <MenuItemHelper
-        onClick={openLockSettingsModal}
-        icon={<RoomLockIconSVG />}
-        text={t('footer.menus.room-lock-settings')}
-      />
+      {!isAgentSession && (
+        <>
+          <div className="divider h-1 w-[110%] bg-Gray-50 dark:bg-Gray-700 -ms-3 my-0.5"></div>
+          <MenuItemHelper
+            onClick={muteAllUsers}
+            icon={<i className="pnm-mic-mute" />}
+            text={t('footer.menus.mute-all-users')}
+          />
+          <MenuItemHelper
+            onClick={openLockSettingsModal}
+            icon={<RoomLockIconSVG />}
+            text={t('footer.menus.room-lock-settings')}
+          />
+        </>
+      )}
       {roomFeatures?.waitingRoomFeatures?.isActive && (
         <MenuItemHelper
           onClick={openManageWaitingRoomModal}
@@ -181,11 +199,15 @@ const AdminMenus = () => {
           text={t('footer.menus.manage-waiting-room')}
         />
       )}
-      {!isBreakoutRoom && roomFeatures?.breakoutRoomFeatures?.isAllow && (
+      {!isBreakoutRoom && (roomFeatures?.breakoutRoomFeatures?.isAllow || isAutoAgentic) && (
         <MenuItemHelper
           onClick={openManageBreakoutRoomModal}
           icon={<BreakoutRoomIconSVG classes="w-6 h-auto" />}
-          text={t('footer.menus.manage-breakout-room')}
+          text={
+            isAiAgentAllowed
+              ? t('footer.menus.manage-breakout-ai-room')
+              : t('footer.menus.manage-breakout-room')
+          }
         />
       )}
     </>

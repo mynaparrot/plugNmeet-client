@@ -13,7 +13,10 @@ import DndRoomBox from './dndRoomBox';
 import { store, useAppDispatch, useAppSelector } from '../../../store';
 import { RoomType, UserType } from './types';
 import { BreakoutRoomMessage } from '..';
-import { selectBasicParticipants } from '../../../store/slices/participantSlice';
+import {
+  participantsSelector,
+  selectBasicParticipants,
+} from '../../../store/slices/participantSlice';
 import useStorePreviousInt from '../../../helpers/hooks/useStorePreviousInt';
 import { updateBreakoutRoomDroppedUser } from '../../../store/slices/breakoutRoomSlice';
 import { buildWhiteboardShare, useWhiteboardShareState } from './useWhiteboardShareState';
@@ -42,6 +45,14 @@ const FromElems = ({ createBreakoutRooms, isLoading, setMessage }: IFromElemsPro
   );
   const isPollsEnabled = useAppSelector(
     (state) => !!state.session.currentRoom.metadata?.roomFeatures?.pollsFeatures?.isAllow,
+  );
+
+  // 1-on-1 AI rooms are only offered when the parent room hosts the AI agent.
+  const aiAgentFeatures = useMemo(
+    () =>
+      store.getState().session.currentRoom.metadata?.roomFeatures?.insightsFeatures
+        ?.aiAgentFeatures,
+    [],
   );
 
   // Whiteboard share state (selectors + default-checked + resync + builder).
@@ -85,8 +96,16 @@ const FromElems = ({ createBreakoutRooms, isLoading, setMessage }: IFromElemsPro
     initialAllowReturnToMainRoom,
   );
   const [allowSelfSelect, setAllowSelfSelect] = useState<boolean>(initialAllowSelfSelect);
+  const [enableAiAgent, setEnableAiAgent] = useState<boolean>(false);
+  const [globalAiContext, setGlobalAiContext] = useState<string>('');
+  const [roomAiContexts, setRoomAiContexts] = useState<Record<number, string>>({});
   const [customTitles, setCustomTitles] = useState<Record<number, string>>(initialCustomTitles);
   const [users, setUsers] = useState<Array<UserType>>(initialUsers);
+
+  const isAiAgentAllowed = !!aiAgentFeatures?.isAllow;
+  // Manually created 1-on-1 AI rooms are regular breakout rooms: the number of
+  // rooms is governed by breakoutRoomFeatures.allowedNumberRooms, not by the
+  // auto-session limits (those only apply to per-user session modes).
 
   // we'll clean during unmount
   useEffect(() => {
@@ -103,7 +122,7 @@ const FromElems = ({ createBreakoutRooms, isLoading, setMessage }: IFromElemsPro
   useEffect(() => {
     // Sync users state with participants from the store
     setUsers(mergeUsersWithPreassigned(participants, users, preassignedUsers));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [participants]);
 
   // if room number decreases then we'll reset otherwise user will be missing
@@ -116,6 +135,66 @@ const FromElems = ({ createBreakoutRooms, isLoading, setMessage }: IFromElemsPro
       prevUsers.map((user) => (user.roomId > totalRooms ? { ...user, roomId: 0 } : user)),
     );
   }, [totalRooms, preTotalRooms]);
+
+  // The learner's handoff summary from the join token's user metadata.
+  const getUserPreviousContext = useCallback(
+    (userId: string): string =>
+      participantsSelector
+        .selectById(store.getState(), userId)
+        ?.metadata?.previousSessionContext?.trim() ?? '',
+    [],
+  );
+
+  // Prefills each 1-on-1 room's context with its assigned learner's handoff summary.
+  // `assignedRoomId` is refreshed even if the teacher edited the box.
+  const syncRoomAiContexts = useCallback(
+    (nextUsers: Array<UserType>, assignedRoomId = 0) => {
+      setRoomAiContexts((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        nextUsers.forEach((u) => {
+          if (u.roomId <= 0) return;
+          const hasContext = !!next[u.roomId]?.trim();
+          if (hasContext && u.roomId !== assignedRoomId) return;
+          const context = getUserPreviousContext(u.id);
+          if (next[u.roomId] === context) return;
+          changed = true;
+          if (context) {
+            next[u.roomId] = context;
+          } else {
+            delete next[u.roomId];
+          }
+        });
+        return changed ? next : prev;
+      });
+    },
+    [getUserPreviousContext],
+  );
+
+  const toggleEnableAiAgent = (checked: boolean) => {
+    setEnableAiAgent(checked);
+    if (checked) {
+      // 1-on-1 rooms need an explicit user per room
+      setAllowSelfSelect(false);
+      // Keep at most one user per room: extra users go back to the main room.
+      const seenRooms = new Set<number>();
+      const nextUsers = users.map((u) => {
+        if (u.roomId > 0) {
+          if (seenRooms.has(u.roomId)) {
+            return { ...u, roomId: 0 };
+          }
+          seenRooms.add(u.roomId);
+        }
+        return u;
+      });
+      setUsers(nextUsers);
+      syncRoomAiContexts(nextUsers);
+    }
+  };
+
+  const onChangeRoomAiContext = useCallback((roomId: number, value: string) => {
+    setRoomAiContexts((prev) => ({ ...prev, [roomId]: value }));
+  }, []);
 
   const roomList = useMemo(() => {
     const generatedRooms: Array<RoomType> = [
@@ -137,24 +216,45 @@ const FromElems = ({ createBreakoutRooms, isLoading, setMessage }: IFromElemsPro
     if (droppedUser.id === '') {
       return;
     }
-    const newUsers = users.map((user) => {
-      if (user.id === droppedUser.id) {
-        user.roomId = droppedUser.roomId;
-      }
-      return user;
-    });
+    // Defensive guard: AI rooms are 1-on-1, so never allow a second user in.
+    if (
+      enableAiAgent &&
+      droppedUser.roomId > 0 &&
+      users.some((u) => u.roomId === droppedUser.roomId && u.id !== droppedUser.id)
+    ) {
+      return;
+    }
+    const newUsers = users.map((user) =>
+      user.id === droppedUser.id ? { ...user, roomId: droppedUser.roomId } : user,
+    );
 
     setUsers(newUsers);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [droppedUser]); // users is intentionally omitted
+    if (enableAiAgent && droppedUser.roomId > 0) {
+      syncRoomAiContexts(newUsers, droppedUser.roomId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
+  }, [droppedUser]); // users/enableAiAgent are intentionally omitted
 
   const randomSelection = () => {
     if (!users.length || !roomList.length) {
       return;
     }
     const tmp = [...users];
-    const tmpRooms = [...roomList];
-    tmpRooms.shift();
+    const tmpRooms = roomList.filter((r) => r.id !== 0);
+
+    if (enableAiAgent) {
+      // 1-on-1 AI rooms: at most one user per room, leftovers stay in the main room.
+      for (let i = tmpRooms.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [tmpRooms[i], tmpRooms[j]] = [tmpRooms[j], tmpRooms[i]];
+      }
+      tmp.forEach((u, idx) => {
+        u.roomId = idx < tmpRooms.length ? tmpRooms[idx].id : 0;
+      });
+      setUsers(tmp);
+      syncRoomAiContexts(tmp);
+      return;
+    }
 
     for (let i = 0; i < tmp.length; i++) {
       const r = Math.floor(Math.random() * tmpRooms.length);
@@ -165,11 +265,25 @@ const FromElems = ({ createBreakoutRooms, isLoading, setMessage }: IFromElemsPro
   };
 
   const handleStartBreakoutRooms = useCallback(() => {
+    if (enableAiAgent) {
+      const usersPerRoom = new Map<number, number>();
+      users.forEach((u) => {
+        if (u.roomId > 0) {
+          usersPerRoom.set(u.roomId, (usersPerRoom.get(u.roomId) ?? 0) + 1);
+        }
+      });
+      if ([...usersPerRoom.values()].some((count) => count > 1)) {
+        setMessage({ text: t('breakout-room.ai-agent-one-user'), type: 'error' });
+        return;
+      }
+    }
+
     const tmp: Array<BreakoutRoom> = [];
     roomList.forEach((r) => {
       if (r.id !== 0) {
         const u = users.filter((u) => u.roomId === r.id);
         if (u.length || allowSelfSelect) {
+          const roomAiContext = enableAiAgent ? roomAiContexts[r.id]?.trim() : '';
           const room = create(BreakoutRoomSchema, {
             id: `${r.id}`,
             title: customTitles[r.id]?.trim() || r.name,
@@ -177,6 +291,7 @@ const FromElems = ({ createBreakoutRooms, isLoading, setMessage }: IFromElemsPro
             duration: String(roomDuration),
             started: false,
             created: String(Date.now()),
+            ...(roomAiContext ? { aiAgentContext: roomAiContext } : {}),
           });
           tmp.push(room);
         }
@@ -202,6 +317,10 @@ const FromElems = ({ createBreakoutRooms, isLoading, setMessage }: IFromElemsPro
       shareNotepad: shareNotepad && !contentShareDisabled,
       allowReturnToMainRoom: allowReturnToMainRoom,
       allowSelfSelect: allowSelfSelect,
+      enableAiAgent: enableAiAgent,
+      ...(enableAiAgent && globalAiContext.trim()
+        ? { aiAgentContext: globalAiContext.trim() }
+        : {}),
       ...(whiteboardShare ? { whiteboardShare } : {}),
       ...(sharePolls && sharePollIds.length > 0 ? { pollShare: { pollIds: sharePollIds } } : {}),
     });
@@ -219,6 +338,9 @@ const FromElems = ({ createBreakoutRooms, isLoading, setMessage }: IFromElemsPro
     sharePollIds,
     allowReturnToMainRoom,
     allowSelfSelect,
+    enableAiAgent,
+    globalAiContext,
+    roomAiContexts,
     customTitles,
     contentShareDisabled,
     whiteboardPagesSelected,
@@ -296,25 +418,79 @@ const FromElems = ({ createBreakoutRooms, isLoading, setMessage }: IFromElemsPro
         </div>
       </div>
 
+      {isAiAgentAllowed && (
+        <div className="item flex items-start mt-4 mb-4">
+          <div className="input">
+            <input
+              id="enable-ai-agent"
+              name="enable-ai-agent"
+              type="checkbox"
+              className="border cursor-pointer border-Gray-300 bg-white shadow-input w-5 h-5 outline-hidden focus:border-Blue focus:shadow-input-focus focus-ring mt-1 dark:bg-dark-secondary dark:border-dark-text"
+              checked={enableAiAgent}
+              onChange={(e) => toggleEnableAiAgent(e.currentTarget.checked)}
+            />
+          </div>
+          <div className="text-base w-full ps-2 sm:ps-4">
+            <label
+              htmlFor="enable-ai-agent"
+              className="text-sm 3xl:text-base font-medium text-Gray-950 dark:text-dark-text cursor-pointer"
+            >
+              {t('breakout-room.enable-ai-agent')}
+              <p className="text-xs md:text-sm opacity-70 dark:opacity-80">
+                {t('breakout-room.enable-ai-agent-desc')}
+              </p>
+            </label>
+          </div>
+        </div>
+      )}
+
+      {isAiAgentAllowed && enableAiAgent && (
+        <div className="ai-agent-global-context w-full sm:max-w-122 mb-4">
+          <label
+            className="block text-sm font-medium text-Gray-800 dark:text-white mb-1"
+            htmlFor="breakout-room-ai-context"
+          >
+            {t('breakout-room.global-ai-context')}
+          </label>
+          <textarea
+            dir="auto"
+            id="breakout-room-ai-context"
+            maxLength={2000}
+            className="h-20 rounded-[15px] text-Gray-800 dark:text-white border border-Gray-300 dark:border-Gray-800 bg-white dark:bg-transparent shadow-input w-full px-3 py-2 outline-hidden focus:border-Blue focus:shadow-input-focus"
+            placeholder={t('breakout-room.global-ai-context-placeholder')}
+            onChange={(e) => setGlobalAiContext(e.currentTarget.value)}
+            value={globalAiContext}
+          ></textarea>
+          <p className="text-xs md:text-sm opacity-70 dark:opacity-80 mt-1">
+            {t('breakout-room.global-ai-context-desc')}
+          </p>
+        </div>
+      )}
+
       <div className="item flex items-start mt-4 mb-4">
         <div className="input">
           <input
             id="allow-self-select"
             name="allow-self-select"
             type="checkbox"
-            className="border cursor-pointer border-Gray-300 bg-white shadow-input w-5 h-5 outline-hidden focus:border-Blue focus:shadow-input-focus focus-ring mt-1 dark:bg-dark-secondary dark:border-dark-text"
+            className="border cursor-pointer border-Gray-300 bg-white shadow-input w-5 h-5 outline-hidden focus:border-Blue focus:shadow-input-focus focus-ring mt-1 dark:bg-dark-secondary dark:border-dark-text disabled:opacity-50 disabled:cursor-not-allowed"
             checked={allowSelfSelect}
+            disabled={enableAiAgent}
             onChange={(e) => setAllowSelfSelect(e.currentTarget.checked)}
           />
         </div>
         <div className="text-base w-full ps-2 sm:ps-4">
           <label
             htmlFor="allow-self-select"
-            className="text-sm 3xl:text-base font-medium text-Gray-950 dark:text-dark-text cursor-pointer"
+            className={`text-sm 3xl:text-base font-medium text-Gray-950 dark:text-dark-text ${
+              enableAiAgent ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
+            }`}
           >
             {t('breakout-room.allow-self-select')}
             <p className="text-xs md:text-sm opacity-70 dark:opacity-80 dark:text-white">
-              {t('breakout-room.allow-self-select-desc')}
+              {enableAiAgent
+                ? t('breakout-room.ai-agent-self-select-disabled')
+                : t('breakout-room.allow-self-select-desc')}
             </p>
           </label>
         </div>
@@ -325,6 +501,9 @@ const FromElems = ({ createBreakoutRooms, isLoading, setMessage }: IFromElemsPro
         users={users}
         customTitles={customTitles}
         setCustomTitles={setCustomTitles}
+        enableAiAgent={enableAiAgent}
+        roomAiContexts={roomAiContexts}
+        onChangeRoomAiContext={onChangeRoomAiContext}
       />
 
       {isWhiteboardEnabled && (

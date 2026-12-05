@@ -28,7 +28,9 @@ import FooterUI from './footerUI';
 import ExportPDFModal from './export-pdf';
 import WhiteboardAI from './ai';
 
-import { store, useAppSelector } from '../../store';
+import { store, useAppDispatch, useAppSelector } from '../../store';
+import { addUserNotification } from '../../store/slices/roomSettingsSlice';
+import { isWorkspaceControlledByAIAgent } from '../../helpers/aiAgentSession';
 import { broadcastAppStateChanges, broadcastCurrentFileId } from './helpers/handleRequests';
 import usePrevious from './helpers/hooks/usePrevious';
 import useWhiteboardSetup from './helpers/hooks/useWhiteboardSetup';
@@ -48,13 +50,15 @@ import {
   ResolvedPageInfo,
   resolvePageInfoFromElements,
 } from './helpers/utils';
+import { setWhiteboardExcalidrawAPI } from './helpers/liveScene';
 import {
   cleanProcessedImageElementsMap,
   primeExcalidrawImageCache,
   registerRoomWhiteboardFiles,
   uploadCanvasBinaryFile,
 } from './helpers/handleFiles';
-import { getWhiteboardController } from './collab';
+import { getWhiteboardController, loadWhiteboardLastPage, saveWhiteboardLastPage } from './collab';
+import { setWhiteboardCurrentPage } from '../../store/slices/whiteboard';
 import type { WhiteboardPresence } from './collab/types';
 import {
   LatestNavigationQueue,
@@ -64,6 +68,7 @@ import {
   type OfficePageLoad,
 } from './helpers/navigationQueue';
 import { getNatsConn } from '../../helpers/nats';
+import { isAIAgentSessionRoom } from '../../helpers/aiAgentSession';
 import {
   A4_VIEWPORT_PADDING_LEFT,
   A4_VIEWPORT_PADDING_TOP,
@@ -86,6 +91,7 @@ const CURSOR_SYNC_TIMEOUT = 33;
 
 const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
   const { i18n, t } = useTranslation();
+  const dispatch = useAppDispatch();
   // static variables
   const { currentUser, isRecorder, roomId, roomSid } = useMemo(() => {
     const session = store.getState().session;
@@ -112,6 +118,9 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
   const currentPage = useAppSelector((state) => state.whiteboard.currentPage);
   const currentWhiteboardOfficeFileId = useAppSelector(
     (state) => state.whiteboard.currentWhiteboardOfficeFileId,
+  );
+  const isAiAgentSession = useAppSelector((state) =>
+    isAIAgentSessionRoom(state.session.currentRoom.metadata),
   );
   // State and Refs
   const [excalidrawAPI, setExcalidrawAPI] = useState<ExcalidrawImperativeAPI | null>(null);
@@ -142,14 +151,29 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
     return !!snapshot && snapshot.fileId === target.fileId && snapshot.page === target.page;
   }, [controller, navigation]);
 
+  const isAiWorkspaceControlled = useAppSelector(isWorkspaceControlledByAIAgent);
+
   // Determines if the current user has editing privileges.
   const canEdit = useMemo(() => {
-    if (isPresenter) return true;
-    // Recorders should not be able to edit.
     if (isRecorder) return false;
+    if (isPresenter) return true;
     if (typeof currentUserLock === 'boolean') return !currentUserLock;
     return !(defaultRoomLock ?? true);
-  }, [isPresenter, currentUserLock, defaultRoomLock, isRecorder]);
+  }, [isPresenter, isRecorder, currentUserLock, defaultRoomLock]);
+
+  // An agent unlocking the board for the participant is worth announcing.
+  const wasCanEdit = usePrevious(canEdit);
+  useEffect(() => {
+    if (!isAiWorkspaceControlled || wasCanEdit !== false || !canEdit) {
+      return;
+    }
+    dispatch(
+      addUserNotification({
+        message: t('ai-agent.notifications.whiteboard-unlocked'),
+        typeOption: 'info',
+      }),
+    );
+  }, [isAiWorkspaceControlled, wasCanEdit, canEdit, dispatch, t]);
 
   // Custom Hooks for modularity
   const { viewModeEnabled } = useWhiteboardSetup({
@@ -188,6 +212,30 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
   // Last page/file that is fully painted; it gives every switch its direction.
   const settledTargetRef = useRef<NavigationTarget | null>(null);
 
+  /**
+   * The A4 guide is the source of truth for placement, so it is part of the
+   * local scene from the first paint whenever this client draws on the board
+   * (presenter, unlocked participant, or a room where the AI agent works).
+   */
+  const showA4Boundary = !!isPresenter || isAiAgentSession || canEdit;
+
+  const addBoundaryToElements = useCallback(
+    (elements: readonly ExcalidrawElement[], pageInfo: ResolvedPageInfo = DEFAULT_PAGE_INFO) => {
+      if (!showA4Boundary) {
+        return elements;
+      }
+      const boundary = prepareA4BoundaryGuide(
+        pageInfo.orientation,
+        pageInfo.pageWidth,
+        pageInfo.pageHeight,
+      );
+      const finalElements = elements.filter((e) => e.id !== A4_BOUNDARY_GUIDE_ID);
+      finalElements.push(...boundary);
+      return finalElements;
+    },
+    [showA4Boundary],
+  );
+
   /** Paints the yjs CRDT scene; `reconcileElements` restores Excalidraw's z-order. */
   const applySceneToExcalidraw = useCallback(
     ({ init = false }: { init?: boolean } = {}) => {
@@ -198,13 +246,25 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
 
       // 2. Read the current CRDT elements (including tombstones).
       const remoteElements = controller.getElements();
-      // 3. Exit if there are no elements to process.
+      // 3. An empty page still needs the local A4 guide, or placements would
+      // have no boundary to align to.
       if (!remoteElements.length) {
+        const local = excalidrawAPI.getSceneElementsIncludingDeleted();
+        if (!showA4Boundary || local.some((e) => e.id === A4_BOUNDARY_GUIDE_ID)) {
+          return;
+        }
+        excalidrawAPI.updateScene({
+          elements: addBoundaryToElements(local),
+          captureUpdate: CaptureUpdateAction.NEVER,
+        });
         return;
       }
 
-      // 4. Get the current local elements and app state from the canvas.
-      const localElements = excalidrawAPI.getSceneElementsIncludingDeleted();
+      // 4. Get the current local elements and app state from the canvas. The
+      // guide never takes part in reconciliation: it is local chrome.
+      const localElements = excalidrawAPI
+        .getSceneElementsIncludingDeleted()
+        .filter((element) => element.id !== A4_BOUNDARY_GUIDE_ID);
       const appState = excalidrawAPI.getAppState();
 
       // 5. The cast satisfies the `RemoteExcalidrawElement[]` parameter type.
@@ -223,15 +283,23 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
 
       // 8. Update the Excalidraw scene with the reconciled elements.
       excalidrawAPI.updateScene({
-        elements: reconciledElements,
+        elements: addBoundaryToElements(
+          reconciledElements,
+          resolvePageInfoFromElements(reconciledElements),
+        ),
         captureUpdate: init ? CaptureUpdateAction.IMMEDIATELY : CaptureUpdateAction.NEVER,
       });
 
       // 9. Clear the history to ensure a clean state after the remote update.
       excalidrawAPI.history.clear();
     },
-    [excalidrawAPI, controller],
+    [excalidrawAPI, controller, addBoundaryToElements, showA4Boundary],
   );
+
+  // Read by the controller on every write: a permission change must never
+  // re-configure (and so tear down) the session.
+  const canEditRef = useRef(canEdit);
+  canEditRef.current = canEdit;
 
   // Wire the yjs controller to this room's NATS transport and role.
   useEffect(() => {
@@ -254,9 +322,18 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
         }
         applySceneToExcalidraw({ init: false });
       },
-      canWrite: () => canEdit,
+      canWrite: () => canEditRef.current,
     });
-  }, [excalidrawAPI, controller, roomSid, canEdit, applySceneToExcalidraw, isControllerAtTarget]);
+    setWhiteboardExcalidrawAPI(excalidrawAPI);
+
+    // A closed board must not leave a stale canvas API or painted scope behind:
+    // the controller is a singleton that outlives the component.
+    return () => {
+      setWhiteboardExcalidrawAPI(null);
+      controller.setCanvasSettled(null);
+      controller.configure(null);
+    };
+  }, [excalidrawAPI, controller, roomSid, applySceneToExcalidraw, isControllerAtTarget]);
 
   // Resync the active CRDT doc after reconnects and when the tab becomes
   // visible again (state-vector handshake with the room).
@@ -277,13 +354,16 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
   }, []);
 
   // Presenter only: backfill missing page snapshots and register the room's
-  // office files (authoritative page counts for a promoted presenter).
+  // office files. Without a human presenter (an agent-only room) this client has
+  // to register the files itself, so page counts are available to everyone.
   useEffect(() => {
     if (isPresenter) {
       void getWhiteboardController().backfillMissingPages();
+    }
+    if (isPresenter || isAiWorkspaceControlled || !controller.hasPresenterOnline()) {
       void registerRoomWhiteboardFiles(roomId);
     }
-  }, [isPresenter, roomId]);
+  }, [isPresenter, isAiWorkspaceControlled, controller, roomId]);
 
   const resetWhiteboardState = useCallback((excalidrawAPI: ExcalidrawImperativeAPI) => {
     excalidrawAPI.updateScene({
@@ -335,23 +415,6 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
       });
     },
     [tryRestoreViewport],
-  );
-
-  const addBoundaryToElements = useCallback(
-    (elements: readonly ExcalidrawElement[], pageInfo: ResolvedPageInfo = DEFAULT_PAGE_INFO) => {
-      if (!isPresenter) {
-        return elements;
-      }
-      const boundary = prepareA4BoundaryGuide(
-        pageInfo.orientation,
-        pageInfo.pageWidth,
-        pageInfo.pageHeight,
-      );
-      const finalElements = elements.filter((e) => e.id !== A4_BOUNDARY_GUIDE_ID);
-      finalElements.push(...boundary);
-      return finalElements;
-    },
-    [isPresenter],
   );
 
   /** Merges the canvas scene into the CRDT; pending images sync via the follow-up onChange. */
@@ -435,9 +498,15 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
           // Freeze the page that is on screen before the canvas is cleared.
           captureBeforeReset(dropContainerRef.current, direction);
           isSwitching.current = true;
+          controller.setCanvasSettled(null);
           resetWhiteboardState(excalidrawAPI);
         },
-        sync: (next) => controller.sync(next.fileId, next.page, { hydrate: !!isPresenter }),
+        // Without an online presenter nobody would answer a peer sync, so the
+        // server snapshot is the only way to hydrate the new page.
+        sync: (next) =>
+          controller.sync(next.fileId, next.page, {
+            hydrate: !!isPresenter || !controller.hasPresenterOnline(),
+          }),
         paint: () => applySceneToExcalidraw({ init: true }),
         // Office pages are presenter-only and idempotent: existing CRDT content needs no insert.
         loadOfficePage: (next, stillCurrent) =>
@@ -484,7 +553,10 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
 
       // The new page is painted: only now may the snapshot animate away.
       settledTargetRef.current = target;
+      controller.setCanvasSettled(target);
       revealPreparedPage();
+      // Remember where this device is, so a reload lands on the same page.
+      void saveWhiteboardLastPage(target.fileId, target.page);
       return true;
     },
     [
@@ -521,10 +593,14 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
         return;
       }
       isSwitching.current = true;
+      controller.setCanvasSettled(null);
 
       // Read the live values: a page/file change may already have landed.
       const { currentWhiteboardOfficeFileId, currentPage } = store.getState().whiteboard;
       let target: NavigationTarget = { fileId: currentWhiteboardOfficeFileId, page: currentPage };
+
+      // Only a human presenter on another client dictates the page here.
+      let followingPresenter = false;
 
       if (isPresenter) {
         // Broadcast the active file id (control message); scene content syncs via yjs.
@@ -540,10 +616,30 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
         if (!isCurrent()) {
           return;
         }
+        followingPresenter = !!donor?.page && controller.hasPresenterOnline();
         target = {
           fileId: donor?.fileId ?? currentWhiteboardOfficeFileId,
           page: donor?.page ?? currentPage,
         };
+      }
+
+      // Nobody holds this client on a page (presenter, or no human presenter to
+      // follow): come back to the page this device left off on.
+      if (!followingPresenter) {
+        const savedPage = await loadWhiteboardLastPage(target.fileId);
+        const { totalPages } = store.getState().whiteboard;
+        if (
+          typeof savedPage === 'number' &&
+          savedPage >= 1 &&
+          savedPage <= totalPages &&
+          savedPage !== target.page
+        ) {
+          target = { ...target, page: savedPage };
+          dispatch(setWhiteboardCurrentPage(savedPage));
+        }
+        if (!isCurrent()) {
+          return;
+        }
       }
 
       // Hydrate from the server when no presenter is online to answer a peer sync.
@@ -556,7 +652,9 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
       applySceneToExcalidraw({ init: true });
       const elements = excalidrawAPI.getSceneElements();
       const pageInfo = resolvePageInfoFromElements(elements);
-      if (isPresenter) {
+      // The guide is local chrome: hydrated elements need it just as much as a
+      // fresh presenter scene, or an AI-agent session draws off the A4 frame.
+      if (showA4Boundary) {
         excalidrawAPI.updateScene({
           elements: addBoundaryToElements(elements, pageInfo),
           captureUpdate: CaptureUpdateAction.NEVER,
@@ -570,12 +668,16 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
         controller.broadcastFullState();
       }
       settledTargetRef.current = target;
+      controller.setCanvasSettled(target);
+      void saveWhiteboardLastPage(target.fileId, target.page);
     },
     [
       excalidrawAPI,
       isPresenter,
+      showA4Boundary,
       controller,
       navigation,
+      dispatch,
       addBoundaryToElements,
       restoreOrScrollToBoundary,
       applySceneToExcalidraw,
@@ -598,9 +700,9 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
     }
     const timer = setTimeout(() => {
       void navigation.startBootstrap(runInitialNavigation, releaseTransitionLock);
-    }, 300);
+    }, 50);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [excalidrawAPI]);
 
   // Effect for page or file changes
@@ -652,6 +754,7 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
 
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   const onPointerUpdate = useCallback(
+    // eslint-disable-next-line react/use-memo
     throttle(
       (payload: {
         pointer: CollaboratorPointer;
@@ -736,7 +839,7 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
         onReadyExcalidrawAPI(api);
       }
     },
-    // oxlint-disable-next-line eslint-plugin-react-hooks/exhaustive-deps
+    // oxlint-disable-next-line eslint-plugin-react-hooks/exhaustive-deps, react/memo-dependencies
     [],
   );
 
@@ -814,6 +917,7 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
           theme={theme}
           name="plugNmeet whiteboard"
           aiEnabled={canEdit}
+          ui={{ disabled: { minimap: true } }}
           UIOptions={{
             canvasActions: {
               loadScene: false,
