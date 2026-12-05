@@ -127,7 +127,10 @@
     "invalid-request": "O seu pedido não pôde ser validado. Por favor, tente entrar na reunião novamente.",
     "success": "Sucesso",
     "rtmp-already-running": "A transmissão RTMP já está em curso.",
-    "rtmp-not-running": "Não há nenhuma transmissão RTMP em curso."
+    "rtmp-not-running": "Não há nenhuma transmissão RTMP em curso.",
+    "audio-playback-title": "Enable audio",
+    "audio-playback-desc": "Your browser blocked audio playback. Click the button below to hear the meeting.",
+    "audio-playback-btn": "Enable audio"
   },
   "room-metadata": {
     "session-recording": "Esta reunião está a ser gravada.",
@@ -149,10 +152,13 @@
       "toggle-theme": "Alternar tema",
       "logout": "Sair da reunião",
       "end": "Terminar reunião",
+      "end-ai-session": "End Session",
       "alert": {
         "confirm": "Tem a certeza?",
         "logout": "Está prestes a sair da reunião.",
         "end": "Está prestes a terminar a reunião para todos.",
+        "end-ai-session-title": "End AI Session?",
+        "end-ai-session": "You are about to end your AI session. The AI Assistant will also leave and the session will be closed.",
         "leave-or-end-title": "Sair ou terminar a reunião?",
         "end-for-everyone": "Terminar reunião para todos",
         "logout-desc": "Vai sair da reunião. Os outros participantes podem continuar a sessão.",
@@ -200,6 +206,7 @@
       "key-comb": "Combinação de teclas",
       "actions": "Ações",
       "mute-unmute": "Silenciar/Reativar som",
+      "push-to-talk": "Hold to talk temporarily (while muted)",
       "start-audio": "Ligar microfone",
       "leave-audio": "Desligar microfone",
       "start-webcam": "Ligar câmara",
@@ -422,11 +429,15 @@
       "hide-polls-panel": "Ocultar sondagens",
       "show-breakout-rooms-panel": "Mostrar salas de grupo",
       "hide-breakout-rooms-panel": "Ocultar salas de grupo",
+      "show-ai-sessions-panel": "Show AI sessions panel",
+      "hide-ai-sessions-panel": "Hide AI sessions panel",
       "show-translation-settings": "Mostrar definições de transcrição",
       "hide-translation-settings": "Ocultar definições de transcrição",
       "promote-presenter": "Tornar apresentador",
       "demote-presenter": "Remover como apresentador",
       "you-are-muted": "Ninguém o consegue ouvir. O seu microfone está silenciado.",
+      "you-are-muted-ptt": "You appear to be speaking while muted. Unmute or hold Space to talk.",
+      "push-to-talk-active": "Talking — release Space to mute",
       "menu": "Mais opções",
       "paused-by-connection-tooltip": "Pausa automática devido a ligação fraca — clique para reativar"
     },
@@ -439,12 +450,14 @@
       "disable-countdown-timer": "Desativar temporizador",
       "mute-microphone": "Silenciar microfone",
       "unmute-microphone": "Reativar som do microfone",
+      "unmute-microphone-ptt": "Unmute microphone (or hold Space to talk)",
       "leave-microphone": "Desligar microfone",
       "leave-webcam": "Desligar webcam",
       "start-external-media-player": "Reproduzir vídeo externo",
       "stop-external-media-player": "Parar vídeo externo",
       "manage-waiting-room": "Gerir sala de espera",
-      "manage-breakout-room": "Gerir salas de grupo",
+      "manage-breakout-room": "Manage Breakout Room",
+      "manage-breakout-ai-room": "Manage Breakout & AI Rooms",
       "start-display-external-link": "Partilhar link externo",
       "stop-display-external-link": "Parar partilha de link",
       "speech-to-text-settings": "Transcrição e tradução",
@@ -461,6 +474,8 @@
       "has-raised-hand": "{{user}} levantou a mão.",
       "you-raised-hand": "Levantou a mão.",
       "muted-all-microphone": "Todos os microfones foram silenciados.",
+      "whiteboard-in-progress": "The whiteboard cannot be closed while it is in progress.",
+      "notepad-in-progress": "The shared notepad cannot be closed while it is in progress.",
       "no-suitable-track-found": "Não foi encontrada nenhuma faixa adequada para silenciar/reativar.",
       "failed-to-mute-unmute-track": "Não foi possível silenciar/reativar a faixa.",
       "failed-to-load-participant-info": "Não foi possível carregar as informações do participante.",
@@ -574,6 +589,8 @@
       "upload-background-image": "Carregar imagem de fundo",
       "shared-notepad": "Bloco de notas partilhado",
       "export-notepad": "Exportar Markdown",
+      "notepad-side-panel": "Dock to side panel",
+      "notepad-floating": "Floating window",
       "chose-virtual-bg": "Escolher fundo"
     }
   },
@@ -782,6 +799,7 @@
     "allow-return-to-main-room": "Permitir que os participantes regressem à sala principal",
     "allow-return-to-main-room-desc": "Os participantes podem sair da sua sala de grupo e regressar à sala principal por conta própria.",
     "modal-title": "Gerir salas de grupo",
+    "modal-ai-title": "Manage Breakout & AI Rooms",
     "num-rooms": "Número de salas",
     "duration": "Duração (minutos)",
     "welcome-msg": "Mensagem de boas-vindas",
@@ -795,6 +813,7 @@
     "need-one-user": "É necessário pelo menos um participante em cada sala de grupo.",
     "end-all": "Terminar todas as salas",
     "end-all-success": "Todas as salas de grupo terminaram.",
+    "end-all-ai-sessions": "End All AI Sessions",
     "end-room": "Terminar sala",
     "room-ended": "A sala de grupo terminou.",
     "open-tab-error": "Não foi possível abrir o link num novo separador.",
@@ -809,6 +828,9 @@
     "not-started": "Não iniciada",
     "user-joined": "Entrou",
     "not-joined": "Não entrou",
+    "unassigned": "Unassigned",
+    "agent-online": "Agent online",
+    "agent-offline": "Agent offline",
     "push": "Notificar",
     "you-pushed-user": "Foi enviada uma notificação de entrada para {{name}}.",
     "invite": "Convidar",
@@ -834,10 +856,24 @@
     "content-share-skipped-notepad": "As notas partilhadas foram ignoradas porque o bloco de notas não estava aberto no seu ecrã",
     "allow-self-select": "Permitir que os participantes escolham a sua sala",
     "allow-self-select-desc": "Os participantes podem entrar por iniciativa própria em qualquer sala de grupo.",
+    "enable-ai-agent": "Enable 1-on-1 AI Agent",
+    "ai-session-badge": "AI Agent",
+    "ai-sessions-panel-title": "AI Sessions",
+    "no-ai-sessions": "No active AI sessions yet. Sessions start automatically when participants join.",
+    "ai-session-invitation-msg": "Your 1-on-1 AI session is ready to join",
+    "enable-ai-agent-desc": "Every room gets one participant with their own AI assistant. Self-select is turned off.",
+    "ai-agent-self-select-disabled": "Self-select is not available for 1-on-1 AI rooms.",
+    "ai-agent-one-user": "With the 1-on-1 AI Agent enabled, each room can have only one participant.",
+    "global-ai-context": "Global AI Instructions / Context (optional)",
+    "global-ai-context-placeholder": "e.g. Use simple language and keep answers short.",
+    "global-ai-context-desc": "Added to the main AI prompt for all rooms. Max 2000 characters.",
+    "room-ai-context": "Custom AI instructions for this room/student (optional)",
+    "room-ai-context-placeholder": "e.g. Focus on fractions and ask one question at a time",
     "custom-title-placeholder": "Título personalizado (opcional)",
     "rooms-panel-title": "Salas de grupo",
     "joined-count": "{{count}} entraram",
     "current-room": "Sala atual",
+    "assigned-to-you": "Assigned to you",
     "no-rooms": "Não existem salas de grupo disponíveis.",
     "error-loading": "Não foi possível carregar as salas de grupo.",
     "not-assigned": "Ainda não foi atribuído a nenhuma sala de grupo.",
@@ -865,18 +901,24 @@
       "user-assigned-to-multiple-rooms": "O utilizador está atribuído a várias salas de grupo.",
       "duration-exceeds-parent": "A duração da sala de grupo não pode exceder a duração da sala principal.",
       "breakout-room-not-running": "Não é possível aumentar a duração porque a sala de grupo não está a decorrer.",
-      "breakout-room-unlimited-duration": "Não é possível aumentar a duração porque a sala de grupo tem duração ilimitada."
+      "breakout-room-unlimited-duration": "Não é possível aumentar a duração porque a sala de grupo tem duração ilimitada.",
+      "return-to-main-room-not-allowed": "Returning to the main room is not allowed for this session"
     }
   },
   "landing": {
     "connecting-media-server": "A ligar à reunião...",
     "modal-title": "Preferências de microfone e câmara",
+    "waiting-room-title": "Waiting Room",
     "ready-to-join": "Pronto para entrar?",
     "join-prompt": "Configure os seus dispositivos agora ou entre como ouvinte. Pode sempre controlar o seu microfone e câmara mais tarde durante a reunião.",
     "join-prompt-mic-locked": "O microfone está desativado para esta reunião. Pode ativar a sua câmara ou entrar como ouvinte.",
     "join-prompt-cam-locked": "A câmara está desativada para esta reunião. Pode ativar o seu microfone ou entrar como ouvinte.",
     "join-prompt-both-locked": "O microfone e a câmara estão desativados para esta reunião. Por favor, entre como ouvinte.",
     "join-prompt-hybrid": "Está tudo pronto! Pode gerir a câmara e o microfone assim que estiver na reunião. Clique em 'Entrar' para começar.",
+    "audio-only-prompt": "Check your microphone below — you can change it anytime during the meeting.",
+    "audio-only-no-mic": "No microphone selected",
+    "audio-only-mic-locked": "Microphone disabled",
+    "audio-only-mic-locked-prompt": "Your microphone is disabled for this meeting. You can listen to the discussion.",
     "enable-mic-cam-btn": "Ativar microfone e câmara",
     "enable-mic-btn": "Ativar microfone",
     "enable-cam-btn": "Ativar câmara",
@@ -998,7 +1040,14 @@
       "enable-whiteboard-ai": "Ativar IA no quadro branco",
       "enable-poll-ai": "Ativar IA nas sondagens",
       "feature-disabled": "As funcionalidades de IA não estão ativadas nesta sala.",
-      "not-allowed": "Não é permitido usar este serviço."
+      "not-allowed": "Não é permitido usar este serviço.",
+      "welcome": {
+        "assistant-title": "Hi! I'm your AI Meeting Assistant",
+        "assistant-desc": "<p>Your private AI chat for this session. Only you can see this conversation.</p><ul><li>Ask questions, clarify concepts, or get step-by-step explanations</li><li>Draft notes, summarize discussions, or translate text</li><li>Paste text, code, or formulas for instant review</li></ul>",
+        "moderator-desc": "<p><strong>Moderator tools you can trigger by chat:</strong></p><ul><li>Create polls or quizzes and share results in public chat</li><li>Generate content on the Whiteboard or Shared Notepad</li><li>Post announcements, start timers, or manage room features</li></ul>",
+        "agent-title": "Chat with {{name}}",
+        "agent-desc": "<p>This chat is connected to your live AI Agent session — speak or type interchangeably.</p><ul><li>Type questions or answers whenever you prefer not to use your mic</li><li>Paste longer text, code, or exercises for the agent to walk through</li><li>Ask the agent to illustrate on the Whiteboard or write in the Shared Notepad</li><li>Receive written summaries, formulas, and structured notes from the agent</li></ul>"
+      }
     },
     "meeting-summarization": {
       "enable": "Ativar resumo da reunião",
@@ -1126,7 +1175,10 @@
       "invalid-path": "O caminho do ficheiro não é válido.",
       "not-found": "Não foi possível encontrar o ficheiro.",
       "only-presenter": "Apenas o apresentador pode realizar esta tarefa.",
-      "unexpected": "Ocorreu um erro. Por favor, tente novamente."
+      "unexpected": "Ocorreu um erro. Por favor, tente novamente.",
+      "upload-in-progress": "Another whiteboard file upload is already in progress for this room.",
+      "invalid-document-link": "The document link is not a valid URL.",
+      "conversion-failed": "The file could not be converted."
     },
     "notifications": {
       "conversion-started": "O ficheiro está a ser convertido. Ficará disponível na lista de ficheiros do quadro branco quando estiver pronto."
@@ -1151,7 +1203,9 @@
       "user-not-found": "Não foi possível encontrar o utilizador.",
       "room-id-not-allowed": "Este ID de sala não é permitido.",
       "preassigned-limit": "Demasiadas salas de grupo previamente atribuídas.",
-      "preassigned-user": "Um utilizador está previamente atribuído a várias salas de grupo."
+      "preassigned-user": "Um utilizador está previamente atribuído a várias salas de grupo.",
+      "no-online-user": "No user is online in the room.",
+      "no-online-admin": "No administrator is online in the room."
     }
   },
   "user": {
@@ -1180,7 +1234,140 @@
       "room-sid-required": "Faltam as informações da sala, pelo que a tarefa de gravação não pode ser iniciada.",
       "rtmp-url-required": "É necessário um URL RTMP para iniciar a transmissão RTMP.",
       "invalid-rtmp-url": "Apenas são permitidos URLs rtmp e rtmps.",
-      "operation-failed": "Não foi possível concluir o pedido de gravação. Por favor, tente novamente."
+      "operation-failed": "Não foi possível concluir o pedido de gravação. Por favor, tente novamente.",
+      "not-found": "The recording could not be found.",
+      "requested-not-found": "One or more of the requested recordings could not be found.",
+      "fetch-failed": "The recordings could not be fetched.",
+      "update-failed": "The recording could not be updated.",
+      "delete-failed": "The recording could not be deleted.",
+      "merge-failed": "The recordings could not be merged.",
+      "merge-in-progress": "A recording merge is already in progress for this room.",
+      "merge-min-recordings": "At least two recordings are required to merge.",
+      "download-token-failed": "The download link could not be created.",
+      "max-recorder-limit-reached": "The maximum number of concurrent recorder tasks has been reached.",
+      "max-storage-capacity-exceeded": "The maximum allowed storage capacity has been exceeded."
+    }
+  },
+  "ai-agent": {
+    "controls": "AI Assistant controls",
+    "start": "Start AI Assistant",
+    "pause": "Pause",
+    "resume": "Resume",
+    "stop": "Stop",
+    "mute-locally": "Mute AI Assistant for me",
+    "unmute-locally": "Unmute AI Assistant for me",
+    "connected-time": "Connected",
+    "state": {
+      "unknown": "Connecting...",
+      "not-started": "Not started",
+      "connecting": "Connecting...",
+      "listening": "Listening",
+      "thinking": "Thinking",
+      "speaking": "Speaking",
+      "drawing": "Drawing on board",
+      "paused": "Paused",
+      "reconnecting": "Reconnecting...",
+      "stopped": "Stopped"
+    },
+    "tool": {
+      "writing-on-whiteboard": "Writing on whiteboard",
+      "drawing-shapes": "Drawing shapes",
+      "drawing-on-whiteboard": "Drawing on whiteboard",
+      "drawing-diagram": "Drawing diagram",
+      "pointing-on-whiteboard": "Pointing on whiteboard",
+      "updating-whiteboard": "Updating whiteboard",
+      "reading-whiteboard": "Reading whiteboard",
+      "writing-in-notepad": "Writing in notepad",
+      "reading-notepad": "Reading notepad",
+      "creating-poll": "Creating poll",
+      "creating-quiz": "Creating quiz",
+      "closing-poll": "Closing poll",
+      "checking-poll-results": "Checking poll results",
+      "sending-chat-message": "Sending chat message",
+      "searching-knowledge-base": "Searching knowledge base",
+      "preparing-knowledge": "Preparing lesson materials…",
+      "recording-progress": "Recording progress",
+      "checking-room-info": "Checking room info",
+      "updating-workspace-lock": "Updating workspace lock",
+      "setting-timer": "Setting timer",
+      "updating-media-player": "Updating media player",
+      "updating-recording": "Updating recording",
+      "managing-breakout-rooms": "Managing breakout rooms",
+      "managing-participants": "Managing participants",
+      "evaluating-speech": "Evaluating speech",
+      "configuring-transcription": "Configuring transcription",
+      "configuring-translation": "Configuring translation",
+      "configuring-summarization": "Configuring summarization",
+      "adjusting-wait-timer": "Adjusting wait timer"
+    },
+    "errors": {
+      "only-admin": "Only admin can perform this task.",
+      "not-allowed": "The AI Assistant is not enabled for this room.",
+      "not-running": "The AI Assistant is not running.",
+      "session-not-started": "The AI Assistant session has not started yet. Please start the AI session first.",
+      "invalid-request": "Your request could not be validated.",
+      "e2ee-unsupported": "The AI Assistant is not available while self-managed End-to-End Encryption is active.",
+      "provider-missing": "No AI provider is configured for the AI Assistant.",
+      "prompt-required": "An instructions prompt is required to start the AI Assistant.",
+      "topic-required": "A topic is required to start the AI Assistant.",
+      "no-delegate": "No participant could be selected to run the AI Assistant's actions.",
+      "max-concurrent-sessions": "The AI session limit for this room has been reached. End an active session and try again.",
+      "direct-session-single-user": "A direct AI session supports only one participant.",
+      "breakout-one-user": "Each 1-on-1 AI room needs exactly one participant and self-select must be off.",
+      "user-not-allowed": "You are not allowed to join this AI session.",
+      "sessions-full": "All AI sessions are currently full. Please try again shortly.",
+      "allowed-users-required": "At least one allowed participant ID is required for controlled AI sessions.",
+      "auto-gen-user-id-unsupported": "Auto-generated user IDs cannot be enabled for controlled AI sessions.",
+      "workspace-controlled": "The AI Assistant controls the whiteboard and shared notepad during this session. Ask the AI Assistant to open, close, or unlock them.",
+      "generic": "Something went wrong. Please try again.",
+      "invalid-mcp-server": "An MCP server configuration is invalid or not allowed."
+    },
+    "notifications": {
+      "workspace-controlled-by-ai": "The AI Assistant controls the whiteboard and shared notepad during this session. Ask the AI Assistant to open, close, or unlock them.",
+      "whiteboard-unlocked": "The AI Assistant unlocked the whiteboard — you can draw now.",
+      "notepad-unlocked": "The AI Assistant unlocked the shared notepad — you can write now.",
+      "waiting-for-session-slot": "All AI sessions are currently full. You are in the waiting room and will enter automatically as soon as a slot becomes available."
+    },
+    "waiting-queue": {
+      "position-label": "Your queue position",
+      "you-are-next": "You're next",
+      "expected-join_one": "Expected joining in ~{{count}} min",
+      "expected-join_other": "Expected joining in ~{{count}} mins"
+    }
+  },
+  "auth": {
+    "errors": {
+      "api-key-missing": "API key is missing",
+      "api-key-invalid": "API key is invalid",
+      "signature-missing": "Hash signature is missing",
+      "signature-invalid": "Hash signature could not be verified",
+      "room-id-header-missing": "Room-Id header is missing"
+    }
+  },
+  "artifact": {
+    "errors": {
+      "invalid-request": "Your artifact request could not be validated.",
+      "not-found": "The artifact could not be found.",
+      "fetch-failed": "The artifacts could not be fetched.",
+      "delete-failed": "The artifact could not be deleted.",
+      "not-downloadable": "This artifact type is not downloadable.",
+      "no-downloadable-file": "The artifact does not have a downloadable file.",
+      "delete-not-allowed": "Deleting this artifact type is not allowed.",
+      "download-token-failed": "The download link could not be created."
+    }
+  },
+  "analytics": {
+    "errors": {
+      "fetch-failed": "The analytics could not be fetched.",
+      "invalid-request": "Your analytics request could not be validated.",
+      "not-found": "The analytics file could not be found.",
+      "delete-failed": "The analytics file could not be deleted.",
+      "download-token-failed": "The download link could not be created."
+    }
+  },
+  "ingress": {
+    "errors": {
+      "not-allowed": "You are not allowed to create an ingress for this room."
     }
   }
 }
