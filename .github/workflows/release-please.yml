@@ -20,6 +20,9 @@ jobs:
           manifest-file: .release-please-manifest.json
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # beta release notes list the last two commits
+          fetch-depth: 2
       - name: setup node
         uses: actions/setup-node@v7
         with:
@@ -89,16 +92,31 @@ jobs:
             exit 1
           fi
 
-          # every beta push to main replaces the client.zip asset on one
-          # rolling fixed-tag prerelease, so the download URL stays stable;
-          # production releases are skipped
+          # notes describe the triggering commit, not the local version-bump
+          # commit that may have been created above
+          notes="$RUNNER_TEMP/beta-notes.md"
+          {
+            echo "**Build time:** $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+            echo
+            echo "**Commits:**"
+            echo
+            git log -2 --date=iso-strict --format='- `%h` %ad %s' "$GITHUB_SHA"
+          } > "$notes"
+
+          # every beta push to main replaces the client.zip asset and refreshes
+          # the notes on one rolling fixed-tag prerelease, so the download URL
+          # stays stable; production releases are skipped
           tag="beta"
 
           if gh release view "$tag" > /dev/null 2>&1; then
+            # upload first: if it fails, the existing notes must not claim a
+            # new build was published
             gh release upload "$tag" tmp/upload/client.zip --clobber
+            gh release edit "$tag" --title "Beta" --notes-file "$notes"
           else
             gh release create "$tag" tmp/upload/client.zip \
               --prerelease \
               --target "$GITHUB_SHA" \
-              --title "Beta"
+              --title "Beta" \
+              --notes-file "$notes"
           fi
