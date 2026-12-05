@@ -127,7 +127,10 @@
     "invalid-request": "요청을 확인할 수 없습니다. 회의에 다시 참여해 주십시오.",
     "success": "성공",
     "rtmp-already-running": "RTMP 스트리밍이 이미 진행 중입니다.",
-    "rtmp-not-running": "RTMP 스트리밍이 진행 중이 아닙니다."
+    "rtmp-not-running": "RTMP 스트리밍이 진행 중이 아닙니다.",
+    "audio-playback-title": "Enable audio",
+    "audio-playback-desc": "Your browser blocked audio playback. Click the button below to hear the meeting.",
+    "audio-playback-btn": "Enable audio"
   },
   "room-metadata": {
     "session-recording": "이 회의는 녹화되고 있습니다.",
@@ -149,10 +152,13 @@
       "toggle-theme": "테마 전환",
       "logout": "회의 나가기",
       "end": "회의 종료",
+      "end-ai-session": "End Session",
       "alert": {
         "confirm": "확실합니까?",
         "logout": "회의에서 나가려고 합니다.",
         "end": "모든 참가자에 대해 회의를 종료하려고 합니다.",
+        "end-ai-session-title": "End AI Session?",
+        "end-ai-session": "You are about to end your AI session. The AI Assistant will also leave and the session will be closed.",
         "leave-or-end-title": "회의에서 나가시겠습니까, 종료하시겠습니까?",
         "end-for-everyone": "모두를 위한 회의 종료",
         "logout-desc": "회의를 떠나야 합니다. 다른 참가자들은 세션을 계속할 수 있습니다.",
@@ -200,6 +206,7 @@
       "key-comb": "키 조합",
       "actions": "동작",
       "mute-unmute": "음소거/음소거 해제",
+      "push-to-talk": "Hold to talk temporarily (while muted)",
       "start-audio": "마이크 켜기",
       "leave-audio": "마이크 끄기",
       "start-webcam": "카메라 켜기",
@@ -422,11 +429,15 @@
       "hide-polls-panel": "투표 숨기기",
       "show-breakout-rooms-panel": "브레이크아웃 룸 표시",
       "hide-breakout-rooms-panel": "브레이크아웃 룸 숨기기",
+      "show-ai-sessions-panel": "Show AI sessions panel",
+      "hide-ai-sessions-panel": "Hide AI sessions panel",
       "show-translation-settings": "자막 설정 표시",
       "hide-translation-settings": "자막 설정 숨기기",
       "promote-presenter": "발표자로 지정",
       "demote-presenter": "발표자에서 제외",
       "you-are-muted": "음소거 상태입니다. 아무도 내 말을 들을 수 없습니다.",
+      "you-are-muted-ptt": "You appear to be speaking while muted. Unmute or hold Space to talk.",
+      "push-to-talk-active": "Talking — release Space to mute",
       "menu": "더 보기",
       "paused-by-connection-tooltip": "연결이 약해 자동으로 일시정지됨 — 클릭하여 다시 활성화하십시오"
     },
@@ -439,12 +450,14 @@
       "disable-countdown-timer": "카운트다운 타이머 비활성화",
       "mute-microphone": "마이크 음소거",
       "unmute-microphone": "마이크 음소거 해제",
+      "unmute-microphone-ptt": "Unmute microphone (or hold Space to talk)",
       "leave-microphone": "마이크 끄기",
       "leave-webcam": "웹캠 끄기",
       "start-external-media-player": "외부 동영상 재생",
       "stop-external-media-player": "외부 동영상 중지",
       "manage-waiting-room": "대기실 관리",
-      "manage-breakout-room": "브레이크아웃 룸 관리",
+      "manage-breakout-room": "Manage Breakout Room",
+      "manage-breakout-ai-room": "Manage Breakout & AI Rooms",
       "start-display-external-link": "외부 링크 공유",
       "stop-display-external-link": "링크 공유 중지",
       "speech-to-text-settings": "자막 및 번역",
@@ -461,6 +474,8 @@
       "has-raised-hand": "{{user}}님이 손을 들었습니다.",
       "you-raised-hand": "손을 들었습니다.",
       "muted-all-microphone": "모든 마이크가 음소거되었습니다.",
+      "whiteboard-in-progress": "The whiteboard cannot be closed while it is in progress.",
+      "notepad-in-progress": "The shared notepad cannot be closed while it is in progress.",
       "no-suitable-track-found": "음소거/음소거 해제할 트랙을 찾지 못했습니다.",
       "failed-to-mute-unmute-track": "트랙을 음소거/음소거 해제하는 데 실패했습니다.",
       "failed-to-load-participant-info": "참가자 정보를 불러오지 못했습니다.",
@@ -574,6 +589,8 @@
       "upload-background-image": "배경 이미지 업로드",
       "shared-notepad": "공유 메모",
       "export-notepad": "마크다운 내보내기",
+      "notepad-side-panel": "Dock to side panel",
+      "notepad-floating": "Floating window",
       "chose-virtual-bg": "배경 선택"
     }
   },
@@ -782,6 +799,7 @@
     "allow-return-to-main-room": "참가자가 메인 룸으로 돌아갈 수 있도록 허용",
     "allow-return-to-main-room-desc": "참가자들은 자신의 브레이크아웃 룸을 나와 스스로 메인 룸으로 돌아갈 수 있습니다.",
     "modal-title": "브레이크아웃 룸 관리",
+    "modal-ai-title": "Manage Breakout & AI Rooms",
     "num-rooms": "방 수",
     "duration": "기간 (분)",
     "welcome-msg": "환영 메시지",
@@ -795,6 +813,7 @@
     "need-one-user": "각 브레이크아웃 룸에는 최소 한 명이 있어야 합니다.",
     "end-all": "모든 룸 종료",
     "end-all-success": "모든 브레이크아웃 룸이 종료되었습니다.",
+    "end-all-ai-sessions": "End All AI Sessions",
     "end-room": "방 종료",
     "room-ended": "브레이크아웃 룸이 종료되었습니다.",
     "open-tab-error": "새 탭에서 링크를 열 수 없습니다.",
@@ -809,6 +828,9 @@
     "not-started": "시작되지 않음",
     "user-joined": "참여함",
     "not-joined": "참여하지 않음",
+    "unassigned": "Unassigned",
+    "agent-online": "Agent online",
+    "agent-offline": "Agent offline",
     "push": "알림 보내기",
     "you-pushed-user": "{{name}}님에게 참여 알림을 보냈습니다.",
     "invite": "초대",
@@ -834,10 +856,24 @@
     "content-share-skipped-notepad": "노트가 화면에 열려 있지 않아 공유 노트는 건너뛰었습니다",
     "allow-self-select": "참가자가 룸을 직접 선택할 수 있도록 허용",
     "allow-self-select-desc": "참가자가 직접 원하는 브레이크아웃 룸에 참여할 수 있습니다.",
+    "enable-ai-agent": "Enable 1-on-1 AI Agent",
+    "ai-session-badge": "AI Agent",
+    "ai-sessions-panel-title": "AI Sessions",
+    "no-ai-sessions": "No active AI sessions yet. Sessions start automatically when participants join.",
+    "ai-session-invitation-msg": "Your 1-on-1 AI session is ready to join",
+    "enable-ai-agent-desc": "Every room gets one participant with their own AI assistant. Self-select is turned off.",
+    "ai-agent-self-select-disabled": "Self-select is not available for 1-on-1 AI rooms.",
+    "ai-agent-one-user": "With the 1-on-1 AI Agent enabled, each room can have only one participant.",
+    "global-ai-context": "Global AI Instructions / Context (optional)",
+    "global-ai-context-placeholder": "e.g. Use simple language and keep answers short.",
+    "global-ai-context-desc": "Added to the main AI prompt for all rooms. Max 2000 characters.",
+    "room-ai-context": "Custom AI instructions for this room/student (optional)",
+    "room-ai-context-placeholder": "e.g. Focus on fractions and ask one question at a time",
     "custom-title-placeholder": "맞춤 제목 (선택 사항)",
     "rooms-panel-title": "브레이크아웃 룸",
     "joined-count": "{{count}}명 참여",
     "current-room": "현재 룸",
+    "assigned-to-you": "Assigned to you",
     "no-rooms": "브레이크아웃 룸이 없습니다.",
     "error-loading": "브레이크아웃 룸을 불러오지 못했습니다.",
     "not-assigned": "아직 브레이크아웃 룸에 배정되지 않았습니다.",
@@ -865,18 +901,24 @@
       "user-assigned-to-multiple-rooms": "한 사용자가 여러 브레이크아웃 룸에 배정되어 있습니다.",
       "duration-exceeds-parent": "브레이크아웃 룸의 시간은 메인 룸 시간을 초과할 수 없습니다.",
       "breakout-room-not-running": "브레이크아웃 룸이 실행 중이 아니어서 시간을 연장할 수 없습니다.",
-      "breakout-room-unlimited-duration": "브레이크아웃 룸의 시간 제한이 없어 연장할 수 없습니다."
+      "breakout-room-unlimited-duration": "브레이크아웃 룸의 시간 제한이 없어 연장할 수 없습니다.",
+      "return-to-main-room-not-allowed": "Returning to the main room is not allowed for this session"
     }
   },
   "landing": {
     "connecting-media-server": "회의에 연결 중...",
     "modal-title": "마이크 및 카메라 기본 설정",
+    "waiting-room-title": "Waiting Room",
     "ready-to-join": "참여할 준비가 되셨습니까?",
     "join-prompt": "지금 장치를 설정하거나 청취자로 참여하십시오. 회의 중에 언제든지 마이크와 카메라를 제어할 수 있습니다.",
     "join-prompt-mic-locked": "이 회의에서는 마이크가 비활성화되어 있습니다. 카메라를 활성화하거나 청취자로 참여할 수 있습니다.",
     "join-prompt-cam-locked": "이 회의에서는 카메라가 비활성화되어 있습니다. 마이크를 활성화하거나 청취자로 참여할 수 있습니다.",
     "join-prompt-both-locked": "이 회의에서는 마이크와 카메라가 모두 비활성화되어 있습니다. 청취자로 참여하십시오.",
     "join-prompt-hybrid": "준비가 완료되었습니다! 회의에 입장한 후 카메라와 마이크를 관리할 수 있습니다. 시작하려면 '참여'를 클릭하십시오.",
+    "audio-only-prompt": "Check your microphone below — you can change it anytime during the meeting.",
+    "audio-only-no-mic": "No microphone selected",
+    "audio-only-mic-locked": "Microphone disabled",
+    "audio-only-mic-locked-prompt": "Your microphone is disabled for this meeting. You can listen to the discussion.",
     "enable-mic-cam-btn": "마이크와 카메라 켜기",
     "enable-mic-btn": "마이크 켜기",
     "enable-cam-btn": "카메라 켜기",
@@ -998,7 +1040,14 @@
       "enable-whiteboard-ai": "화이트보드에서 AI 활성화",
       "enable-poll-ai": "투표에서 AI 활성화하기",
       "feature-disabled": "이 방에서는 AI 기능이 활성화되어 있지 않습니다.",
-      "not-allowed": "이 서비스는 사용할 수 없습니다."
+      "not-allowed": "이 서비스는 사용할 수 없습니다.",
+      "welcome": {
+        "assistant-title": "Hi! I'm your AI Meeting Assistant",
+        "assistant-desc": "<p>Your private AI chat for this session. Only you can see this conversation.</p><ul><li>Ask questions, clarify concepts, or get step-by-step explanations</li><li>Draft notes, summarize discussions, or translate text</li><li>Paste text, code, or formulas for instant review</li></ul>",
+        "moderator-desc": "<p><strong>Moderator tools you can trigger by chat:</strong></p><ul><li>Create polls or quizzes and share results in public chat</li><li>Generate content on the Whiteboard or Shared Notepad</li><li>Post announcements, start timers, or manage room features</li></ul>",
+        "agent-title": "Chat with {{name}}",
+        "agent-desc": "<p>This chat is connected to your live AI Agent session — speak or type interchangeably.</p><ul><li>Type questions or answers whenever you prefer not to use your mic</li><li>Paste longer text, code, or exercises for the agent to walk through</li><li>Ask the agent to illustrate on the Whiteboard or write in the Shared Notepad</li><li>Receive written summaries, formulas, and structured notes from the agent</li></ul>"
+      }
     },
     "meeting-summarization": {
       "enable": "회의 요약 활성화",
@@ -1126,7 +1175,10 @@
       "invalid-path": "파일 경로가 유효하지 않습니다.",
       "not-found": "파일을 찾을 수 없습니다.",
       "only-presenter": "이 작업은 발표자만 수행할 수 있습니다.",
-      "unexpected": "문제가 발생했습니다. 다시 시도하십시오."
+      "unexpected": "문제가 발생했습니다. 다시 시도하십시오.",
+      "upload-in-progress": "Another whiteboard file upload is already in progress for this room.",
+      "invalid-document-link": "The document link is not a valid URL.",
+      "conversion-failed": "The file could not be converted."
     },
     "notifications": {
       "conversion-started": "파일을 변환하는 중입니다. 준비되면 화이트보드 파일 목록에서 사용할 수 있습니다."
@@ -1151,7 +1203,9 @@
       "user-not-found": "사용자를 찾을 수 없습니다.",
       "room-id-not-allowed": "허용되지 않는 룸 ID입니다.",
       "preassigned-limit": "미리 배정된 브레이크아웃 룸이 너무 많습니다.",
-      "preassigned-user": "한 사용자가 여러 브레이크아웃 룸에 미리 배정되어 있습니다."
+      "preassigned-user": "한 사용자가 여러 브레이크아웃 룸에 미리 배정되어 있습니다.",
+      "no-online-user": "No user is online in the room.",
+      "no-online-admin": "No administrator is online in the room."
     }
   },
   "user": {
@@ -1180,7 +1234,140 @@
       "room-sid-required": "룸 정보가 없어 녹화 작업을 시작할 수 없습니다.",
       "rtmp-url-required": "RTMP 스트리밍을 시작하려면 RTMP URL이 필요합니다.",
       "invalid-rtmp-url": "rtmp와 rtmps URL만 사용할 수 있습니다.",
-      "operation-failed": "녹화 요청을 완료할 수 없습니다. 다시 시도하십시오."
+      "operation-failed": "녹화 요청을 완료할 수 없습니다. 다시 시도하십시오.",
+      "not-found": "The recording could not be found.",
+      "requested-not-found": "One or more of the requested recordings could not be found.",
+      "fetch-failed": "The recordings could not be fetched.",
+      "update-failed": "The recording could not be updated.",
+      "delete-failed": "The recording could not be deleted.",
+      "merge-failed": "The recordings could not be merged.",
+      "merge-in-progress": "A recording merge is already in progress for this room.",
+      "merge-min-recordings": "At least two recordings are required to merge.",
+      "download-token-failed": "The download link could not be created.",
+      "max-recorder-limit-reached": "The maximum number of concurrent recorder tasks has been reached.",
+      "max-storage-capacity-exceeded": "The maximum allowed storage capacity has been exceeded."
+    }
+  },
+  "ai-agent": {
+    "controls": "AI Assistant controls",
+    "start": "Start AI Assistant",
+    "pause": "Pause",
+    "resume": "Resume",
+    "stop": "Stop",
+    "mute-locally": "Mute AI Assistant for me",
+    "unmute-locally": "Unmute AI Assistant for me",
+    "connected-time": "Connected",
+    "state": {
+      "unknown": "Connecting...",
+      "not-started": "Not started",
+      "connecting": "Connecting...",
+      "listening": "Listening",
+      "thinking": "Thinking",
+      "speaking": "Speaking",
+      "drawing": "Drawing on board",
+      "paused": "Paused",
+      "reconnecting": "Reconnecting...",
+      "stopped": "Stopped"
+    },
+    "tool": {
+      "writing-on-whiteboard": "Writing on whiteboard",
+      "drawing-shapes": "Drawing shapes",
+      "drawing-on-whiteboard": "Drawing on whiteboard",
+      "drawing-diagram": "Drawing diagram",
+      "pointing-on-whiteboard": "Pointing on whiteboard",
+      "updating-whiteboard": "Updating whiteboard",
+      "reading-whiteboard": "Reading whiteboard",
+      "writing-in-notepad": "Writing in notepad",
+      "reading-notepad": "Reading notepad",
+      "creating-poll": "Creating poll",
+      "creating-quiz": "Creating quiz",
+      "closing-poll": "Closing poll",
+      "checking-poll-results": "Checking poll results",
+      "sending-chat-message": "Sending chat message",
+      "searching-knowledge-base": "Searching knowledge base",
+      "preparing-knowledge": "Preparing lesson materials…",
+      "recording-progress": "Recording progress",
+      "checking-room-info": "Checking room info",
+      "updating-workspace-lock": "Updating workspace lock",
+      "setting-timer": "Setting timer",
+      "updating-media-player": "Updating media player",
+      "updating-recording": "Updating recording",
+      "managing-breakout-rooms": "Managing breakout rooms",
+      "managing-participants": "Managing participants",
+      "evaluating-speech": "Evaluating speech",
+      "configuring-transcription": "Configuring transcription",
+      "configuring-translation": "Configuring translation",
+      "configuring-summarization": "Configuring summarization",
+      "adjusting-wait-timer": "Adjusting wait timer"
+    },
+    "errors": {
+      "only-admin": "Only admin can perform this task.",
+      "not-allowed": "The AI Assistant is not enabled for this room.",
+      "not-running": "The AI Assistant is not running.",
+      "session-not-started": "The AI Assistant session has not started yet. Please start the AI session first.",
+      "invalid-request": "Your request could not be validated.",
+      "e2ee-unsupported": "The AI Assistant is not available while self-managed End-to-End Encryption is active.",
+      "provider-missing": "No AI provider is configured for the AI Assistant.",
+      "prompt-required": "An instructions prompt is required to start the AI Assistant.",
+      "topic-required": "A topic is required to start the AI Assistant.",
+      "no-delegate": "No participant could be selected to run the AI Assistant's actions.",
+      "max-concurrent-sessions": "The AI session limit for this room has been reached. End an active session and try again.",
+      "direct-session-single-user": "A direct AI session supports only one participant.",
+      "breakout-one-user": "Each 1-on-1 AI room needs exactly one participant and self-select must be off.",
+      "user-not-allowed": "You are not allowed to join this AI session.",
+      "sessions-full": "All AI sessions are currently full. Please try again shortly.",
+      "allowed-users-required": "At least one allowed participant ID is required for controlled AI sessions.",
+      "auto-gen-user-id-unsupported": "Auto-generated user IDs cannot be enabled for controlled AI sessions.",
+      "workspace-controlled": "The AI Assistant controls the whiteboard and shared notepad during this session. Ask the AI Assistant to open, close, or unlock them.",
+      "generic": "Something went wrong. Please try again.",
+      "invalid-mcp-server": "An MCP server configuration is invalid or not allowed."
+    },
+    "notifications": {
+      "workspace-controlled-by-ai": "The AI Assistant controls the whiteboard and shared notepad during this session. Ask the AI Assistant to open, close, or unlock them.",
+      "whiteboard-unlocked": "The AI Assistant unlocked the whiteboard — you can draw now.",
+      "notepad-unlocked": "The AI Assistant unlocked the shared notepad — you can write now.",
+      "waiting-for-session-slot": "All AI sessions are currently full. You are in the waiting room and will enter automatically as soon as a slot becomes available."
+    },
+    "waiting-queue": {
+      "position-label": "Your queue position",
+      "you-are-next": "You're next",
+      "expected-join_one": "Expected joining in ~{{count}} min",
+      "expected-join_other": "Expected joining in ~{{count}} mins"
+    }
+  },
+  "auth": {
+    "errors": {
+      "api-key-missing": "API key is missing",
+      "api-key-invalid": "API key is invalid",
+      "signature-missing": "Hash signature is missing",
+      "signature-invalid": "Hash signature could not be verified",
+      "room-id-header-missing": "Room-Id header is missing"
+    }
+  },
+  "artifact": {
+    "errors": {
+      "invalid-request": "Your artifact request could not be validated.",
+      "not-found": "The artifact could not be found.",
+      "fetch-failed": "The artifacts could not be fetched.",
+      "delete-failed": "The artifact could not be deleted.",
+      "not-downloadable": "This artifact type is not downloadable.",
+      "no-downloadable-file": "The artifact does not have a downloadable file.",
+      "delete-not-allowed": "Deleting this artifact type is not allowed.",
+      "download-token-failed": "The download link could not be created."
+    }
+  },
+  "analytics": {
+    "errors": {
+      "fetch-failed": "The analytics could not be fetched.",
+      "invalid-request": "Your analytics request could not be validated.",
+      "not-found": "The analytics file could not be found.",
+      "delete-failed": "The analytics file could not be deleted.",
+      "download-token-failed": "The download link could not be created."
+    }
+  },
+  "ingress": {
+    "errors": {
+      "not-allowed": "You are not allowed to create an ingress for this room."
     }
   }
 }
