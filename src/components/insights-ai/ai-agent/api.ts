@@ -24,7 +24,7 @@ export interface AIAgentApiResult {
 /** Posts a protobuf request and decodes the AIAgentStatusRes body. */
 const post = async (path: string, body: Uint8Array): Promise<AIAgentApiResult> => {
   const r = await sendAPIRequest(
-    `aiAgent/${path}`,
+    `insights/aiAgent/${path}`,
     body,
     false,
     'application/protobuf',

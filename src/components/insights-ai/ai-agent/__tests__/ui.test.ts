@@ -77,11 +77,11 @@ beforeEach(() => {
 });
 
 describe('ai agent api helpers', () => {
-  it('starts with the room defaults and posts protobuf to /aiAgent/start', async () => {
+  it('starts with the room defaults and posts protobuf to insights/aiAgent/start', async () => {
     const res = await startAIAgent();
 
     const [path, body, jsonEncode, contentType, responseType] = lastRequest();
-    expect(path).toBe('aiAgent/start');
+    expect(path).toBe('insights/aiAgent/start');
     expect(jsonEncode).toBe(false);
     expect(contentType).toBe('application/protobuf');
     expect(responseType).toBe('arraybuffer');
@@ -97,7 +97,7 @@ describe('ai agent api helpers', () => {
   it('sends the stop reason only when given', async () => {
     await stopAIAgent();
     expect(fromBinary(AIAgentStopReqSchema, lastRequest()[1]).reason).toBeUndefined();
-    expect(lastRequest()[0]).toBe('aiAgent/stop');
+    expect(lastRequest()[0]).toBe('insights/aiAgent/stop');
 
     await stopAIAgent('host_stopped');
     expect(fromBinary(AIAgentStopReqSchema, lastRequest()[1]).reason).toBe('host_stopped');
@@ -105,14 +105,14 @@ describe('ai agent api helpers', () => {
 
   it('posts pause, resume and status without a payload', async () => {
     await pauseAIAgent();
-    expect(lastRequest()[0]).toBe('aiAgent/pause');
+    expect(lastRequest()[0]).toBe('insights/aiAgent/pause');
     expect(lastRequest()[1]).toHaveLength(0);
 
     await resumeAIAgent();
-    expect(lastRequest()[0]).toBe('aiAgent/resume');
+    expect(lastRequest()[0]).toBe('insights/aiAgent/resume');
 
     await getAIAgentStatus();
-    expect(lastRequest()[0]).toBe('aiAgent/status');
+    expect(lastRequest()[0]).toBe('insights/aiAgent/status');
     expect(lastRequest()[1]).toHaveLength(0);
   });
 
@@ -120,7 +120,7 @@ describe('ai agent api helpers', () => {
     await sendAIAgentContext('10 seconds remaining', 'countdown_timer');
 
     const [path, body] = lastRequest();
-    expect(path).toBe('aiAgent/sendContext');
+    expect(path).toBe('insights/aiAgent/sendContext');
     const req = fromBinary(AIAgentSendContextReqSchema, body);
     expect(req.text).toBe('10 seconds remaining');
     expect(req.source).toBe('countdown_timer');
