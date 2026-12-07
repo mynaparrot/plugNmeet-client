@@ -247,7 +247,7 @@ const MicrophoneIcon = () => {
   );
 
   const onCloseMicrophoneModal = useCallback(
-    async (deviceId?: string) => {
+    async (deviceId?: string, isUserGesture = true) => {
       try {
         dispatch(updateShowMicrophoneModal(false));
 
@@ -255,15 +255,16 @@ const MicrophoneIcon = () => {
           return;
         }
 
-        // Any close gesture of the picker is the user's click: use it to resume the
-        // room audio, so a listen-only join still hears the agent. A rejected
-        // startAudio() only leaves the flag alone, so the "Enable audio" fallback
-        // can still ask for a gesture.
-        if (!store.getState().session.canPlaybackAudio) {
+        // Only a real click on the picker may resume room audio. The programmatic auto-publish on mount has no gesture,
+        // so startAudio() there would flip canPlaybackAudio on without unlocking anything.
+        if (isUserGesture) {
           currentRoom
             .startAudio()
-            .then(() => dispatch(updateCanPlaybackAudio(true)))
-            .catch((e) => console.error('Failed to start audio playback:', e));
+            .then(() => dispatch(updateCanPlaybackAudio(currentRoom.canPlaybackAudio)))
+            .catch((e) => {
+              console.error('Failed to start audio playback:', e);
+              dispatch(updateCanPlaybackAudio(currentRoom.canPlaybackAudio));
+            });
         }
 
         const activeTrack = currentRoom.localParticipant.getTrackPublication(
@@ -395,7 +396,9 @@ const MicrophoneIcon = () => {
         }
         if (deviceId) {
           await sleep(500);
-          await onCloseMicrophoneModal(deviceId);
+          // No user gesture here: the acquired mic stream raises LiveKit's own audio-unlock path,
+          // and a still-blocked room keeps the modal visible.
+          await onCloseMicrophoneModal(deviceId, false);
           return;
         }
       }

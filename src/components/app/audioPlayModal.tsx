@@ -32,12 +32,17 @@ const AudioPlayModal = () => {
   }, []);
 
   const enableAudio = useCallback(async () => {
+    const room = getMediaServerConnRoom();
+    if (!room) {
+      return;
+    }
     setIsBusy(true);
     try {
-      await getMediaServerConnRoom().startAudio();
-      dispatch(updateCanPlaybackAudio(true));
+      await room.startAudio();
+      dispatch(updateCanPlaybackAudio(room.canPlaybackAudio));
     } catch (e) {
       console.error('Failed to start audio playback:', e);
+      dispatch(updateCanPlaybackAudio(room.canPlaybackAudio));
     } finally {
       setIsBusy(false);
     }
