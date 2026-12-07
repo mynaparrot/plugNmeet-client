@@ -7,7 +7,7 @@ import { create } from '@bufbuild/protobuf';
 import { updateDisplaySpeechSettingsModal } from '../../../store/slices/bottomIconsActivitySlice';
 import { store, useAppDispatch, useAppSelector } from '../../../store';
 import { enableOrUpdateTranscription, endTranscription } from '../helpers/apiConnections';
-import { validateSettings } from '../helpers/modalUtils';
+import { buildAllowedTransLangs, validateSettings } from '../helpers/modalUtils';
 import SpeechLangsSelector from './speechLangsSelector';
 import SpeechUsersSelector from './speechUsersSelector';
 import TransLangsSelector from './transLangsSelector';
@@ -78,7 +78,11 @@ const TranscriptionSettings = ({ setErrorMsg }: TranscriptionSettingsProps) => {
       allowedSpokenLangs: selectedSpeechLangs,
       allowedSpeechUsers: selectedSpeechUsers,
       isEnabledTranslation: enableTranslation,
-      allowedTransLangs: selectedTransLangs,
+      allowedTransLangs: buildAllowedTransLangs({
+        selectedSpeechLangs,
+        selectedTransLangs,
+        enableTranslation,
+      }),
       defaultSubtitleLang: selectedDefaultSubtitleLang,
       isEnabledSpeechSynthesis: enabledTransSynthesis,
     });
