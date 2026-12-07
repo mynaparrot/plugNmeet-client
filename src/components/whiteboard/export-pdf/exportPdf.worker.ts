@@ -127,7 +127,6 @@ self.onmessage = async (event: MessageEvent<WorkerInput>) => {
   const offsetY = 0;
 
   let sliceCount = 0;
-  let uploadedSlicesCount = 0;
 
   const sliceCanvas = new OffscreenCanvas(sliceWidth, sliceHeight);
   const ctx = sliceCanvas.getContext('2d', {
@@ -196,8 +195,6 @@ self.onmessage = async (event: MessageEvent<WorkerInput>) => {
           authToken,
           uploadUrl,
         );
-
-        uploadedSlicesCount++;
       }
     }
 
