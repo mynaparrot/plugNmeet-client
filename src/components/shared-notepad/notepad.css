@@ -79,3 +79,11 @@
   box-shadow: none;
   padding: 0;
 }
+
+/*
+  The toolbar controls are Mantine buttons, and Mantine's own stylesheets are
+  not loaded in this app, so they would keep the default arrow cursor.
+*/
+.notepad-toolbar-bar button:not(:disabled) {
+  cursor: pointer;
+}

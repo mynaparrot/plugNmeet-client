@@ -22,7 +22,7 @@
     "@blocknote/mantine": "0.57.1",
     "@blocknote/react": "0.57.1",
     "@bufbuild/protobuf": "2.17.0",
-    "@excalidraw/excalidraw": "0.18.0-30a4c63",
+    "@excalidraw/excalidraw": "0.18.0-4ad1c82",
     "@excalidraw/mermaid-to-excalidraw": "3.6.0",
     "@headlessui/react": "2.2.10",
     "@nats-io/jetstream": "3.5.0",
