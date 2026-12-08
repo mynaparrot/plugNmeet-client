@@ -33,6 +33,32 @@ const round = (value: number) => Math.round(value);
 export const maxA4ContentWidth = (frame: BBox): number =>
   Math.max(200, Math.round(frame.width - FRAME_PADDING * 2));
 
+/** Height the A4 guide leaves for content: the three printable pages. */
+const maxA4ContentHeight = (frame: BBox): number => maxFrameY(frame) - minFrameY(frame);
+
+/**
+ * Shrinks an oversized block to the A4 content extents, keeping its ratio. A
+ * signed delta keeps its sign, so a line still points the way it was asked to,
+ * and a zero dimension stays zero: a flat line cannot grow a height.
+ */
+export const fitToA4Bounds = (size: Size, frame: BBox): Size => {
+  const maxWidth = maxA4ContentWidth(frame);
+  const maxHeight = maxA4ContentHeight(frame);
+  const width = Math.abs(size.width);
+  const height = Math.abs(size.height);
+  const ratio = Math.min(
+    width > maxWidth ? maxWidth / width : 1,
+    height > maxHeight ? maxHeight / height : 1,
+  );
+  if (ratio >= 1) {
+    return size;
+  }
+  return {
+    width: Math.sign(size.width) * round(width * ratio),
+    height: Math.sign(size.height) * round(height * ratio),
+  };
+};
+
 const minFrameX = (frame: BBox) => round(frame.x + FRAME_PADDING);
 const maxFrameX = (frame: BBox) => round(frame.x + frame.width - FRAME_PADDING);
 const minFrameY = (frame: BBox) => round(frame.y + FRAME_PADDING);
@@ -340,6 +366,16 @@ export const findComponentElements = (
   return group?.elements ?? [];
 };
 
+/**
+ * The box a "last" relative layout means inside one tool call: the shape the
+ * call drew just before, before falling back to the committed board.
+ */
+export const sameCallAnchorBox = (
+  layout: LayoutMode,
+  rawId: unknown,
+  previous: BBox | null,
+): BBox | null => (previous && wantsLastAnchor(layout, rawId) ? previous : null);
+
 const overlaps = (a: BBox, b: BBox, gap = BLOCK_GAP) =>
   a.x < b.x + b.width + gap &&
   a.x + a.width + gap > b.x &&
@@ -543,6 +579,12 @@ export type PlacementOptions = {
    * it from the left margin. Free space is left-aligned unless asked otherwise.
    */
   centered?: boolean;
+  /**
+   * Boxes an explicit `x`/`y` is measured against. Shapes drawn together in one
+   * call are one figure, so they sit exactly where they were asked to sit;
+   * automatic placement still sees them as separate blocks.
+   */
+  explicitBoxes?: readonly BBox[];
 };
 
 /**
@@ -663,7 +705,12 @@ export const resolveExplicitOrFreePlacement = (
     if (boxes.some((box) => isInsideContainer(box, size, topLeft))) {
       return clampToA4Bounds(topLeft, size, frame);
     }
-    return clampToA4Bounds(avoidCollisions(boxes, topLeft, size, maxFrameX(frame)), size, frame);
+    const collisions = options.explicitBoxes ?? boxes;
+    return clampToA4Bounds(
+      avoidCollisions(collisions, topLeft, size, maxFrameX(frame)),
+      size,
+      frame,
+    );
   }
 
   return resolvePlacement(boxes, frame, size, layout, anchor ?? undefined, options);

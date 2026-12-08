@@ -3,6 +3,7 @@ import { hydrateAgentHistory } from './agentHistory';
 import { executeWhiteboardCaptureSnapshotTool } from './snapshotCapture';
 import { executeWhiteboardDrawDiagramTool } from './tools/drawDiagramTool';
 import { executeWhiteboardDrawFreehandSvgTool } from './tools/drawFreehandSvgTool';
+import { executeWhiteboardDrawGraphTool } from './tools/drawGraphTool';
 import { executeWhiteboardDrawShapesTool } from './tools/drawShapesTool';
 import { executeWhiteboardLaserPointTool } from './tools/laserPointTool';
 import { executeWhiteboardManageBoardTool } from './tools/manageBoardTool';
@@ -12,6 +13,7 @@ import { executeWhiteboardWriteContentTool } from './tools/writeContentTool';
 export const WHITEBOARD_AGENT_TOOLS: Record<string, AIAgentToolHandler> = {
   whiteboard_write_content: executeWhiteboardWriteContentTool,
   whiteboard_draw_shapes: executeWhiteboardDrawShapesTool,
+  whiteboard_draw_graph: executeWhiteboardDrawGraphTool,
   whiteboard_draw_freehand_svg: executeWhiteboardDrawFreehandSvgTool,
   whiteboard_draw_diagram: executeWhiteboardDrawDiagramTool,
   whiteboard_laser_point: executeWhiteboardLaserPointTool,

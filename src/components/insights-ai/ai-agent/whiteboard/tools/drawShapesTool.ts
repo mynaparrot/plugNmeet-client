@@ -1,5 +1,6 @@
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 
+import { angleFigure, type AngleLabelAnchor, type AngleStroke } from '../angleGeometry';
 import {
   AGENT_FONT_FAMILY,
   agentCustomData,
@@ -23,13 +24,17 @@ import {
   clampToA4Bounds,
   findAnchorBox,
   fitInside,
+  fitToA4Bounds,
   insideBox,
   readLayout,
   resolveExplicitOrFreePlacement,
+  sameCallAnchorBox,
   sceneBoxes,
   toBBox,
+  unionBBox,
   type BBox,
   type LayoutMode,
+  type Size,
 } from '../layoutEngine';
 import { findWordBoxInElement } from '../sceneGraph';
 
@@ -39,7 +44,23 @@ const MAX_WORD_PADDING = 6;
 /** Gap between a word's baseline and the underline drawn under it. */
 const UNDERLINE_GAP = 2;
 
-const SHAPE_TYPES = ['rectangle', 'ellipse', 'diamond', 'arrow', 'line'] as const;
+const SHAPE_TYPES = [
+  'rectangle',
+  'ellipse',
+  'circle',
+  'diamond',
+  'triangle',
+  'arrow',
+  'line',
+  // Classroom polygons, each one closed native line drawn from explicit points.
+  'right_triangle',
+  'scalene_triangle',
+  'parallelogram',
+  'trapezium',
+  'regular_polygon',
+  // One figure of native parts: two sides from a vertex, an arc and its labels.
+  'angle',
+] as const;
 const FILL_STYLES = ['hachure', 'cross-hatch', 'solid'] as const;
 const DEFAULT_WIDTH = 200;
 const DEFAULT_HEIGHT = 120;
@@ -55,16 +76,42 @@ const VERTEX_LABEL_MIN_WIDTH = 12;
 const RECTANGLE_VERTEX_SLOTS = ['top-left', 'top-right', 'bottom-right', 'bottom-left'] as const;
 /** A diamond's vertices are the edge midpoints of its box: top, right, bottom, left. */
 const DIAMOND_VERTEX_SLOTS = ['top', 'right', 'bottom', 'left'] as const;
+/** A triangle's vertices clockwise from its apex: top, bottom-right, bottom-left. */
+const TRIANGLE_VERTEX_SLOTS = ['top', 'bottom-right', 'bottom-left'] as const;
+
+const MIN_POLYGON_SIDES = 3;
+const MAX_POLYGON_SIDES = 8;
+const MIN_ANGLE_DEGREES = 1;
+const MAX_ANGLE_DEGREES = 180;
+/** A scalene triangle leans its apex off-centre so no two sides read alike. */
+const SCALENE_APEX_RATIO = 0.3;
+/** How far a parallelogram's top edge is shifted to the right. */
+const PARALLELOGRAM_SLANT_RATIO = 0.25;
+/** How far each end of a trapezium's top base is pulled in. */
+const TRAPEZIUM_TOP_INSET_RATIO = 0.25;
 
 type VertexSlot = (typeof RECTANGLE_VERTEX_SLOTS)[number] | (typeof DIAMOND_VERTEX_SLOTS)[number];
 
 type ShapeType = (typeof SHAPE_TYPES)[number];
 
+/** Arrows and lines are one stroke between two points, so width/height are deltas. */
+const isLinearShape = (shape: ShapeInput) => shape.type === 'arrow' || shape.type === 'line';
+
+/** A circle and a regular polygon keep one diameter, so nothing can stretch them. */
+const isRoundShape = (type: ShapeType) => type === 'circle' || type === 'regular_polygon';
+
+/** A circle, a polygon and an angle are sized as one square, but only the first two are ellipses. */
+const keepsSquare = (type: ShapeType) => isRoundShape(type) || type === 'angle';
+
 type ShapeInput = {
   type: ShapeType;
   label?: string;
-  /** Four vertex labels in the shape's own order; `''` skips a slot. */
+  /** One vertex label per vertex, in the shape's own order; `''` skips a slot. */
   vertexLabels?: string[];
+  /** Vertex count of a `regular_polygon`; fixed by the geometry for every other shape. */
+  sides?: number;
+  /** Interior angle of an `angle` and the direction of its first side, in degrees. */
+  angle?: { degrees: number; orientation: number };
   x?: number;
   y?: number;
   width?: number;
@@ -102,7 +149,54 @@ const vertexSlots = (type: ShapeType): readonly VertexSlot[] | null => {
   if (type === 'diamond') {
     return DIAMOND_VERTEX_SLOTS;
   }
+  if (type === 'triangle') {
+    return TRIANGLE_VERTEX_SLOTS;
+  }
   return null;
+};
+
+/**
+ * How many vertex labels a shape takes, in the order its geometry names them.
+ * Rectangles and diamonds stay tolerant, the positional polygons do not.
+ */
+const vertexLabelCount = (type: ShapeType, sides?: number): number | null => {
+  switch (type) {
+    case 'rectangle':
+    case 'diamond':
+    case 'parallelogram':
+    case 'trapezium':
+      return 4;
+    case 'triangle':
+    case 'right_triangle':
+    case 'scalene_triangle':
+    case 'angle':
+      return 3;
+    case 'regular_polygon':
+      return sides ?? null;
+  }
+  return null;
+};
+
+/**
+ * A polygon's slots are positional, so a wrong count would put the labels on the
+ * wrong vertices; it is refused instead of trimmed. Rectangles and diamonds keep
+ * their tolerant slot padding.
+ */
+const vertexCountError = (type: ShapeType, raw: unknown, sides?: number): string | null => {
+  if (!Array.isArray(raw) || type === 'rectangle' || type === 'diamond') {
+    return null;
+  }
+  const count = vertexLabelCount(type, sides);
+  if (count === null || raw.length === count) {
+    return null;
+  }
+  if (type === 'triangle') {
+    return 'vertex_labels for a triangle must be exactly three: top, bottom-right, bottom-left.';
+  }
+  if (type === 'angle') {
+    return 'vertex_labels for an angle must be exactly three: [A, B, C], A on the first side, B at the vertex, C on the second side.';
+  }
+  return `vertex_labels for a ${type} must be exactly ${count}: one per vertex, in the shape's vertex order.`;
 };
 
 /**
@@ -110,14 +204,11 @@ const vertexSlots = (type: ShapeType): readonly VertexSlot[] | null => {
  * malformed entry (a number, an object) is an empty slot, never a failure, and
  * all-empty labels are dropped so the shape stays a plain shape.
  */
-const readVertexLabels = (
-  raw: unknown,
-  slots: readonly VertexSlot[] | null,
-): string[] | undefined => {
-  if (!slots || !Array.isArray(raw)) {
+const readVertexLabels = (raw: unknown, count: number | null): string[] | undefined => {
+  if (!count || !Array.isArray(raw)) {
     return undefined;
   }
-  const labels = slots.map((_, index) => {
+  const labels = Array.from({ length: count }, (_, index) => {
     const entry = raw[index];
     const text = typeof entry === 'string' ? entry.trim() : '';
     return text ? formatWhiteboardText(text) : '';
@@ -125,28 +216,96 @@ const readVertexLabels = (
   return labels.some(Boolean) ? labels : undefined;
 };
 
-const readShapes = (raw: unknown): ShapeInput[] | null => {
-  if (!Array.isArray(raw) || raw.length === 0) {
+const BAD_SHAPES = 'shapes must be a non-empty array of { type } objects.';
+const SHAPE_TYPE_HELP = `use one of ${SHAPE_TYPES.join(', ')}.`;
+
+const typeError = (index: number, raw: unknown): string => {
+  const asked = typeof raw === 'string' && raw.trim() ? `"${raw.trim()}"` : 'nothing';
+  return `Shape ${index + 1} asked for ${asked}, not a shape this tool draws: ${SHAPE_TYPE_HELP}`;
+};
+
+const isValidSides = (sides?: number): sides is number =>
+  sides !== undefined &&
+  Number.isInteger(sides) &&
+  sides >= MIN_POLYGON_SIDES &&
+  sides <= MAX_POLYGON_SIDES;
+
+const sidesError = (index: number, raw: unknown): string => {
+  const asked = typeof raw === 'number' ? String(raw) : 'nothing usable';
+  return `Shape ${index + 1} (regular_polygon) needs an integer sides between ${MIN_POLYGON_SIDES} and ${MAX_POLYGON_SIDES}, got ${asked}.`;
+};
+
+const angleError = (index: number, raw: unknown): string => {
+  const asked = typeof raw === 'number' ? String(raw) : 'nothing usable';
+  return `Shape ${index + 1} (angle) needs angle_degrees between ${MIN_ANGLE_DEGREES} and ${MAX_ANGLE_DEGREES}, got ${asked}.`;
+};
+
+const orientationError = (index: number): string =>
+  `Shape ${index + 1} (angle) needs orientation_degrees as a number of degrees, where 0 points right and 90 points up.`;
+
+/** A closed shape needs real geometry; only a line or an arrow may be flat or reversed. */
+const sizeError = (index: number, shape: ShapeInput): string | null => {
+  if (isLinearShape(shape)) {
     return null;
+  }
+  for (const [edge, value] of [
+    ['width', shape.width],
+    ['height', shape.height],
+  ] as const) {
+    if (value !== undefined && value <= 0) {
+      return `Shape ${index + 1} (${shape.type}) needs a positive ${edge}; only line and arrow take a signed or zero ${edge}.`;
+    }
+  }
+  return null;
+};
+
+const readShapes = (raw: unknown): { shapes: ShapeInput[] } | { error: string } => {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return { error: BAD_SHAPES };
   }
 
   const shapes: ShapeInput[] = [];
-  for (const entry of raw) {
+  for (const [index, entry] of raw.entries()) {
     if (!entry || typeof entry !== 'object') {
-      continue;
+      return { error: `Shape ${index + 1} is not an object: ${SHAPE_TYPE_HELP}` };
     }
     const record = entry as Record<string, unknown>;
-    const type = (SHAPE_TYPES as readonly string[]).includes(String(record.type))
-      ? (record.type as ShapeType)
-      : 'rectangle';
+    if (!(SHAPE_TYPES as readonly string[]).includes(String(record.type))) {
+      return { error: typeError(index, record.type) };
+    }
+    const type = record.type as ShapeType;
+    const sides = asNumber(record.sides);
+    if (type === 'regular_polygon' && !isValidSides(sides)) {
+      return { error: sidesError(index, record.sides) };
+    }
+    const degrees = asNumber(record.angle_degrees);
+    const orientation = asNumber(record.orientation_degrees);
+    if (
+      type === 'angle' &&
+      (degrees === undefined || degrees < MIN_ANGLE_DEGREES || degrees > MAX_ANGLE_DEGREES)
+    ) {
+      return { error: angleError(index, record.angle_degrees) };
+    }
+    if (record.orientation_degrees !== undefined && orientation === undefined) {
+      return { error: orientationError(index) };
+    }
+    const countError = vertexCountError(type, record.vertex_labels, sides);
+    if (countError) {
+      return { error: countError };
+    }
     const strokeWidth = asNumber(record.stroke_width);
     const padding = asNumber(record.padding);
     const label = asString(record.label);
 
-    shapes.push({
+    const shape: ShapeInput = {
       type,
       label: label ? formatWhiteboardText(label) : undefined,
-      vertexLabels: readVertexLabels(record.vertex_labels, vertexSlots(type)),
+      vertexLabels: readVertexLabels(record.vertex_labels, vertexLabelCount(type, sides)),
+      sides: type === 'regular_polygon' ? sides : undefined,
+      angle:
+        type === 'angle' && degrees !== undefined
+          ? { degrees, orientation: orientation ?? 0 }
+          : undefined,
       x: asNumber(record.x),
       y: asNumber(record.y),
       width: asNumber(record.width),
@@ -167,10 +326,15 @@ const readShapes = (raw: unknown): ShapeInput[] | null => {
       endElementId: asString(record.end_element_id),
       layout: record.layout ?? record.placement,
       anchorElementId: asString(record.anchor_element_id),
-    });
+    };
+    const geometryError = sizeError(index, shape);
+    if (geometryError) {
+      return { error: geometryError };
+    }
+    shapes.push(shape);
   }
 
-  return shapes.length > 0 ? shapes : null;
+  return shapes.length > 0 ? { shapes } : { error: BAD_SHAPES };
 };
 
 /** Smallest shape that holds its label without Excalidraw wrapping it. */
@@ -220,14 +384,39 @@ const vertexLabelPosition = (
 };
 
 /**
- * Plain text at the named vertices of a shape, derived from the geometry the
- * shape finally landed on. Nothing here is bound, grouped or rotated: a vertex
- * label is standalone text the participant can still move on its own.
+ * Plain text at a computed position. Nothing here is bound, grouped or rotated:
+ * a label stays standalone text the participant can still move on its own.
+ */
+const textSkeleton = (
+  text: string,
+  box: BBox,
+  fontSize: number,
+  strokeColor: string,
+  data: unknown,
+): Record<string, unknown> => ({
+  id: agentElementId(),
+  type: 'text',
+  x: box.x,
+  y: box.y,
+  width: box.width,
+  height: box.height,
+  text,
+  fontSize,
+  fontFamily: AGENT_FONT_FAMILY,
+  strokeColor,
+  textAlign: 'left',
+  verticalAlign: 'top',
+  customData: data,
+});
+
+/**
+ * One label per slot, at the named vertices of the geometry the shape finally
+ * landed on.
  */
 const vertexLabelSkeletons = (
   slots: readonly VertexSlot[],
   labels: readonly string[],
-  geometry: { x: number; y: number; width: number; height: number },
+  geometry: BBox,
   strokeColor: string,
   data: unknown,
   frame: BBox,
@@ -241,24 +430,264 @@ const vertexLabelSkeletons = (
     }
     const size = measureText(text, LABEL_FONT_SIZE, VERTEX_LABEL_MIN_WIDTH);
     const placed = clampToA4Bounds(vertexLabelPosition(slot, geometry, size), size, frame);
-    boxes.push({ ...placed, width: size.width, height: size.height });
-    skeletons.push({
-      id: agentElementId(),
-      type: 'text',
-      x: placed.x,
-      y: placed.y,
-      width: size.width,
-      height: size.height,
-      text,
-      fontSize: LABEL_FONT_SIZE,
-      fontFamily: AGENT_FONT_FAMILY,
-      strokeColor,
-      textAlign: 'left',
-      verticalAlign: 'top',
-      customData: data,
-    });
+    const box = { ...placed, width: size.width, height: size.height };
+    boxes.push(box);
+    skeletons.push(textSkeleton(text, box, LABEL_FONT_SIZE, strokeColor, data));
   });
   return { skeletons, boxes };
+};
+
+/**
+ * Vertex labels of a polygon. Each one is pushed outwards from the polygon's
+ * centroid through its own final vertex, so the text clears the outline on any
+ * figure; the box is its measured size plus the usual gap off the vertex.
+ */
+const outwardVertexLabelSkeletons = (
+  points: readonly [number, number][],
+  labels: readonly string[],
+  geometry: BBox,
+  strokeColor: string,
+  data: unknown,
+  frame: BBox,
+): { skeletons: Record<string, unknown>[]; boxes: BBox[] } => {
+  const skeletons: Record<string, unknown>[] = [];
+  const boxes: BBox[] = [];
+  const centre = points
+    .slice(0, labels.length)
+    .reduce((sum, [x, y]) => ({ x: sum.x + x / labels.length, y: sum.y + y / labels.length }), {
+      x: 0,
+      y: 0,
+    });
+
+  labels.forEach((text, index) => {
+    if (!text) {
+      return;
+    }
+    const [pointX, pointY] = points[index];
+    const out = { x: pointX - centre.x, y: pointY - centre.y };
+    // A vertex sitting on the centroid has no direction; straight up is still out.
+    const length = Math.hypot(out.x, out.y) || 1;
+    const size = measureText(text, LABEL_FONT_SIZE, VERTEX_LABEL_MIN_WIDTH);
+    const middle = {
+      x: geometry.x + pointX + (out.x / length) * (VERTEX_LABEL_GAP + size.width / 2),
+      y: geometry.y + pointY + (out.y / length) * (VERTEX_LABEL_GAP + size.height / 2),
+    };
+    const placed = clampToA4Bounds(
+      { x: middle.x - size.width / 2, y: middle.y - size.height / 2 },
+      size,
+      frame,
+    );
+    const box = { ...placed, width: size.width, height: size.height };
+    boxes.push(box);
+    skeletons.push(textSkeleton(text, box, LABEL_FONT_SIZE, strokeColor, data));
+  });
+  return { skeletons, boxes };
+};
+
+/**
+ * Vertex labels of one shape, read off the geometry it finally landed on. Only
+ * the polygons use their own vertices; the older slot shapes are untouched.
+ */
+const shapeVertexLabels = (
+  shape: ShapeInput,
+  polygon: readonly [number, number][] | null,
+  geometry: BBox,
+  strokeColor: string,
+  data: unknown,
+  frame: BBox,
+): { skeletons: Record<string, unknown>[]; boxes: BBox[] } | null => {
+  if (!shape.vertexLabels) {
+    return null;
+  }
+  const slots = vertexSlots(shape.type);
+  if (slots) {
+    return vertexLabelSkeletons(slots, shape.vertexLabels, geometry, strokeColor, data, frame);
+  }
+  return polygon
+    ? outwardVertexLabelSkeletons(polygon, shape.vertexLabels, geometry, strokeColor, data, frame)
+    : null;
+};
+
+/** One native stroke of an angle, with sharp joins and its own bounds. */
+const angleStrokeSkeleton = (
+  stroke: AngleStroke,
+  strokeWidth: number,
+  strokeColor: string,
+  data: unknown,
+): Record<string, unknown> => ({
+  id: agentElementId(),
+  type: 'line',
+  x: stroke.x,
+  y: stroke.y,
+  width: stroke.width,
+  height: stroke.height,
+  points: stroke.points,
+  strokeColor,
+  strokeWidth,
+  roundness: null,
+  customData: data,
+});
+
+/** A label pushed out of the geometry it names, centred on its own anchor. */
+const angleLabelSkeleton = (
+  text: string,
+  anchor: AngleLabelAnchor,
+  strokeColor: string,
+  data: unknown,
+  frame: BBox,
+): { skeleton: Record<string, unknown>; box: BBox } => {
+  const size = measureText(text, LABEL_FONT_SIZE, VERTEX_LABEL_MIN_WIDTH);
+  const clearance = VERTEX_LABEL_GAP + anchor.clear;
+  const middle = {
+    x: anchor.at[0] + anchor.dir[0] * (clearance + size.width / 2),
+    y: anchor.at[1] + anchor.dir[1] * (clearance + size.height / 2),
+  };
+  const placed = clampToA4Bounds(
+    { x: middle.x - size.width / 2, y: middle.y - size.height / 2 },
+    size,
+    frame,
+  );
+  const box = { ...placed, width: size.width, height: size.height };
+  return { skeleton: textSkeleton(text, box, LABEL_FONT_SIZE, strokeColor, data), box };
+};
+
+/**
+ * An angle is one figure of native parts: two sharp sides sharing B, an arc
+ * between them (a square marker at 90°), the θ text just past the arc, and one
+ * label per named vertex. Only the outer square is a collision box.
+ */
+const angleSkeletons = (
+  shape: ShapeInput,
+  angle: NonNullable<ShapeInput['angle']>,
+  geometry: BBox,
+  strokeColor: string,
+  data: unknown,
+  frame: BBox,
+): { skeletons: Record<string, unknown>[]; boxes: BBox[] } => {
+  const figure = angleFigure(geometry, angle.degrees, angle.orientation);
+  const skeletons = [angleStrokeSkeleton(figure.sides, shape.strokeWidth, strokeColor, data)];
+  for (const extra of [figure.arc, figure.marker]) {
+    if (extra) {
+      skeletons.push(angleStrokeSkeleton(extra, shape.strokeWidth, strokeColor, data));
+    }
+  }
+
+  // θ sits inside the sector, so it belongs to the outer geometry instead of a
+  // reserved box; A, B and C sit outside it and block the shapes after them.
+  if (shape.label) {
+    skeletons.push(
+      angleLabelSkeleton(shape.label, figure.theta, strokeColor, data, frame).skeleton,
+    );
+  }
+  const anchors = [figure.a, figure.b, figure.c];
+  const boxes: BBox[] = [];
+  for (const [index, text] of (shape.vertexLabels ?? []).entries()) {
+    if (!text) {
+      continue;
+    }
+    const label = angleLabelSkeleton(text, anchors[index], strokeColor, data, frame);
+    boxes.push(label.box);
+    skeletons.push(label.skeleton);
+  }
+  return { skeletons, boxes };
+};
+
+/**
+ * Excalidraw has no triangle, so it is drawn as a closed three-point line:
+ * apex at top-centre, then bottom-right, bottom-left and back to the apex.
+ */
+const trianglePoints = (box: BBox): [number, number][] => {
+  const right = Math.round(box.width);
+  const bottom = Math.round(box.height);
+  const apex: [number, number] = [Math.round(right / 2), 0];
+  return [apex, [right, bottom], [0, bottom], apex];
+};
+
+/** A polygon is closed by repeating its first point, which is what Excalidraw expects. */
+const closePolygon = (points: [number, number][]): [number, number][] => [...points, points[0]];
+
+/** Right angle at the bottom-left vertex: top-left, bottom-right, bottom-left. */
+const rightTrianglePoints = (box: BBox): [number, number][] => {
+  const right = Math.round(box.width);
+  const bottom = Math.round(box.height);
+  return closePolygon([
+    [0, 0],
+    [right, bottom],
+    [0, bottom],
+  ]);
+};
+
+const scaleneTrianglePoints = (box: BBox): [number, number][] => {
+  const right = Math.round(box.width);
+  const bottom = Math.round(box.height);
+  return closePolygon([
+    [Math.round(right * SCALENE_APEX_RATIO), 0],
+    [right, bottom],
+    [0, bottom],
+  ]);
+};
+
+/** Both horizontal edges keep the same length, so the slant stays parallel. */
+const parallelogramPoints = (box: BBox): [number, number][] => {
+  const right = Math.round(box.width);
+  const bottom = Math.round(box.height);
+  const slant = Math.round(right * PARALLELOGRAM_SLANT_RATIO);
+  return closePolygon([
+    [slant, 0],
+    [right, 0],
+    [right - slant, bottom],
+    [0, bottom],
+  ]);
+};
+
+/** The shorter base sits on top, centred, with both legs sloping outwards. */
+const trapeziumPoints = (box: BBox): [number, number][] => {
+  const right = Math.round(box.width);
+  const bottom = Math.round(box.height);
+  const inset = Math.round(right * TRAPEZIUM_TOP_INSET_RATIO);
+  return closePolygon([
+    [inset, 0],
+    [right - inset, 0],
+    [right, bottom],
+    [0, bottom],
+  ]);
+};
+
+/** `sides` vertices clockwise from the top, on one circumradius inside the square box. */
+const regularPolygonPoints = (box: BBox, sides: number): [number, number][] => {
+  // The box is one diameter wide, so a single radius fits both axes.
+  const width = Math.round(box.width);
+  const height = Math.round(box.height);
+  const radius = Math.min(width, height) / 2;
+  const centre = { x: width / 2, y: height / 2 };
+  const points = Array.from({ length: sides }, (_, index) => {
+    const angle = -Math.PI / 2 + (index * 2 * Math.PI) / sides;
+    return [
+      Math.round(centre.x + radius * Math.cos(angle)),
+      Math.round(centre.y + radius * Math.sin(angle)),
+    ] as [number, number];
+  });
+  return closePolygon(points);
+};
+
+/** Explicit vertices of a polygon shape, or null for the primitive shapes. */
+const polygonPoints = (type: ShapeType, box: BBox, sides?: number): [number, number][] | null => {
+  switch (type) {
+    case 'triangle':
+      return trianglePoints(box);
+    case 'right_triangle':
+      return rightTrianglePoints(box);
+    case 'scalene_triangle':
+      return scaleneTrianglePoints(box);
+    case 'parallelogram':
+      return parallelogramPoints(box);
+    case 'trapezium':
+      return trapeziumPoints(box);
+    case 'regular_polygon':
+      return regularPolygonPoints(box, sides ?? MIN_POLYGON_SIDES);
+    default:
+      return null;
+  }
 };
 
 /** A label forced into a shape it does not fit in shrinks instead of spilling. */
@@ -282,17 +711,51 @@ const bboxOf = (board: BoardContext, id?: string): BBox | null => {
 
 const centerOf = (box: BBox) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 
-/** Arrow/line geometry from the two bound elements, else from the given box. */
-const linearGeometry = (shape: ShapeInput, start: BBox | null, end: BBox | null) => {
-  if (start && end) {
-    const from = centerOf(start);
-    const to = centerOf(end);
-    return { x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y };
-  }
-  return null;
+/** A bound arrow/line runs from the centre of one element to the centre of the other. */
+const boundConnector = (start: BBox, end: BBox) => {
+  const from = centerOf(start);
+  const to = centerOf(end);
+  const origin = { x: Math.round(from.x), y: Math.round(from.y) };
+  return {
+    origin,
+    delta: { width: Math.round(to.x) - origin.x, height: Math.round(to.y) - origin.y },
+  };
 };
 
-const isUnderline = (shape: ShapeInput) => shape.type === 'line' || shape.type === 'arrow';
+/**
+ * Requested size before anything has to fit it: a circle, a regular polygon and
+ * an angle keep one diameter, which is their width, else their height, else the
+ * default, so their geometry can never be stretched.
+ */
+const requestedSize = (shape: ShapeInput): Size => {
+  if (keepsSquare(shape.type)) {
+    const diameter = shape.width ?? shape.height ?? DEFAULT_WIDTH;
+    return { width: diameter, height: diameter };
+  }
+  return { width: shape.width ?? DEFAULT_WIDTH, height: shape.height ?? DEFAULT_HEIGHT };
+};
+
+/** The non-negative box around a signed delta drawn from `start`. */
+const deltaBox = (start: { x: number; y: number }, delta: Size): BBox => ({
+  x: Math.min(start.x, start.x + delta.width),
+  y: Math.min(start.y, start.y + delta.height),
+  width: Math.abs(delta.width),
+  height: Math.abs(delta.height),
+});
+
+/**
+ * The two points of a line or arrow, relative to its box. The signed delta
+ * decides where the stroke starts, so a negative width draws right-to-left and
+ * the points always span exactly the element's own bounds.
+ */
+const linearPoints = (box: BBox, delta: Size): [number, number][] => {
+  const fromX = delta.width < 0 ? box.width : 0;
+  const fromY = delta.height < 0 ? box.height : 0;
+  return [
+    [fromX, fromY],
+    [fromX + delta.width, fromY + delta.height],
+  ];
+};
 
 /** An underline is a flat line right under the word it marks. */
 const underlineGeometry = (box: BBox) => ({
@@ -310,6 +773,17 @@ const wordMarkGeometry = (box: BBox, padding: number) => ({
   height: Math.round(box.height + padding * 2),
 });
 
+/** A circle stays round: the short side grows to the long one about the centre. */
+const roundToSquare = (box: BBox): BBox => {
+  const side = Math.max(box.width, box.height);
+  return {
+    x: Math.round(box.x - (side - box.width) / 2),
+    y: Math.round(box.y - (side - box.height) / 2),
+    width: side,
+    height: side,
+  };
+};
+
 /** A line aimed at a whole element underlines it along its bottom edge. */
 const bottomEdgeGeometry = (box: BBox) => ({
   x: Math.round(box.x),
@@ -326,10 +800,11 @@ const bottomEdgeGeometry = (box: BBox) => ({
 export const executeWhiteboardDrawShapesTool = async (
   args: Record<string, unknown>,
 ): Promise<Record<string, unknown>> => {
-  const shapes = readShapes(args.shapes);
-  if (!shapes) {
-    return invalid('shapes must be a non-empty array of { type } objects.');
+  const parsed = readShapes(args.shapes);
+  if ('error' in parsed) {
+    return invalid(parsed.error);
   }
+  const shapes = parsed.shapes;
 
   const lookup = await ensureBoardOpen();
   if ('error' in lookup) {
@@ -353,29 +828,45 @@ export const executeWhiteboardDrawShapesTool = async (
   const byId = new Map(board.elements.map((element) => [element.id, element]));
   const skeletons: unknown[] = [];
   const placedBoxes: BBox[] = [];
+  // Footprint of the shape this call drew last: what a following relative
+  // shape anchors to, labels included.
+  let previousBox: BBox | null = null;
   // A shape anchored to one element of a batch is measured against that element,
   // everything else against the whole batch: the scene boxes are cached per
   // anchor, and the shapes placed by this call block their own successors.
   const sceneBoxCache = new Map<string, readonly BBox[]>();
-  const boxesFor = (layout: LayoutMode, rawAnchorId?: string): BBox[] => {
+  const sceneBoxesFor = (layout: LayoutMode, rawAnchorId?: string): readonly BBox[] => {
     const anchorId = anchoredElementId(layout, rawAnchorId);
     const key = anchorId ?? '';
-    let boxes = sceneBoxCache.get(key);
-    if (!boxes) {
-      boxes = sceneBoxes(board.elements, anchorId);
-      sceneBoxCache.set(key, boxes);
+    const cached = sceneBoxCache.get(key);
+    if (cached) {
+      return cached;
     }
-    return [...boxes, ...placedBoxes];
+    const boxes = sceneBoxes(board.elements, anchorId);
+    sceneBoxCache.set(key, boxes);
+    return boxes;
   };
+  const boxesFor = (layout: LayoutMode, rawAnchorId?: string): BBox[] => [
+    ...sceneBoxesFor(layout, rawAnchorId),
+    ...placedBoxes,
+  ];
+  // Shapes this call has already drawn are one figure, so an explicit x/y is
+  // only pushed aside by what was on the board before the call.
+  const explicitOptions = (layout: LayoutMode, anchorId?: string) => ({
+    centered: true,
+    explicitBoxes: sceneBoxesFor(layout, anchorId),
+  });
 
   for (const shape of shapes) {
     const start = bboxOf(board, shape.startElementId);
     const end = bboxOf(board, shape.endElementId);
     const layout = readLayout(shape.layout ?? topLayout);
     const anchorId = shape.anchorElementId ?? topAnchorId;
-    const anchor = findAnchorBox(board.elements, anchorId, layout);
-    const linear =
-      shape.type === 'arrow' || shape.type === 'line' ? linearGeometry(shape, start, end) : null;
+    // Inside one call "last" means the shape just drawn, then the board's newest group.
+    const anchor =
+      sameCallAnchorBox(layout, anchorId, previousBox) ??
+      findAnchorBox(board.elements, anchorId, layout);
+    const linear = isLinearShape(shape) && start && end ? boundConnector(start, end) : null;
     const targetElement = shape.targetElementId ? byId.get(shape.targetElementId) : undefined;
     const target = targetElement ? toBBox(targetElement) : null;
     // A word inside the target is located from the scene metadata, so the mark
@@ -385,50 +876,82 @@ export const executeWhiteboardDrawShapesTool = async (
         ? findWordBoxInElement(targetElement, byId, shape.targetText)
         : null;
 
-    let geometry: { x: number; y: number; width: number; height: number };
+    let geometry: BBox;
+    // Signed direction of an arrow/line: which corner of the box the stroke starts at.
+    let delta: Size | undefined;
     if (wordBox) {
-      geometry = isUnderline(shape)
-        ? underlineGeometry(wordBox)
-        : wordMarkGeometry(wordBox, Math.min(shape.padding, MAX_WORD_PADDING));
+      if (isLinearShape(shape)) {
+        geometry = underlineGeometry(wordBox);
+      } else {
+        const mark = wordMarkGeometry(wordBox, Math.min(shape.padding, MAX_WORD_PADDING));
+        geometry = keepsSquare(shape.type) ? roundToSquare(mark) : mark;
+      }
     } else if (target && !linear && shape.type === 'line') {
       // A line aimed at an element underlines that element.
       geometry = bottomEdgeGeometry(target);
     } else if (target && !linear && layout === 'inside_element') {
       // Inside the element on purpose (a sun in the participant's circle), so
       // the shape is fitted and centred there instead of wrapped around it.
-      const size = fitInside(
-        { width: shape.width ?? DEFAULT_WIDTH, height: shape.height ?? DEFAULT_HEIGHT },
-        layout,
-        target,
-      );
+      const size = fitInside(requestedSize(shape), layout, target);
       const placed = clampToA4Bounds(insideBox(target, size), size, context.frame);
       geometry = { x: placed.x, y: placed.y, width: size.width, height: size.height };
     } else if (target && !linear) {
       // Wrapping an existing element ignores x/y/width/height on purpose: the
       // annotation has to land on the element, not where the model guessed.
       const padding = shape.padding;
-      geometry = {
+      const wrap = {
         x: Math.round(target.x - padding),
         y: Math.round(target.y - padding),
         width: Math.round(target.width + padding * 2),
         height: Math.round(target.height + padding * 2),
       };
+      // A circle, regular polygon or angle around a non-square element grows to
+      // one square, so it stays round, equal-sided and at its real angle.
+      geometry = keepsSquare(shape.type) ? roundToSquare(wrap) : wrap;
     } else if (linear) {
-      geometry = {
-        x: Math.round(linear.x),
-        y: Math.round(linear.y),
-        width: Math.round(linear.width),
-        height: Math.round(linear.height),
-      };
-    } else {
-      const label = shape.label ? labelBox(shape.label) : null;
-      const size = fitInside(
-        {
-          width: Math.max(shape.width ?? DEFAULT_WIDTH, label?.width ?? 0),
-          height: Math.max(shape.height ?? DEFAULT_HEIGHT, label?.height ?? 0),
-        },
+      // A connector joins the elements it was pointed at, so it is never moved
+      // or resized: that would pull it off them.
+      delta = linear.delta;
+      geometry = deltaBox(linear.origin, delta);
+    } else if (isLinearShape(shape)) {
+      // A free arrow/line: width and height are signed deltas, so a negative
+      // width draws right-to-left and a zero height keeps the stroke flat.
+      const fitted = fitToA4Bounds(
+        { width: shape.width ?? DEFAULT_WIDTH, height: shape.height ?? DEFAULT_HEIGHT },
+        context.frame,
+      );
+      delta = { width: Math.round(fitted.width), height: Math.round(fitted.height) };
+      const size = { width: Math.abs(delta.width), height: Math.abs(delta.height) };
+      // x/y is where the stroke starts, so a negative delta moves the box behind
+      // that start instead of pushing the start to the far corner.
+      const startX = shape.x === undefined ? undefined : shape.x + Math.min(delta.width, 0);
+      const startY = shape.y === undefined ? undefined : shape.y + Math.min(delta.height, 0);
+      const position = resolveExplicitOrFreePlacement(
+        boxesFor(layout, anchorId),
+        context.frame,
+        size,
+        startX,
+        startY,
         layout,
         anchor,
+        explicitOptions(layout, anchorId),
+      );
+      geometry = { x: position.x, y: position.y, width: size.width, height: size.height };
+    } else {
+      const label = shape.label ? labelBox(shape.label) : null;
+      const requested = requestedSize(shape);
+      const width = Math.max(requested.width, label?.width ?? 0);
+      const height = Math.max(requested.height, label?.height ?? 0);
+      // A circle, a regular polygon and an angle keep one diameter, so neither a
+      // label nor a fit can stretch them.
+      const diameter = Math.max(width, height);
+      const size = fitToA4Bounds(
+        fitInside(
+          keepsSquare(shape.type) ? { width: diameter, height: diameter } : { width, height },
+          layout,
+          anchor,
+        ),
+        context.frame,
       );
       const position = resolveExplicitOrFreePlacement(
         boxesFor(layout, anchorId),
@@ -438,7 +961,7 @@ export const executeWhiteboardDrawShapesTool = async (
         shape.y,
         layout,
         anchor,
-        { centered: true },
+        explicitOptions(layout, anchorId),
       );
       geometry = { x: position.x, y: position.y, width: size.width, height: size.height };
     }
@@ -450,9 +973,23 @@ export const executeWhiteboardDrawShapesTool = async (
       shape.rawStrokeColor,
       targetElement?.strokeColor,
     );
+
+    // An angle is several native parts of one figure, so its own parts are never
+    // collision boxes for each other and it still lands in one batch.
+    if (shape.angle) {
+      const parts = angleSkeletons(shape, shape.angle, geometry, strokeColor, data, context.frame);
+      skeletons.push(...parts.skeletons);
+      placedBoxes.push(...parts.boxes);
+      previousBox = unionBBox([geometry, ...parts.boxes]);
+      continue;
+    }
+
+    const polygon = polygonPoints(shape.type, geometry, shape.sides);
     const skeleton: Record<string, unknown> = {
       id: agentElementId(),
-      type: shape.type,
+      // A polygon is a closed, filled line and a circle a round ellipse: every
+      // figure stays native and editable like any other element.
+      type: polygon ? 'line' : isRoundShape(shape.type) ? 'ellipse' : shape.type,
       x: geometry.x,
       y: geometry.y,
       width: geometry.width,
@@ -461,16 +998,30 @@ export const executeWhiteboardDrawShapesTool = async (
       strokeWidth: shape.strokeWidth,
       customData: data,
     };
+    if (polygon) {
+      skeleton.points = polygon;
+      skeleton.polygon = true;
+    } else if (isLinearShape(shape)) {
+      // Explicit native points: without them Excalidraw substitutes its 100px
+      // diagonal, which would turn a flat or reversed line into a guess.
+      skeleton.points = linearPoints(geometry, delta ?? geometry);
+    }
 
-    if (shape.type === 'rectangle' || shape.type === 'ellipse' || shape.type === 'diamond') {
+    if (
+      shape.type === 'rectangle' ||
+      shape.type === 'ellipse' ||
+      shape.type === 'circle' ||
+      shape.type === 'diamond' ||
+      polygon
+    ) {
       skeleton.backgroundColor = shape.backgroundColor;
       skeleton.fillStyle = shape.fillStyle;
     }
-    if (shape.label) {
+    if (shape.label && !polygon) {
       // An arrow's label sits along the line, not inside a box.
       skeleton.label = {
         text: shape.label,
-        fontSize: isUnderline(shape) ? LABEL_FONT_SIZE : labelFontSizeFor(geometry, shape.label),
+        fontSize: isLinearShape(shape) ? LABEL_FONT_SIZE : labelFontSizeFor(geometry, shape.label),
         fontFamily: AGENT_FONT_FAMILY,
       };
     }
@@ -483,22 +1034,32 @@ export const executeWhiteboardDrawShapesTool = async (
 
     skeletons.push(skeleton);
 
-    const slots = vertexSlots(shape.type);
-    if (slots && shape.vertexLabels) {
-      // The vertices are read off the geometry this shape finally landed on, so
-      // automatic, explicit, anchored and wrapped placement all label the same.
-      const vertices = vertexLabelSkeletons(
-        slots,
-        shape.vertexLabels,
-        geometry,
-        strokeColor,
-        data,
-        context.frame,
+    if (polygon && shape.label) {
+      // Bound text on a line follows its path, so a polygon's centred label is
+      // plain text placed in the middle of the shape instead.
+      const fontSize = labelFontSizeFor(geometry, shape.label);
+      const size = measureText(shape.label, fontSize);
+      const placed = insideBox(geometry, size);
+      skeletons.push(
+        textSkeleton(
+          shape.label,
+          { ...placed, width: size.width, height: size.height },
+          fontSize,
+          strokeColor,
+          data,
+        ),
       );
+    }
+
+    // The vertices are read off the geometry this shape finally landed on, so
+    // automatic, explicit, anchored and wrapped placement all label the same.
+    const vertices = shapeVertexLabels(shape, polygon, geometry, strokeColor, data, context.frame);
+    if (vertices) {
       skeletons.push(...vertices.skeletons);
       // Later shapes in this call must not be dropped over a vertex label.
       placedBoxes.push(...vertices.boxes);
     }
+    previousBox = unionBBox([geometry, ...(vertices?.boxes ?? [])]);
   }
 
   const elements: ExcalidrawElement[] = await toExcalidrawElements(skeletons, TOOL_NAME);

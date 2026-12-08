@@ -268,6 +268,7 @@ import {
   sampleSvgStrokes,
   sanitizeSvgMarkup,
 } from '../whiteboard/tools/drawFreehandSvgTool';
+import { executeWhiteboardDrawGraphTool } from '../whiteboard/tools/drawGraphTool';
 import { executeWhiteboardDrawShapesTool } from '../whiteboard/tools/drawShapesTool';
 import { executeWhiteboardLaserPointTool } from '../whiteboard/tools/laserPointTool';
 import { executeWhiteboardManageBoardTool } from '../whiteboard/tools/manageBoardTool';
@@ -301,6 +302,15 @@ const decodeSvgDataUrl = (url: string): string =>
 const lastWritten = (): FakeElement[] => {
   const calls = board.controller.applyExternalElements.mock.calls;
   return (calls[calls.length - 1]?.[0] ?? []) as unknown as FakeElement[];
+};
+
+/** Start and end of a stroke in board coordinates, where the model asked them. */
+const strokeEnds = (el: FakeElement) => {
+  const [from, to] = (el.points ?? []) as [number, number][];
+  return {
+    start: [Number(el.x) + from[0], Number(el.y) + from[1]],
+    end: [Number(el.x) + to[0], Number(el.y) + to[1]],
+  };
 };
 
 /** The agent group (batch) an element was written in. */
@@ -2806,6 +2816,1172 @@ describe('whiteboard_draw_shapes', () => {
     }
   });
 
+  it('draws a triangle as a closed, editable three-point line', async () => {
+    const frame = getBoardFrame([]);
+    // Something already on the board, so the explicit coordinates are trusted.
+    board.scene = [
+      element({
+        id: 'earlier',
+        type: 'text',
+        text: 'earlier',
+        x: frame.x + FRAME_PADDING,
+        y: frame.y + FRAME_PADDING,
+        width: 60,
+        height: 20,
+      }),
+    ];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'triangle',
+          x: 400,
+          y: 600,
+          width: 400,
+          height: 300,
+          background_color: 'yellow',
+          fill_style: 'solid',
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    const [shape] = lastWritten();
+    // Native line geometry: apex top-centre, both bottom corners, closed again.
+    expect(shape).toMatchObject({
+      type: 'line',
+      x: 400,
+      y: 600,
+      width: 400,
+      height: 300,
+      polygon: true,
+      fillStyle: 'solid',
+      backgroundColor: '#ffec99',
+    });
+    expect(shape.points).toEqual([
+      [200, 0],
+      [400, 300],
+      [0, 300],
+      [200, 0],
+    ]);
+  });
+
+  it('labels a triangle at its top, bottom-right and bottom-left vertices', async () => {
+    const frame = getBoardFrame([]);
+    board.scene = [
+      element({
+        id: 'earlier',
+        type: 'text',
+        text: 'earlier',
+        x: frame.x + FRAME_PADDING,
+        y: frame.y + FRAME_PADDING,
+        width: 60,
+        height: 20,
+      }),
+    ];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'triangle',
+          x: 400,
+          y: 600,
+          width: 400,
+          height: 300,
+          vertex_labels: ['A', 'B', 'C'],
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    const written = lastWritten();
+    // One triangle plus one plain text per vertex, in the contract's order.
+    expect(written).toHaveLength(4);
+    const [triangle, top, bottomRight, bottomLeft] = written;
+    expect(cornerLabels(written).map((el) => el.text)).toEqual(['A', 'B', 'C']);
+
+    const narrow = measureText('A', 20, 12);
+    // A sits above the apex, centred on the triangle's axis; B and C sit outside
+    // the two bottom corners, 6px off the final geometry.
+    expect(Math.abs(Number(top.x) + Number(top.width) / 2 - 600)).toBeLessThanOrEqual(1);
+    expect(Number(top.y) + Number(top.height)).toBe(594);
+    expect(Number(bottomRight.x)).toBe(806);
+    expect(Number(bottomRight.y)).toBe(906);
+    expect(Number(bottomLeft.x)).toBe(400 - 6 - narrow.width);
+    expect(Number(bottomLeft.y)).toBe(906);
+
+    for (const label of [top, bottomRight, bottomLeft]) {
+      expect(agentBatchIdOf(label)).toBe(agentBatchIdOf(triangle));
+      expect(label.strokeColor).toBe(triangle.strokeColor);
+      expect(label.containerId).toBeUndefined();
+      expect(Number(label.x)).toBeGreaterThanOrEqual(frame.x + FRAME_PADDING);
+      expect(Number(label.y)).toBeGreaterThanOrEqual(frame.y + FRAME_PADDING);
+    }
+  });
+
+  it('derives triangle vertices from the geometry the shape finally landed on', async () => {
+    board.scene = [element({ id: 'work', type: 'text', x: 300, y: 400, width: 200, height: 100 })];
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [{ type: 'triangle', target_element_id: 'work', vertex_labels: ['A', 'B', 'C'] }],
+    });
+
+    const [triangle, top, bottomRight, bottomLeft] = lastWritten();
+    // Wrapped: the triangle follows the target plus padding, not a guessed box.
+    expect(triangle).toMatchObject({ x: 284, y: 384, width: 232, height: 132 });
+    expect(triangle.points).toEqual([
+      [116, 0],
+      [232, 132],
+      [0, 132],
+      [116, 0],
+    ]);
+    // The labels read off that box: apex centred on 400, corners at 284 and 516.
+    expect(Math.abs(Number(top.x) + Number(top.width) / 2 - 400)).toBeLessThanOrEqual(1);
+    expect(Number(bottomRight.x)).toBe(522);
+    expect(Number(bottomLeft.x) + Number(bottomLeft.width)).toBe(278);
+  });
+
+  it('clamps triangle vertex labels inside the canvas instead of moving the shape', async () => {
+    const frame = getBoardFrame([]);
+    board.scene = [
+      element({
+        id: 'corner-work',
+        type: 'text',
+        text: 'work',
+        x: frame.x + FRAME_PADDING,
+        y: frame.y + FRAME_PADDING,
+        width: 80,
+        height: 20,
+      }),
+    ];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        { type: 'triangle', target_element_id: 'corner-work', vertex_labels: ['A', 'B', 'C'] },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    const [triangle, top, bottomRight, bottomLeft] = lastWritten();
+    // The wrapped triangle stays where the target is; only the labels move in.
+    expect(triangle).toMatchObject({
+      x: frame.x + FRAME_PADDING - 16,
+      y: frame.y + FRAME_PADDING - 16,
+    });
+    expect(Number(top.y)).toBe(frame.y + FRAME_PADDING);
+    expect(Number(bottomLeft.x)).toBe(frame.x + FRAME_PADDING);
+    expect(Number(bottomRight.x)).toBeGreaterThan(Number(triangle.x) + Number(triangle.width));
+    for (const label of [top, bottomRight, bottomLeft]) {
+      expect(Number(label.x)).toBeGreaterThanOrEqual(frame.x + FRAME_PADDING);
+      expect(Number(label.x) + Number(label.width)).toBeLessThanOrEqual(
+        frame.x + frame.width - FRAME_PADDING,
+      );
+      expect(Number(label.y)).toBeGreaterThanOrEqual(frame.y + FRAME_PADDING);
+      expect(Number(label.y) + Number(label.height)).toBeLessThanOrEqual(
+        frame.y + frame.height * MAX_A4_PAGES - FRAME_PADDING,
+      );
+    }
+  });
+
+  it('refuses a triangle whose vertex_labels are not exactly three', async () => {
+    for (const vertexLabels of [['A', 'B'], ['A', 'B', 'C', 'D'], ['A']]) {
+      board.controller.applyExternalElements.mockClear();
+      const result = await executeWhiteboardDrawShapesTool({
+        shapes: [{ type: 'triangle', width: 300, height: 200, vertex_labels: vertexLabels }],
+      });
+
+      // A fourth entry would shift the labels onto the wrong vertices.
+      expect(result.ok).toBe(false);
+      expect(String(result.error)).toContain('triangle');
+      expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    }
+
+    // Three blank slots are the shape's, not the model's, business, and a
+    // rectangle keeps its tolerant four-slot padding.
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        { type: 'triangle', x: 400, y: 600, width: 300, height: 200, vertex_labels: ['', '', ''] },
+        { type: 'rectangle', vertex_labels: ['A', 'B', 'C', 'D', 'E'] },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    expect(cornerLabels(lastWritten()).map((el) => el.text)).toEqual(['A', 'B', 'C', 'D']);
+  });
+
+  it('keeps a triangle label as plain text centred in the shape', async () => {
+    await executeWhiteboardDrawShapesTool({
+      shapes: [{ type: 'triangle', width: 400, height: 300, label: 'Cite' }],
+    });
+
+    const written = lastWritten();
+    expect(written).toHaveLength(2);
+    const [triangle, label] = written;
+    expect(triangle.type).toBe('line');
+    // A line's bound text follows its outline, so the label stays standalone.
+    expect(triangle.label).toBeUndefined();
+    expect(label).toMatchObject({ type: 'text', text: 'Cite', fontSize: 20 });
+    expect(label.containerId).toBeUndefined();
+    expect(agentBatchIdOf(label)).toBe(agentBatchIdOf(triangle));
+    expect(
+      Math.abs(
+        Number(label.x) +
+          Number(label.width) / 2 -
+          (Number(triangle.x) + Number(triangle.width) / 2),
+      ),
+    ).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(
+        Number(label.y) +
+          Number(label.height) / 2 -
+          (Number(triangle.y) + Number(triangle.height) / 2),
+      ),
+    ).toBeLessThanOrEqual(1);
+  });
+
+  it('centres a shrunken triangle label on its own font size', async () => {
+    board.scene = [element({ id: 'wide-target', x: 300, y: 400, width: 400, height: 300 })];
+    const text = 'Right angle';
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'triangle',
+          target_element_id: 'wide-target',
+          layout: 'inside_element',
+          width: 120,
+          height: 90,
+          label: text,
+        },
+      ],
+    });
+
+    const [triangle, label] = lastWritten();
+    const fontSize = Number(label.fontSize);
+    // Too narrow for the label at the default size, so the label shrinks instead.
+    expect(fontSize).toBeLessThan(20);
+    expect(label.text).toBe(text);
+    // The text box is the one the label needs at the size it actually renders at.
+    const metrics = measureText(text, fontSize);
+    expect(Number(label.width)).toBe(metrics.width);
+    expect(Number(label.height)).toBe(metrics.height);
+    expect(
+      Math.abs(
+        Number(label.x) + metrics.width / 2 - (Number(triangle.x) + Number(triangle.width) / 2),
+      ),
+    ).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(
+        Number(label.y) + metrics.height / 2 - (Number(triangle.y) + Number(triangle.height) / 2),
+      ),
+    ).toBeLessThanOrEqual(1);
+  });
+
+  // Explicit coordinates are only trusted when the board is not empty, so the
+  // tests below keep one earlier element in the scene.
+  const earlier = () => {
+    const frame = getBoardFrame([]);
+    return element({
+      id: 'earlier',
+      type: 'text',
+      text: 'earlier',
+      x: frame.x + FRAME_PADDING,
+      y: frame.y + FRAME_PADDING,
+      width: 60,
+      height: 20,
+    });
+  };
+
+  it('draws a right triangle with the right angle at its bottom-left vertex', async () => {
+    board.scene = [earlier()];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'right_triangle',
+          x: 400,
+          y: 700,
+          width: 400,
+          height: 300,
+          background_color: 'yellow',
+          fill_style: 'solid',
+          vertex_labels: ['A', 'B', 'C'],
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    const [shape, a, b, c] = lastWritten();
+    expect(shape).toMatchObject({
+      type: 'line',
+      x: 400,
+      y: 700,
+      width: 400,
+      height: 300,
+      polygon: true,
+      fillStyle: 'solid',
+      backgroundColor: '#ffec99',
+    });
+    // Top-left, bottom-right, bottom-left and closed: the third vertex is the
+    // right angle, where the left edge meets the bottom edge.
+    expect(shape.points).toEqual([
+      [0, 0],
+      [400, 300],
+      [0, 300],
+      [0, 0],
+    ]);
+    expect(cornerLabels(lastWritten()).map((el) => el.text)).toEqual(['A', 'B', 'C']);
+    // Each label sits outside its own vertex, away from the shape's centre.
+    const centreOf = (el: { x: unknown; y: unknown; width: unknown; height: unknown }) => ({
+      x: Number(el.x) + Number(el.width) / 2,
+      y: Number(el.y) + Number(el.height) / 2,
+    });
+    expect(centreOf(a).x).toBeLessThan(400);
+    expect(centreOf(a).y).toBeLessThan(700);
+    expect(centreOf(b).x).toBeGreaterThan(800);
+    expect(centreOf(b).y).toBeGreaterThan(1000);
+    expect(centreOf(c).x).toBeLessThan(400);
+    expect(centreOf(c).y).toBeGreaterThan(1000);
+    for (const label of [a, b, c]) {
+      expect(agentBatchIdOf(label)).toBe(agentBatchIdOf(shape));
+    }
+  });
+
+  it('aligns the scalene apex label to the real apex, not the box centre', async () => {
+    board.scene = [earlier()];
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'scalene_triangle',
+          x: 400,
+          y: 700,
+          width: 400,
+          height: 300,
+          vertex_labels: ['A', 'B', 'C'],
+        },
+      ],
+    });
+
+    const [shape, a] = lastWritten();
+    // The apex leans left on purpose, so no two sides are equal.
+    expect(shape.points).toEqual([
+      [120, 0],
+      [400, 300],
+      [0, 300],
+      [120, 0],
+    ]);
+    const apexX = 400 + 120;
+    expect(Math.abs(Number(a.x) + Number(a.width) / 2 - apexX)).toBeLessThanOrEqual(6);
+    // A box-centre label would land 80px to the right of that apex.
+    expect(Number(a.x) + Number(a.width) / 2).toBeLessThan(400 + 200 - 40);
+  });
+
+  it('draws a parallelogram and a trapezium from explicit points in one batch', async () => {
+    board.scene = [earlier()];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'parallelogram',
+          x: 400,
+          y: 700,
+          width: 400,
+          height: 200,
+          vertex_labels: ['A', 'B', 'C', 'D'],
+        },
+        {
+          type: 'trapezium',
+          x: 400,
+          y: 1000,
+          width: 400,
+          height: 200,
+          vertex_labels: ['A', 'B', 'C', 'D'],
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    const written = lastWritten();
+    const polygons = written.filter((el) => el.type === 'line');
+    expect(polygons).toHaveLength(2);
+    // The parallelogram keeps both horizontal edges the same length; the
+    // trapezium pulls its shorter top base in by the same amount on each side.
+    expect(polygons[0].points).toEqual([
+      [100, 0],
+      [400, 0],
+      [300, 200],
+      [0, 200],
+      [100, 0],
+    ]);
+    expect(polygons[1].points).toEqual([
+      [100, 0],
+      [300, 0],
+      [400, 200],
+      [0, 200],
+      [100, 0],
+    ]);
+    // Labels follow the same vertex order, and both figures share one batch.
+    expect(cornerLabels(written).map((el) => el.text)).toEqual([
+      'A',
+      'B',
+      'C',
+      'D',
+      'A',
+      'B',
+      'C',
+      'D',
+    ]);
+    expect(new Set(written.map(agentBatchIdOf)).size).toBe(1);
+  });
+
+  it('draws a regular hexagon as six equal clockwise vertices from the top', async () => {
+    board.scene = [earlier()];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'regular_polygon',
+          sides: 6,
+          x: 400,
+          y: 700,
+          width: 300,
+          height: 150,
+          vertex_labels: ['A', 'B', 'C', 'D', 'E', 'F'],
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    const [hexagon] = lastWritten();
+    // Equal sides mean one diameter: the short side grows to the long one.
+    expect(hexagon).toMatchObject({ type: 'line', x: 400, y: 700, width: 300, height: 300 });
+    const points = hexagon.points as [number, number][];
+    expect(points).toHaveLength(7);
+    expect(points[0]).toEqual([150, 0]);
+    expect(points[3]).toEqual([150, 300]);
+    expect(points[6]).toEqual(points[0]);
+    // Six sides of one length, each vertex turning the same way (clockwise on
+    // screen, where y grows downwards).
+    const sides = points
+      .slice(1)
+      .map(([x, y], index) => Math.round(Math.hypot(x - points[index][0], y - points[index][1])));
+    expect(new Set(sides)).toEqual(new Set([150]));
+    for (let index = 0; index < points.length - 2; index += 1) {
+      const [x1, y1] = points[index];
+      const [x2, y2] = points[index + 1];
+      const [x3, y3] = points[index + 2];
+      expect((x2 - x1) * (y3 - y2) - (y2 - y1) * (x3 - x2)).toBeGreaterThan(0);
+    }
+
+    const labels = cornerLabels(lastWritten());
+    expect(labels.map((el) => el.text)).toEqual(['A', 'B', 'C', 'D', 'E', 'F']);
+    // A is straight above the top vertex at scene x 550, and the run continues
+    // clockwise: B sits top-right of the apex.
+    expect(Math.abs(Number(labels[0].x) + Number(labels[0].width) / 2 - 550)).toBeLessThanOrEqual(
+      1,
+    );
+    expect(Number(labels[0].y) + Number(labels[0].height)).toBeLessThan(700);
+    expect(Number(labels[1].x)).toBeGreaterThan(Number(labels[0].x));
+    expect(new Set(labels.map(agentBatchIdOf))).toEqual(new Set([agentBatchIdOf(hexagon)]));
+  });
+
+  it('keeps a regular polygon equal-sided through sizing and its interior label', async () => {
+    board.scene = [
+      element({ id: 'anchor', type: 'rectangle', x: 300, y: 400, width: 400, height: 300 }),
+    ];
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'regular_polygon',
+          sides: 5,
+          target_element_id: 'anchor',
+          layout: 'inside_element',
+          width: 900,
+          label: 'Pentagon',
+        },
+      ],
+    });
+
+    const [pentagon, label] = lastWritten();
+    expect(Number(pentagon.width)).toBe(Number(pentagon.height));
+    // Shrunk into the anchor instead of stretched across it.
+    expect(Number(pentagon.width)).toBeLessThanOrEqual(300 - 32);
+    expect(pentagon.points).toHaveLength(6);
+    // The interior label is standalone text, centred in the shape.
+    expect(pentagon.label).toBeUndefined();
+    expect(label).toMatchObject({ type: 'text', text: 'Pentagon' });
+    expect(label.containerId).toBeUndefined();
+    expect(
+      Math.abs(
+        Number(label.x) +
+          Number(label.width) / 2 -
+          (Number(pentagon.x) + Number(pentagon.width) / 2),
+      ),
+    ).toBeLessThanOrEqual(1);
+  });
+
+  it('grows a regular polygon for its label without stretching it', async () => {
+    board.scene = [earlier()];
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'regular_polygon',
+          sides: 6,
+          x: 400,
+          y: 700,
+          width: 100,
+          height: 100,
+          label: 'Hexagon figure',
+        },
+      ],
+    });
+
+    const [hexagon] = lastWritten();
+    expect(Number(hexagon.width)).toBe(Number(hexagon.height));
+    expect(Number(hexagon.width)).toBeGreaterThanOrEqual(measureText('Hexagon figure', 20).width);
+  });
+
+  it('refuses invalid sides and wrong vertex counts before touching the board', async () => {
+    for (const sides of [undefined, 2, 9, 4.5, 'many']) {
+      board.controller.applyExternalElements.mockClear();
+      const result = await executeWhiteboardDrawShapesTool({
+        shapes: [{ type: 'regular_polygon', sides, vertex_labels: ['A', 'B', 'C'] }],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(String(result.error)).toContain('sides');
+      expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    }
+
+    const wrongCounts = [
+      { type: 'right_triangle', vertex_labels: ['A', 'B'] },
+      { type: 'scalene_triangle', vertex_labels: ['A', 'B', 'C', 'D'] },
+      { type: 'parallelogram', vertex_labels: ['A', 'B', 'C'] },
+      { type: 'trapezium', vertex_labels: ['A', 'B', 'C', 'D', 'E'] },
+      { type: 'regular_polygon', sides: 6, vertex_labels: ['A', 'B', 'C'] },
+    ];
+    for (const shape of wrongCounts) {
+      board.controller.applyExternalElements.mockClear();
+      const result = await executeWhiteboardDrawShapesTool({ shapes: [shape] });
+
+      expect(result.ok).toBe(false);
+      expect(String(result.error)).toContain('vertex_labels');
+      expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    }
+
+    // Blank slots still mean "no label here", and an all-blank list is the shape's
+    // own business.
+    board.scene = [earlier()];
+    const ok = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'trapezium',
+          x: 400,
+          y: 700,
+          width: 400,
+          height: 200,
+          vertex_labels: ['A', '', 'C', ''],
+        },
+        {
+          type: 'regular_polygon',
+          sides: 3,
+          x: 400,
+          y: 1000,
+          width: 200,
+          height: 200,
+          vertex_labels: ['', '', ''],
+        },
+      ],
+    });
+
+    expect(ok.ok).toBe(true);
+    expect(cornerLabels(lastWritten()).map((el) => el.text)).toEqual(['A', 'C']);
+  });
+
+  /** A stroke's points in board coordinates, where the figure actually is. */
+  const strokePoints = (el: FakeElement): [number, number][] =>
+    ((el.points ?? []) as [number, number][]).map(([x, y]) => [Number(el.x) + x, Number(el.y) + y]);
+
+  /** Degrees between the two sides of a three-point stroke, measured at the vertex. */
+  const angleAt = (points: readonly [number, number][]): number => {
+    const [a, vertex, c] = points;
+    const [first, second] = [a, c].map(([x, y]) => [x - vertex[0], y - vertex[1]]);
+    const cross = first[0] * second[1] - first[1] * second[0];
+    const dot = first[0] * second[0] + first[1] * second[1];
+    return (Math.atan2(Math.abs(cross), dot) * 180) / Math.PI;
+  };
+
+  it('draws a 60° angle as two sides from one vertex, an arc and its labels', async () => {
+    board.scene = [earlier()];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'angle',
+          x: 400,
+          y: 700,
+          width: 300,
+          height: 300,
+          angle_degrees: 60,
+          label: 'θ',
+          vertex_labels: ['A', 'B', 'C'],
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    const written = lastWritten();
+    const strokes = written.filter((el) => el.type === 'line');
+    // One open A → B → C line and a separate arc: the arc is never a chord.
+    expect(strokes).toHaveLength(2);
+    const [sides, arc] = strokes;
+    const corners = strokePoints(sides);
+    expect(corners).toHaveLength(3);
+    expect(Math.abs(angleAt(corners) - 60)).toBeLessThanOrEqual(1);
+
+    const [a, vertex, c] = corners;
+    // Orientation 0 is the first side pointing right, so the second goes up-right.
+    expect(a[0]).toBeGreaterThan(vertex[0]);
+    expect(Math.abs(a[1] - vertex[1])).toBeLessThanOrEqual(1);
+    expect(c[0]).toBeGreaterThan(vertex[0]);
+    expect(c[1]).toBeLessThan(vertex[1]);
+
+    // The arc sweeps around the same vertex inside the sides.
+    const arcPoints = strokePoints(arc);
+    expect(arcPoints.length).toBeGreaterThan(3);
+    expect(arcPoints[0]).not.toEqual(arcPoints[arcPoints.length - 1]);
+    const radii = arcPoints.map(([x, y]) => Math.hypot(x - vertex[0], y - vertex[1]));
+    expect(Math.max(...radii) - Math.min(...radii)).toBeLessThanOrEqual(1.5);
+    expect(Math.max(...radii)).toBeLessThan(Math.hypot(a[0] - vertex[0], a[1] - vertex[1]));
+
+    const labels = cornerLabels(written);
+    expect(labels.map((el) => el.text)).toEqual(['θ', 'A', 'B', 'C']);
+    for (const label of labels) {
+      // Editable standalone text, not text bound to one of the strokes.
+      expect(label.containerId).toBeUndefined();
+      expect(agentBatchIdOf(label)).toBe(agentBatchIdOf(sides));
+    }
+
+    // θ reads from the middle of the sector, just past the arc, and stays inside
+    // the outer square the figure was sized into.
+    const theta = labels[0];
+    const thetaCentre = {
+      x: Number(theta.x) + Number(theta.width) / 2,
+      y: Number(theta.y) + Number(theta.height) / 2,
+    };
+    const thetaDegrees =
+      (Math.atan2(vertex[1] - thetaCentre.y, thetaCentre.x - vertex[0]) * 180) / Math.PI;
+    expect(thetaDegrees).toBeGreaterThan(20);
+    expect(thetaDegrees).toBeLessThan(40);
+    expect(Math.hypot(thetaCentre.x - vertex[0], thetaCentre.y - vertex[1])).toBeGreaterThan(
+      Math.min(...radii),
+    );
+    expect(Number(theta.x)).toBeGreaterThanOrEqual(400);
+    expect(Number(theta.x) + Number(theta.width)).toBeLessThanOrEqual(700);
+    expect(Number(theta.y)).toBeGreaterThanOrEqual(700);
+    expect(Number(theta.y) + Number(theta.height)).toBeLessThanOrEqual(1000);
+
+    // One write and one batch for the whole figure: a single undo takes it back.
+    expect(board.controller.applyExternalElements).toHaveBeenCalledTimes(1);
+    expect(new Set(written.map(agentBatchIdOf)).size).toBe(1);
+  });
+
+  it('marks a right angle with a square marker instead of an arc', async () => {
+    board.scene = [earlier()];
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [{ type: 'angle', x: 400, y: 700, width: 300, height: 300, angle_degrees: 90 }],
+    });
+
+    const strokes = lastWritten().filter((el) => el.type === 'line');
+    expect(strokes).toHaveLength(2);
+    const [sides, marker] = strokes;
+    const corners = strokePoints(sides);
+    expect(Math.abs(angleAt(corners) - 90)).toBeLessThanOrEqual(1);
+
+    // Three points, both legs square to the sides they belong to.
+    const markerPoints = strokePoints(marker);
+    expect(markerPoints).toHaveLength(3);
+    const vertex = corners[1];
+    const leg = (point: [number, number]) => [point[0] - vertex[0], point[1] - vertex[1]];
+    const [firstLeg, secondLeg] = [leg(markerPoints[0]), leg(markerPoints[2])];
+    const firstLength = Math.hypot(firstLeg[0], firstLeg[1]);
+    expect(firstLength).toBeGreaterThan(0);
+    expect(Math.hypot(secondLeg[0], secondLeg[1])).toBeCloseTo(firstLength, 0);
+    expect(Math.abs(firstLeg[0] * secondLeg[0] + firstLeg[1] * secondLeg[1])).toBeLessThanOrEqual(
+      firstLength * firstLength * 0.02,
+    );
+    // The corner point completes the square.
+    expect(
+      Math.hypot(markerPoints[1][0] - markerPoints[0][0], markerPoints[1][1] - markerPoints[0][1]),
+    ).toBeCloseTo(firstLength, 0);
+  });
+
+  it('rotates both sides by orientation without changing the angle', async () => {
+    board.scene = [earlier()];
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'angle',
+          x: 400,
+          y: 700,
+          width: 300,
+          height: 300,
+          angle_degrees: 60,
+          orientation_degrees: 90,
+        },
+      ],
+    });
+
+    const corners = strokePoints(lastWritten()[0]);
+    const [a, vertex, c] = corners;
+    expect(Math.abs(angleAt(corners) - 60)).toBeLessThanOrEqual(1);
+    // 90° points up, so the first side is vertical and the second leans up-left.
+    expect(Math.abs(a[0] - vertex[0])).toBeLessThanOrEqual(1);
+    expect(a[1]).toBeLessThan(vertex[1]);
+    expect(c[0]).toBeLessThan(vertex[0]);
+    expect(c[1]).toBeLessThan(vertex[1]);
+  });
+
+  it('keeps the angle and a square footprint when one side is given', async () => {
+    board.scene = [earlier()];
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [{ type: 'angle', x: 400, y: 700, width: 220, height: 500, angle_degrees: 50 }],
+    });
+
+    const corners = strokePoints(lastWritten()[0]);
+    const [a, vertex, c] = corners;
+    expect(Math.abs(angleAt(corners) - 50)).toBeLessThanOrEqual(1);
+    // Equal sides, and everything inside the 220px square it was sized into: a
+    // tall height can never stretch the figure and bend its angle.
+    const firstSide = Math.hypot(a[0] - vertex[0], a[1] - vertex[1]);
+    expect(firstSide).toBeGreaterThan(0);
+    expect(
+      Math.abs(firstSide - Math.hypot(c[0] - vertex[0], c[1] - vertex[1])),
+    ).toBeLessThanOrEqual(1);
+    for (const [x, y] of corners) {
+      expect(x).toBeGreaterThanOrEqual(400);
+      expect(x).toBeLessThanOrEqual(620);
+      expect(y).toBeGreaterThanOrEqual(700);
+      expect(y).toBeLessThanOrEqual(920);
+    }
+  });
+
+  it('refuses a missing or out-of-range angle before touching the board', async () => {
+    for (const angle_degrees of [undefined, 0, -30, 181, 'wide']) {
+      board.controller.applyExternalElements.mockClear();
+      const result = await executeWhiteboardDrawShapesTool({
+        shapes: [{ type: 'angle', angle_degrees }],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(String(result.error)).toContain('angle_degrees');
+      expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    }
+
+    // A direction that is not a number is refused instead of pointing right.
+    const badOrientation = await executeWhiteboardDrawShapesTool({
+      shapes: [{ type: 'angle', angle_degrees: 45, orientation_degrees: 'up' }],
+    });
+    expect(String(badOrientation.error)).toContain('orientation_degrees');
+
+    // B is the vertex, so a wrong count would label the wrong point.
+    for (const vertex_labels of [
+      ['A', 'B'],
+      ['A', 'B', 'C', 'D'],
+    ]) {
+      board.controller.applyExternalElements.mockClear();
+      const result = await executeWhiteboardDrawShapesTool({
+        shapes: [{ type: 'angle', angle_degrees: 45, vertex_labels }],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(String(result.error)).toContain('vertex_labels');
+      expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    }
+  });
+
+  it('labels only the named slots of an angle', async () => {
+    board.scene = [earlier()];
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'angle',
+          x: 400,
+          y: 700,
+          width: 300,
+          height: 300,
+          angle_degrees: 120,
+          vertex_labels: ['A', '', 'C'],
+        },
+      ],
+    });
+
+    // No label means no θ text either: the figure is then only its geometry.
+    expect(cornerLabels(lastWritten()).map((el) => el.text)).toEqual(['A', 'C']);
+  });
+
+  it('keeps every angle stroke inside its own bounds and reserves its labels', async () => {
+    board.scene = [earlier()];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'angle',
+          x: 400,
+          y: 700,
+          width: 300,
+          height: 300,
+          angle_degrees: 60,
+          label: 'θ',
+          vertex_labels: ['A', 'B', 'C'],
+        },
+        { type: 'rectangle', width: 120, height: 60 },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    const written = lastWritten();
+    const strokes = written.filter((el) => el.type === 'line');
+    expect(strokes).toHaveLength(2);
+    for (const stroke of strokes) {
+      const points = (stroke.points ?? []) as [number, number][];
+      // The element's own x/y/width/height, never the outer figure box.
+      expect(Math.min(...points.map(([x]) => x))).toBe(0);
+      expect(Math.min(...points.map(([, y]) => y))).toBe(0);
+      expect(Math.max(...points.map(([x]) => x))).toBe(Number(stroke.width));
+      expect(Math.max(...points.map(([, y]) => y))).toBe(Number(stroke.height));
+    }
+
+    // The next shape is placed below the whole figure and clear of every label.
+    const placed = written[written.length - 1];
+    expect(Number(placed.y)).toBeGreaterThanOrEqual(1000);
+    for (const label of cornerLabels(written)) {
+      expect(overlaps(placed, label)).toBe(false);
+    }
+  });
+
+  it('keeps two axes of one figure on their shared origin', async () => {
+    board.scene = [earlier()];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        { type: 'line', x: 400, y: 700, width: 400, height: 0 },
+        { type: 'line', x: 400, y: 700, width: 0, height: 300 },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    const [horizontal, vertical] = lastWritten();
+    // Touching at the origin is what an axis pair is: no 48px block gap.
+    expect(horizontal).toMatchObject({ type: 'line', x: 400, y: 700, width: 400, height: 0 });
+    expect(vertical).toMatchObject({ type: 'line', x: 400, y: 700, width: 0, height: 300 });
+  });
+
+  it('keeps explicit sibling shapes where they were asked to sit', async () => {
+    board.scene = [earlier()];
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [
+        { type: 'rectangle', x: 400, y: 700, width: 200, height: 120 },
+        { type: 'rectangle', x: 600, y: 700, width: 200, height: 120 },
+      ],
+    });
+
+    // Abutting edges read as one figure; the second is not shifted right.
+    expect(lastWritten()[1]).toMatchObject({ x: 600, y: 700, width: 200, height: 120 });
+  });
+
+  it('still moves an explicit shape off board content from before the call', async () => {
+    board.scene = [
+      element({ id: 'existing', type: 'rectangle', x: 400, y: 700, width: 200, height: 100 }),
+    ];
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [{ type: 'rectangle', x: 400, y: 700, width: 200, height: 100 }],
+    });
+
+    // Unrelated content still wins: the new shape is nudged beside it.
+    expect(lastWritten()[0]).toMatchObject({ x: 400 + 200 + BLOCK_GAP, y: 700 });
+  });
+
+  it('still reads a page-relative guess as the top of the page', async () => {
+    const frame = getBoardFrame([]);
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        { type: 'rectangle', x: 100, y: 100, width: 200, height: 120 },
+        { type: 'rectangle', x: 100, y: 260, width: 200, height: 120 },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    const [first, second] = lastWritten();
+    // The board is empty, so (100, 100) is page-relative: the block starts on a
+    // fresh row at the top of the page, centred like any other drawing.
+    expect(first.y).toBe(frame.y + FRAME_PADDING);
+    expect(Number(first.x) + Number(first.width) / 2).toBe(frame.x + frame.width / 2);
+    // Once the call has drawn something, a real scene coordinate is honoured.
+    expect(second).toMatchObject({ x: 100, y: 260, width: 200, height: 120 });
+  });
+
+  /** An older committed group, still the newest thing already on the board. */
+  const olderGroup = (left: number, top: number) => [
+    element({ id: 'old-a', x: left, y: top, width: 420, height: 200, groupIds: ['old-group'] }),
+    element({
+      id: 'old-b',
+      x: left,
+      y: top + 240,
+      width: 420,
+      height: 60,
+      groupIds: ['old-group'],
+    }),
+  ];
+
+  /** One of the elements the call wrote, picked by the id the tool returned. */
+  const pickWritten = (id: string) => lastWritten().find((el) => el.id === id) as FakeElement;
+
+  it('anchors a relative shape to the shape drawn just before it in the same call', async () => {
+    const frame = getBoardFrame([]);
+    const left = frame.x + FRAME_PADDING;
+    const top = frame.y + FRAME_PADDING;
+    board.scene = olderGroup(left, top);
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        { type: 'circle', label: 'O' },
+        { type: 'ellipse', layout: 'right_of_element' },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    const ids = result.elementIds as string[];
+    const circle = pickWritten(ids[0]);
+    // The labelled circle also writes its bound text, so the ellipse is the last id.
+    const ellipse = pickWritten(ids[ids.length - 1]);
+    // The circle starts its own row below the old group...
+    expect(Number(circle.y)).toBe(top + 300 + BLOCK_GAP);
+    // ...and the ellipse sits beside the circle, not beside the older group.
+    expect(Number(ellipse.y)).toBe(Number(circle.y));
+    expect(Number(ellipse.x)).toBe(Number(circle.x) + Number(circle.width) + BLOCK_GAP);
+  });
+
+  it('still anchors the first relative shape to the newest committed group', async () => {
+    const frame = getBoardFrame([]);
+    const left = frame.x + FRAME_PADDING;
+    const top = frame.y + FRAME_PADDING;
+    board.scene = olderGroup(left, top);
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [{ type: 'ellipse', layout: 'right_of_element' }],
+      anchor_element_id: 'last',
+    });
+
+    expect(result.ok).toBe(true);
+    const shape = pickWritten((result.elementIds as string[])[0]);
+    // Beside the group already on the board, sharing its top edge.
+    expect(Number(shape.x)).toBe(left + 420 + BLOCK_GAP);
+    expect(Number(shape.y)).toBe(top);
+  });
+
+  it('takes an explicit anchor over the shape drawn just before it', async () => {
+    board.scene = [element({ id: 'old-a', x: 400, y: 300, width: 200, height: 200 })];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        { type: 'circle' },
+        { type: 'ellipse', layout: 'right_of_element', anchor_element_id: 'old-a' },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    const ids = result.elementIds as string[];
+    const ellipse = pickWritten(ids[ids.length - 1]);
+    // The named element wins over the circle this call drew first.
+    expect(Number(ellipse.x)).toBe(400 + 200 + BLOCK_GAP);
+    expect(Number(ellipse.y)).toBe(300);
+  });
+
+  it('draws true horizontal, vertical and reversed lines and arrows', async () => {
+    board.scene = [earlier()];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        { type: 'line', x: 400, y: 700, width: 300, height: 0 },
+        { type: 'line', x: 400, y: 900, width: 0, height: 300 },
+        { type: 'arrow', x: 400, y: 1100, width: -300, height: 0 },
+        { type: 'arrow', x: 800, y: 1300, width: 0, height: -200 },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    const [right, down, left, up] = lastWritten();
+    // A flat delta stays flat instead of falling back to Excalidraw's 100px diagonal.
+    expect(right).toMatchObject({ type: 'line', x: 400, y: 700, width: 300, height: 0 });
+    expect(right.points).toEqual([
+      [0, 0],
+      [300, 0],
+    ]);
+    expect(strokeEnds(right)).toEqual({ start: [400, 700], end: [700, 700] });
+    expect(down).toMatchObject({ x: 400, y: 900, width: 0, height: 300 });
+    expect(down.points).toEqual([
+      [0, 0],
+      [0, 300],
+    ]);
+    expect(strokeEnds(down)).toEqual({ start: [400, 900], end: [400, 1200] });
+    // x/y is where the stroke starts, so a negative delta runs back from it.
+    expect(left).toMatchObject({ type: 'arrow', x: 100, y: 1100, width: 300, height: 0 });
+    expect(left.points).toEqual([
+      [300, 0],
+      [0, 0],
+    ]);
+    expect(strokeEnds(left)).toEqual({ start: [400, 1100], end: [100, 1100] });
+    expect(up).toMatchObject({ x: 800, y: 1100, width: 0, height: 200 });
+    expect(up.points).toEqual([
+      [0, 200],
+      [0, 0],
+    ]);
+    expect(strokeEnds(up)).toEqual({ start: [800, 1300], end: [800, 1100] });
+  });
+
+  it('emits native points for an arrow bound to two stacked elements', async () => {
+    board.scene = [
+      element({ id: 'top', type: 'rectangle', x: 400, y: 200, width: 200, height: 80 }),
+      element({ id: 'bottom', type: 'rectangle', x: 400, y: 400, width: 200, height: 80 }),
+    ];
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [{ type: 'arrow', start_element_id: 'top', end_element_id: 'bottom' }],
+    });
+
+    const [arrow] = lastWritten();
+    // Centre to centre: (500, 240) down to (500, 440).
+    expect(arrow).toMatchObject({ type: 'arrow', x: 500, y: 240, width: 0, height: 200 });
+    expect(arrow.points).toEqual([
+      [0, 0],
+      [0, 200],
+    ]);
+    expect(arrow.start).toEqual({ id: 'top' });
+    expect(arrow.end).toEqual({ id: 'bottom' });
+  });
+
+  it('draws a circle as an ellipse with one diameter', async () => {
+    board.scene = [earlier()];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        { type: 'circle', x: 400, y: 700, width: 160 },
+        { type: 'circle', x: 700, y: 700, height: 120 },
+        { type: 'circle', x: 400, y: 1000 },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    const [fromWidth, fromHeight, fromDefault] = lastWritten();
+    expect(fromWidth).toMatchObject({ type: 'ellipse', x: 400, y: 700, width: 160, height: 160 });
+    expect(fromHeight).toMatchObject({ x: 700, y: 700, width: 120, height: 120 });
+    // The default diameter stays round as well.
+    expect(fromDefault).toMatchObject({ x: 400, y: 1000, width: 200, height: 200 });
+  });
+
+  it('keeps a circle round when it is shrunk into its anchor', async () => {
+    board.scene = [
+      element({ id: 'anchor', type: 'rectangle', x: 300, y: 400, width: 400, height: 300 }),
+    ];
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [
+        { type: 'circle', target_element_id: 'anchor', layout: 'inside_element', width: 900 },
+      ],
+    });
+
+    const [circle] = lastWritten();
+    expect(circle.type).toBe('ellipse');
+    expect(Number(circle.width)).toBe(Number(circle.height));
+    expect(Number(circle.width)).toBeLessThanOrEqual(300 - 32);
+  });
+
+  it('keeps a circle round when it wraps a non-square target', async () => {
+    board.scene = [
+      element({ id: 'wide', type: 'rectangle', x: 300, y: 400, width: 400, height: 120 }),
+    ];
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [{ type: 'circle', target_element_id: 'wide' }],
+    });
+
+    const [circle] = lastWritten();
+    expect(circle.type).toBe('ellipse');
+    // 400x120 plus the default 16px padding, grown to one square: 432x432.
+    expect(circle).toMatchObject({ width: 432, height: 432 });
+    // It still encloses the whole target and keeps the target's centre (500, 460).
+    expect(Number(circle.x)).toBeLessThanOrEqual(300);
+    expect(Number(circle.y)).toBeLessThanOrEqual(400);
+    expect(Number(circle.x) + Number(circle.width)).toBeGreaterThanOrEqual(700);
+    expect(Number(circle.y) + Number(circle.height)).toBeGreaterThanOrEqual(520);
+    expect(Number(circle.x) + Number(circle.width) / 2).toBe(500);
+    expect(Number(circle.y) + Number(circle.height) / 2).toBe(460);
+  });
+
+  it('refuses an unknown or missing shape type instead of drawing a rectangle', async () => {
+    for (const shape of [{ type: 'hexagon' }, { type: undefined }, { label: 'no type' }]) {
+      board.controller.applyExternalElements.mockClear();
+      const result = await executeWhiteboardDrawShapesTool({ shapes: [shape] });
+
+      expect(result.ok).toBe(false);
+      expect(String(result.error)).toContain(
+        'rectangle, ellipse, circle, diamond, triangle, arrow, line',
+      );
+      expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    }
+  });
+
+  it('shrinks an oversized shape into the printable page, keeping its ratio', async () => {
+    const frame = getBoardFrame([]);
+    board.scene = [earlier()];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [{ type: 'rectangle', x: 400, y: 3000, width: 2000, height: 500 }],
+    });
+
+    expect(result.ok).toBe(true);
+    const [shape] = lastWritten();
+    expect(Number(shape.width)).toBe(maxA4ContentWidth(frame));
+    // 2000x500 becomes 1120x280, not a clipped or squashed box.
+    expect(Number(shape.height)).toBe(280);
+    expect(Number(shape.x)).toBeGreaterThanOrEqual(frame.x + FRAME_PADDING);
+    expect(Number(shape.x) + Number(shape.width)).toBeLessThanOrEqual(
+      frame.x + frame.width - FRAME_PADDING,
+    );
+    expect(Number(shape.y) + Number(shape.height)).toBeLessThanOrEqual(
+      frame.y + frame.height * MAX_A4_PAGES - FRAME_PADDING,
+    );
+  });
+
+  it('shrinks an oversized line without flipping its direction', async () => {
+    board.scene = [earlier()];
+
+    await executeWhiteboardDrawShapesTool({
+      // The requested start is the right content edge, so the scaled line fits.
+      shapes: [{ type: 'line', x: 1140, y: 700, width: -2000, height: 0 }],
+    });
+
+    const [line] = lastWritten();
+    // Still right-to-left from the start, and a zero height survives the scaling.
+    expect(line).toMatchObject({ x: 20, y: 700, width: 1120, height: 0 });
+    expect(line.points).toEqual([
+      [1120, 0],
+      [0, 0],
+    ]);
+    expect(strokeEnds(line)).toEqual({ start: [1140, 700], end: [20, 700] });
+  });
+
   it('skips blank corners and keeps the remaining slot on its own corner', async () => {
     const frame = getBoardFrame([]);
     board.scene = [
@@ -3148,6 +4324,251 @@ describe('whiteboard_draw_shapes', () => {
       shapes: [{ type: 'rectangle', x: 400, y: 600, width: 600, height: 300 }, later],
     });
     expect(lastWritten()[1]).toMatchObject({ x: 1060, y: 570 });
+  });
+});
+
+describe('whiteboard_draw_graph', () => {
+  const graphElements = (): FakeElement[] => lastWritten();
+  const axes = () => graphElements().filter((el) => el.type === 'arrow');
+  const gridLines = () => graphElements().filter((el) => el.type === 'line' && el.roughness === 0);
+  const tickLines = () =>
+    graphElements().filter(
+      (el) => el.type === 'line' && el.roughness === undefined && el.strokeWidth === 1,
+    );
+  const polylines = () =>
+    graphElements().filter(
+      (el) =>
+        el.type === 'line' && el.strokeWidth === 2 && ((el.points ?? []) as unknown[]).length > 2,
+    );
+  const texts = () => graphElements().filter((el) => el.type === 'text');
+  const textValues = () => texts().map((el) => String(el.text));
+  const absolutePoints = (el: FakeElement) =>
+    ((el.points ?? []) as [number, number][]).map(([x, y]) => ({
+      x: Number(el.x) + x,
+      y: Number(el.y) + y,
+    }));
+  const centreOf = (el: FakeElement) => ({
+    x: Number(el.x) + Number(el.width) / 2,
+    y: Number(el.y) + Number(el.height) / 2,
+  });
+
+  it('draws one arrowed plane through the mapped origin with readable ticks', async () => {
+    const result = await executeWhiteboardDrawGraphTool({
+      x_min: -5,
+      x_max: 5,
+      y_min: -5,
+      y_max: 5,
+    });
+
+    expect(result.ok).toBe(true);
+    const [xAxis, yAxis] = axes();
+    expect(xAxis).toMatchObject({ type: 'arrow', height: 0 });
+    expect(yAxis).toMatchObject({ type: 'arrow', width: 0 });
+    // Positive x runs right and positive y runs up, and both cross at y=0/x=0.
+    expect(Number(yAxis.x)).toBe(Number(xAxis.x) + Number(xAxis.width) / 2);
+    expect(Number(xAxis.y)).toBe(Number(yAxis.y) + Number(yAxis.height) / 2);
+    // Native editable elements only.
+    expect(graphElements().some((el) => el.type === 'image' || el.type === 'freedraw')).toBe(false);
+    expect(gridLines().length).toBeGreaterThan(0);
+    expect(textValues()).toEqual(expect.arrayContaining(['x', 'y', '0']));
+    // One write and one batch, so it is a single undo step.
+    expect(board.controller.applyExternalElements).toHaveBeenCalledTimes(1);
+    expect(new Set(graphElements().map(agentBatchIdOf)).size).toBe(1);
+  });
+
+  it('plots a sampled parabola as one native polyline with a labelled marker', async () => {
+    const samples: [number, number][] = [
+      [-2, 4],
+      [-1, 1],
+      [0, 0],
+      [1, 1],
+      [2, 4],
+    ];
+
+    const result = await executeWhiteboardDrawGraphTool({
+      x_min: -3,
+      x_max: 3,
+      y_min: -1,
+      y_max: 5,
+      series: [{ points: samples, label: 'y = x²', show_points: true }],
+      markers: [{ x: 2, y: 4, label: 'A(2,4)' }],
+    });
+
+    expect(result.ok).toBe(true);
+    const [line] = polylines();
+    const pixels = absolutePoints(line);
+    expect(pixels).toHaveLength(samples.length);
+    // Points keep their order, the vertex at x=0 sits lowest, and the arms are level.
+    expect(pixels[2].y).toBeGreaterThan(pixels[0].y);
+    expect(pixels[2].y).toBeGreaterThan(pixels[4].y);
+    expect(pixels[0].y).toBe(pixels[4].y);
+    expect(pixels[0].x).toBeLessThan(pixels[2].x);
+    expect(pixels[2].x).toBeLessThan(pixels[4].x);
+    // The grid stays behind the curve.
+    expect(graphElements().indexOf(line)).toBeGreaterThan(graphElements().indexOf(gridLines()[0]));
+
+    // The standalone marker and the last sample are the same mathematical point.
+    const dots = graphElements().filter((el) => el.type === 'ellipse');
+    expect(dots).toHaveLength(samples.length + 1);
+    expect(dots.map(centreOf)).toEqual(
+      expect.arrayContaining([{ x: Math.round(pixels[4].x), y: Math.round(pixels[4].y) }]),
+    );
+
+    // Labels stay editable standalone text, not bound containers.
+    const labels = texts().filter((el) => ['y = x²', 'A(2,4)'].includes(String(el.text)));
+    expect(labels.map((el) => el.text)).toEqual(['y = x²', 'A(2,4)']);
+    for (const label of labels) {
+      expect(label.containerId).toBeUndefined();
+    }
+
+    const box = unionOf(graphElements());
+    expect(result.bbox).toMatchObject({
+      x: box.x,
+      y: box.y,
+      width: box.right - box.x,
+      height: box.bottom - box.y,
+    });
+  });
+
+  it('moves the whole plane as one unit when the board already has content', async () => {
+    const args = { x_min: -4, x_max: 4, y_min: -4, y_max: 4 };
+    const relativeGeometry = () => {
+      const box = unionOf(graphElements());
+      return graphElements()
+        .map(
+          (el) =>
+            `${el.type}:${Number(el.x) - box.x}:${Number(el.y) - box.y}:${el.width}:${el.height}`,
+        )
+        .sort();
+    };
+
+    await executeWhiteboardDrawGraphTool(args);
+    const alone = relativeGeometry();
+
+    board.controller.applyExternalElements.mockClear();
+    const frame = getBoardFrame([]);
+    const left = frame.x + FRAME_PADDING;
+    const top = frame.y + FRAME_PADDING;
+    board.scene = [element({ id: 'existing', x: left, y: top, width: 400, height: 300 })];
+
+    const result = await executeWhiteboardDrawGraphTool(args);
+
+    expect(result.ok).toBe(true);
+    // Only the outer box moved; nothing inside the plane was re-laid-out.
+    expect(relativeGeometry()).toEqual(alone);
+    const bbox = result.bbox as { y: number };
+    expect(bbox.y).toBeGreaterThanOrEqual(top + 300 + BLOCK_GAP);
+  });
+
+  it('keeps crowded ticks bounded, formats them cleanly, and axes on the minimum edges', async () => {
+    await executeWhiteboardDrawGraphTool({
+      x_min: -50,
+      x_max: 50,
+      y_min: 0,
+      y_max: 100,
+      x_tick_step: 0.0001,
+      y_tick_step: 0.0001,
+    });
+
+    const labels = textValues().filter((text) => /^-?\d/.test(text));
+    expect(labels.length).toBeLessThanOrEqual(24);
+    for (const label of labels) {
+      expect(Number.isFinite(Number(label))).toBe(true);
+      // No floating-point artifacts and no "-0".
+      expect(String(Number(label))).toBe(label);
+    }
+    expect(labels).toEqual(expect.arrayContaining(['-50', '0', '50', '100']));
+
+    // An all-positive domain keeps both axes on the minimum edges of the plot.
+    board.controller.applyExternalElements.mockClear();
+    await executeWhiteboardDrawGraphTool({ x_min: 1, x_max: 9, y_min: 2, y_max: 10 });
+
+    const [xAxis, yAxis] = axes();
+    const plot = unionOf(gridLines());
+    expect(Math.abs(Number(yAxis.x) - plot.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(Number(xAxis.y) - plot.bottom)).toBeLessThanOrEqual(1);
+  });
+
+  it('refuses malformed, out-of-domain and excessive input without writing', async () => {
+    const cases: Record<string, unknown>[] = [
+      {},
+      { x_min: 3, x_max: 3, y_min: 0, y_max: 1 },
+      { x_min: 0, x_max: 1, y_min: 2, y_max: 1 },
+      { x_min: 0, x_max: 1, y_min: 0, y_max: 1, series: [{ points: [[2, 0.5]] }] },
+      { x_min: 0, x_max: 1, y_min: 0, y_max: 1, series: [{ points: [['a', 1]] }] },
+      { x_min: 0, x_max: 1, y_min: 0, y_max: 1, markers: [{ x: 0.5 }] },
+      {
+        x_min: 0,
+        x_max: 1,
+        y_min: 0,
+        y_max: 1,
+        markers: Array.from({ length: 13 }, () => ({ x: 0, y: 0 })),
+      },
+      {
+        x_min: 0,
+        x_max: 1,
+        y_min: 0,
+        y_max: 1,
+        series: Array.from({ length: 5 }, () => ({ points: [[0, 0]] })),
+      },
+    ];
+
+    for (const args of cases) {
+      const result = await executeWhiteboardDrawGraphTool(args);
+      expect(result.ok).toBe(false);
+      expect(String(result.error).length).toBeGreaterThan(0);
+    }
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+
+    const outOfDomain = await executeWhiteboardDrawGraphTool({
+      x_min: 0,
+      x_max: 1,
+      y_min: 0,
+      y_max: 1,
+      markers: [{ x: 2, y: 0.5 }],
+    });
+    expect(outOfDomain.error).toContain('outside the declared domain');
+
+    const tooMany = await executeWhiteboardDrawGraphTool({
+      x_min: 0,
+      x_max: 1,
+      y_min: 0,
+      y_max: 1,
+      markers: Array.from({ length: 13 }, () => ({ x: 0, y: 0 })),
+    });
+    expect(tooMany.error).toContain('at most 12');
+  });
+
+  it('fits an oversized plane to the A4 page and keeps its geometry consistent', async () => {
+    const frame = getBoardFrame([]);
+
+    const result = await executeWhiteboardDrawGraphTool({
+      x_min: -1000,
+      x_max: 1000,
+      y_min: -1000,
+      y_max: 1000,
+      width: 5000,
+      height: 5000,
+      series: [
+        {
+          points: [
+            [-1000, 1000],
+            [0, 0],
+            [1000, -1000],
+          ],
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    const bbox = result.bbox as { width: number; height: number };
+    expect(bbox.width).toBeLessThanOrEqual(maxA4ContentWidth(frame));
+    expect(bbox.height).toBeLessThanOrEqual(frame.height * MAX_A4_PAGES - FRAME_PADDING * 2);
+
+    const [xAxis, yAxis] = axes();
+    expect(Number(yAxis.x)).toBe(Number(xAxis.x) + Number(xAxis.width) / 2);
+    expect(Number(xAxis.y)).toBe(Number(yAxis.y) + Number(yAxis.height) / 2);
+    expect(tickLines().length).toBeLessThanOrEqual(24);
   });
 });
 
