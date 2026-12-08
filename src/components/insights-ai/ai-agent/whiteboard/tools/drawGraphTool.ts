@@ -17,6 +17,15 @@ import {
   type BoardContext,
 } from '../agentElements';
 import {
+  EPS,
+  asNumber,
+  asText,
+  clamp,
+  readTickStep,
+  tickFormatter,
+  tickValues,
+} from '../figureScale';
+import {
   MIN_SIDE_STRIP,
   anchoredElementId,
   findAnchorBox,
@@ -39,8 +48,6 @@ const MAX_SERIES_POINTS = 200;
 const MAX_MARKERS = 12;
 /** More labels than this on one axis stop being readable. */
 const MAX_TICKS = 10;
-/** Safety cap on how many lines one axis may ever produce. */
-const MAX_TICK_LINES = 60;
 const MARGIN_LEFT = 46;
 const MARGIN_RIGHT = 28;
 const MARGIN_BOTTOM = 34;
@@ -54,7 +61,6 @@ const MARKER_RADIUS = 4;
 const GRID_COLOR = '#ced4da';
 const TICK_COLOR = '#495057';
 const AXIS_COLOR = '#1e1e1e';
-const EPS = 1e-9;
 
 type Point = { x: number; y: number };
 type Domain = { xMin: number; xMax: number; yMin: number; yMax: number };
@@ -67,19 +73,6 @@ type SeriesInput = {
 };
 
 type MarkerInput = { x: number; y: number; label?: string; strokeColor: string };
-
-const asNumber = (value: unknown): number | undefined => {
-  if (typeof value === 'boolean' || value === null || value === '') {
-    return undefined;
-  }
-  const num = Number(value);
-  return Number.isFinite(num) ? num : undefined;
-};
-
-const asText = (value: unknown): string | undefined => {
-  const text = typeof value === 'string' ? value.trim() : '';
-  return text || undefined;
-};
 
 const inDomain = (value: number, min: number, max: number): boolean =>
   value >= min - EPS && value <= max + EPS;
@@ -207,45 +200,6 @@ const readMarkers = (
   return { markers };
 };
 
-/** The conventional 1/2/5 step that keeps `maxTicks` labels on a span. */
-const niceStep = (span: number, maxTicks: number): number => {
-  const rough = span / Math.max(1, maxTicks);
-  const magnitude = 10 ** Math.floor(Math.log10(rough));
-  const normalised = rough / magnitude;
-  const factor = normalised <= 1 ? 1 : normalised <= 2 ? 2 : normalised <= 5 ? 5 : 10;
-  return factor * magnitude;
-};
-
-/** A requested step is honoured unless it would crowd the axis. */
-const readStep = (raw: unknown, span: number): number => {
-  const minStep = niceStep(span, MAX_TICKS);
-  const requested = asNumber(raw);
-  return requested !== undefined && requested > 0 ? Math.max(requested, minStep) : minStep;
-};
-
-/** Multiples of `step` inside the domain, computed from the index so it stays exact. */
-const tickValues = (min: number, max: number, step: number): number[] => {
-  const values: number[] = [];
-  const first = Math.ceil(min / step - EPS);
-  const last = Math.floor(max / step + EPS);
-  for (let index = first; index <= last && values.length < MAX_TICK_LINES; index++) {
-    values.push(index * step);
-  }
-  return values;
-};
-
-/** Labels keep at most two digits more than the step needs, so 0.30000000000000004 reads 0.3. */
-const tickFormatter = (step: number): ((value: number) => string) => {
-  const decimals = Math.min(6, Math.max(0, Math.ceil(-Math.log10(step)) + 1));
-  return (value: number) => {
-    const rounded = Number(value.toFixed(decimals));
-    return String(Object.is(rounded, -0) ? 0 : rounded);
-  };
-};
-
-const clamp = (value: number, low: number, high: number): number =>
-  Math.max(low, Math.min(value, Math.max(low, high)));
-
 const readSize = (args: Record<string, unknown>, frame: BBox): Size => {
   const width = asNumber(args.width);
   const height = asNumber(args.height);
@@ -372,8 +326,8 @@ const graphSkeletons = (
   const axisX = toPixelX(clamp(0, domain.xMin, domain.xMax));
   const zeroInDomain = domain.xMin <= 0 && 0 <= domain.xMax && domain.yMin <= 0 && 0 <= domain.yMax;
 
-  const xStep = readStep(options.xStep, domain.xMax - domain.xMin);
-  const yStep = readStep(options.yStep, domain.yMax - domain.yMin);
+  const xStep = readTickStep(options.xStep, domain.xMax - domain.xMin, MAX_TICKS);
+  const yStep = readTickStep(options.yStep, domain.yMax - domain.yMin, MAX_TICKS);
   const xFormat = tickFormatter(xStep);
   const yFormat = tickFormatter(yStep);
   const xTicks = tickValues(domain.xMin, domain.xMax, xStep);

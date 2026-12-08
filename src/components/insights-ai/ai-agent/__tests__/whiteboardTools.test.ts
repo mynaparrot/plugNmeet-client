@@ -237,6 +237,7 @@ import {
   findAnchorBox,
   findComponentElements,
   fitInsideAnchor,
+  fitToA4Bounds,
   getBoardFrame,
   maxA4ContentWidth,
   resolveAnchoredLayout,
@@ -268,6 +269,9 @@ import {
   sampleSvgStrokes,
   sanitizeSvgMarkup,
 } from '../whiteboard/tools/drawFreehandSvgTool';
+import { executeWhiteboardDrawChartTool } from '../whiteboard/tools/drawChartTool';
+import { fitPieToContent, percentTenths, pieRequiredBox } from '../whiteboard/tools/pieChart';
+import { dataValueFormatter } from '../whiteboard/figureScale';
 import { executeWhiteboardDrawGraphTool } from '../whiteboard/tools/drawGraphTool';
 import { executeWhiteboardDrawShapesTool } from '../whiteboard/tools/drawShapesTool';
 import { executeWhiteboardLaserPointTool } from '../whiteboard/tools/laserPointTool';
@@ -324,6 +328,13 @@ const unionOf = (elements: readonly FakeElement[]) => ({
   right: Math.max(...elements.map((el) => Number(el.x) + Number(el.width))),
   bottom: Math.max(...elements.map((el) => Number(el.y) + Number(el.height))),
 });
+
+/** Whether two written element rectangles share any area. */
+const overlaps = (a: FakeElement, b: FakeElement): boolean =>
+  Number(a.x) < Number(b.x) + Number(b.width) &&
+  Number(b.x) < Number(a.x) + Number(a.width) &&
+  Number(a.y) < Number(b.y) + Number(b.height) &&
+  Number(b.y) < Number(a.y) + Number(a.height);
 
 /** The `persistNow` flag of every write, in order. */
 const persistFlags = (): (boolean | undefined)[] =>
@@ -2578,12 +2589,6 @@ describe('whiteboard_draw_shapes', () => {
   const cornerLabels = (written: readonly FakeElement[]): FakeElement[] =>
     written.filter((el) => el.type === 'text' && !el.containerId);
 
-  const overlaps = (a: FakeElement, b: FakeElement): boolean =>
-    Number(a.x) < Number(b.x) + Number(b.width) &&
-    Number(b.x) < Number(a.x) + Number(a.width) &&
-    Number(a.y) < Number(b.y) + Number(b.height) &&
-    Number(b.y) < Number(a.y) + Number(a.height);
-
   it('labels a rectangle at its four corners in TL/TR/BR/BL order', async () => {
     const frame = getBoardFrame([]);
     // Something above, so the automatic slot leaves room for the top labels.
@@ -4569,6 +4574,1092 @@ describe('whiteboard_draw_graph', () => {
     expect(Number(yAxis.x)).toBe(Number(xAxis.x) + Number(xAxis.width) / 2);
     expect(Number(xAxis.y)).toBe(Number(yAxis.y) + Number(yAxis.height) / 2);
     expect(tickLines().length).toBeLessThanOrEqual(24);
+  });
+});
+
+describe('whiteboard_draw_chart', () => {
+  const chartElements = (): FakeElement[] => lastWritten();
+  const bars = () => chartElements().filter((el) => el.type === 'rectangle');
+  const lines = () => chartElements().filter((el) => el.type === 'line');
+  const gridLines = () => lines().filter((el) => el.roughness === 0);
+  const markers = () => chartElements().filter((el) => el.type === 'ellipse');
+  const polylines = () => lines().filter((el) => el.strokeWidth === 2);
+  const texts = () => chartElements().filter((el) => el.type === 'text');
+  const textValues = () => texts().map((el) => String(el.text));
+  const absolutePoints = (el: FakeElement) =>
+    ((el.points ?? []) as [number, number][]).map(([x, y]) => ({
+      x: Number(el.x) + x,
+      y: Number(el.y) + y,
+    }));
+  const centreOf = (el: FakeElement) => ({
+    x: Number(el.x) + Number(el.width) / 2,
+    y: Number(el.y) + Number(el.height) / 2,
+  });
+  /** The axis strokes are the flat horizontal ones; grid lines are roughened. */
+  const baselineOf = () =>
+    lines().find((el) => Number(el.height) === 0 && Number(el.width) > 100 && el.roughness !== 0);
+  /** The value axis is the only tall stroke with no width. */
+  const yAxis = (): FakeElement => {
+    const found = lines().find((el) => Number(el.width) === 0 && Number(el.height) > 20);
+    if (!found) {
+      throw new Error('the chart has no value axis');
+    }
+    return found;
+  };
+  const labelled = (value: string): FakeElement => {
+    const found = texts().find((el) => String(el.text) === value);
+    if (!found) {
+      throw new Error(`the chart has no text "${value}"`);
+    }
+    return found;
+  };
+
+  const sample = [
+    { label: 'Cats', value: 10 },
+    { label: 'Dogs', value: 20 },
+    { label: 'Fish', value: 5 },
+  ];
+
+  it('draws native bars proportional to their values from a zero baseline', async () => {
+    const result = await executeWhiteboardDrawChartTool({ chart_type: 'bar', data: sample });
+
+    expect(result.ok).toBe(true);
+    expect(bars()).toHaveLength(sample.length);
+    expect(bars().some((el) => el.type === 'image' || el.type === 'freedraw')).toBe(false);
+    // Same width, ordered left to right in the input order, sharing one baseline.
+    expect(new Set(bars().map((el) => Number(el.width))).size).toBe(1);
+    const [cats, dogs, fish] = bars();
+    expect(Number(cats.x)).toBeLessThan(Number(dogs.x));
+    expect(Number(dogs.x)).toBeLessThan(Number(fish.x));
+    expect(Number(cats.y) + Number(cats.height)).toBe(Number(dogs.y) + Number(dogs.height));
+    // Twice the value is twice the bar, and the smallest bar is the shortest.
+    expect(Number(dogs.height)).toBeGreaterThanOrEqual(Number(cats.height) * 2 - 2);
+    expect(Number(fish.height)).toBeLessThan(Number(cats.height));
+    // The zero baseline is drawn as its own native stroke.
+    const baseline = Number(baselineOf()?.y);
+    expect(Number.isFinite(baseline)).toBe(true);
+    expect(baseline).toBe(Number(cats.y) + Number(cats.height));
+
+    // One write, one batch, so a single undo removes the whole chart.
+    expect(board.controller.applyExternalElements).toHaveBeenCalledTimes(1);
+    expect(new Set(chartElements().map(agentBatchIdOf)).size).toBe(1);
+  });
+
+  it('hangs negative and mixed values on the same zero baseline', async () => {
+    await executeWhiteboardDrawChartTool({
+      chart_type: 'bar',
+      data: [
+        { label: 'Gain', value: 8 },
+        { label: 'Loss', value: -4 },
+        { label: 'Flat', value: 0 },
+      ],
+    });
+
+    const [gain, loss, flat] = bars();
+    const baseline = Number(baselineOf()?.y);
+    // A positive bar ends on the baseline, a negative one starts on it.
+    expect(Number(gain.y) + Number(gain.height)).toBe(baseline);
+    expect(Number(loss.y)).toBe(baseline);
+    expect(Number(loss.y)).toBeGreaterThan(Number(gain.y));
+    // Gain is 8 and loss is -4, so the zero line sits two thirds down the span.
+    expect(Number(gain.height)).toBeGreaterThanOrEqual(Number(loss.height) * 2 - 2);
+    // A zero value keeps a hairline on the baseline instead of vanishing.
+    expect(Number(flat.height)).toBe(1);
+    expect(Number(flat.y)).toBe(baseline);
+  });
+
+  it('handles all-zero and equal-value data without collapsing the axis', async () => {
+    const zero = await executeWhiteboardDrawChartTool({
+      chart_type: 'bar',
+      data: [
+        { label: 'A', value: 0 },
+        { label: 'B', value: 0 },
+      ],
+    });
+    expect(zero.ok).toBe(true);
+    expect(bars()).toHaveLength(2);
+    for (const bar of bars()) {
+      expect(Number(bar.height)).toBe(1);
+    }
+    const zeroTicks = textValues().filter((text) => /^-?\d/.test(text));
+    expect(zeroTicks.length).toBeGreaterThan(0);
+    for (const tick of zeroTicks) {
+      expect(Number.isFinite(Number(tick))).toBe(true);
+    }
+
+    board.controller.applyExternalElements.mockClear();
+    const equal = await executeWhiteboardDrawChartTool({
+      chart_type: 'bar',
+      data: [
+        { label: 'A', value: 7 },
+        { label: 'B', value: 7 },
+      ],
+    });
+    expect(equal.ok).toBe(true);
+    const [first, second] = bars();
+    expect(Number(first.height)).toBeGreaterThan(1);
+    expect(Math.abs(Number(first.height) - Number(second.height))).toBeLessThanOrEqual(1);
+  });
+
+  it('connects category centres in input order with one polyline and native markers', async () => {
+    const result = await executeWhiteboardDrawChartTool({ chart_type: 'line', data: sample });
+
+    expect(result.ok).toBe(true);
+    const [line] = polylines();
+    const pixels = absolutePoints(line);
+    expect(pixels).toHaveLength(sample.length);
+    expect(pixels[0].x).toBeLessThan(pixels[1].x);
+    expect(pixels[1].x).toBeLessThan(pixels[2].x);
+    // 20 is the highest value, so its point sits highest on the plot.
+    expect(pixels[1].y).toBeLessThan(pixels[0].y);
+    expect(pixels[2].y).toBeGreaterThan(pixels[0].y);
+
+    // One native marker per category, centred on the plotted point.
+    const dots = markers();
+    expect(dots).toHaveLength(sample.length);
+    expect(dots.map(centreOf)).toEqual(
+      pixels.map((point) => ({ x: Math.round(point.x), y: Math.round(point.y) })),
+    );
+
+    // Category labels are the model's strings, never fabricated numeric x ticks.
+    const labels = textValues();
+    expect(labels).toEqual(expect.arrayContaining(['Cats', 'Dogs', 'Fish']));
+    expect(labels.some((text) => /^3$|^4$/.test(text))).toBe(false);
+  });
+
+  it('keeps a line chart off a zero baseline and safe for equal values', async () => {
+    await executeWhiteboardDrawChartTool({
+      chart_type: 'line',
+      data: [
+        { label: 'Jan', value: 100 },
+        { label: 'Feb', value: 120 },
+      ],
+    });
+    const ticks = () =>
+      textValues()
+        .filter((text) => /^-?\d/.test(text))
+        .map(Number);
+    // The value axis follows the data, so it never starts at zero.
+    expect(ticks().every((tick) => tick >= 99)).toBe(true);
+
+    board.controller.applyExternalElements.mockClear();
+    const equal = await executeWhiteboardDrawChartTool({
+      chart_type: 'line',
+      data: [
+        { label: 'A', value: 5 },
+        { label: 'B', value: 5 },
+      ],
+    });
+    expect(equal.ok).toBe(true);
+    const [line] = polylines();
+    const pixels = absolutePoints(line);
+    expect(pixels[0].y).toBe(pixels[1].y);
+    expect(Number.isFinite(pixels[0].y)).toBe(true);
+  });
+
+  it('defaults value labels on for bars and off for lines, and takes both overrides', async () => {
+    // Values that are never their own tick label, so only a value label can print them.
+    const values = [
+      { label: 'A', value: 3 },
+      { label: 'B', value: 7 },
+      { label: 'C', value: 11 },
+    ];
+    const valueLabels = () => textValues().filter((text) => ['3', '7', '11'].includes(text));
+
+    await executeWhiteboardDrawChartTool({ chart_type: 'bar', data: values });
+    expect(valueLabels()).toEqual(expect.arrayContaining(['3', '7', '11']));
+
+    board.controller.applyExternalElements.mockClear();
+    await executeWhiteboardDrawChartTool({ chart_type: 'line', data: values });
+    // Lines stay uncluttered: the values are only in the tool result, not on the board.
+    expect(valueLabels()).toHaveLength(0);
+
+    board.controller.applyExternalElements.mockClear();
+    await executeWhiteboardDrawChartTool({
+      chart_type: 'line',
+      data: values,
+      show_values: true,
+    });
+    expect(valueLabels()).toEqual(expect.arrayContaining(['3', '7', '11']));
+
+    board.controller.applyExternalElements.mockClear();
+    await executeWhiteboardDrawChartTool({
+      chart_type: 'bar',
+      data: values,
+      show_values: false,
+    });
+    expect(valueLabels()).toHaveLength(0);
+  });
+
+  it('prints exact data values while the ticks keep the tick step', async () => {
+    // One step of 200 would round 1.5 to 2, so a value label must not use it.
+    await executeWhiteboardDrawChartTool({
+      chart_type: 'bar',
+      data: [
+        { label: 'Kilo', value: 1000 },
+        { label: 'Small', value: 1.5 },
+      ],
+    });
+
+    const labels = textValues();
+    expect(labels).toContain('1.5');
+    expect(labels).toContain('1000');
+    expect(labels).not.toContain('2');
+
+    // The axis keeps its own readable, evenly spaced whole-number ticks.
+    const axisLeft = Number(yAxis().x);
+    const ticks = texts()
+      .filter((el) => Number(el.x) + Number(el.width) < axisLeft)
+      .map((el) => Number(el.text));
+    expect(ticks.length).toBeGreaterThanOrEqual(3);
+    expect(ticks.every((tick) => Number.isInteger(tick))).toBe(true);
+    const gaps = ticks.slice(1).map((tick, index) => tick - ticks[index]);
+    expect(new Set(gaps).size).toBe(1);
+    expect(dataValueFormatter(-0)).toBe('0');
+  });
+
+  it('prints a source value exactly, without rounding it to any precision', async () => {
+    await executeWhiteboardDrawChartTool({
+      chart_type: 'bar',
+      data: [
+        { label: 'Big', value: 1234567890123 },
+        { label: 'Precise', value: 0.123456789012345 },
+      ],
+      show_values: true,
+    });
+
+    const labels = textValues();
+    expect(labels).toContain('1234567890123');
+    expect(labels).toContain('0.123456789012345');
+    // The formatter only normalises -0; the digits are the source value's own.
+    expect(dataValueFormatter(1234567890123)).toBe('1234567890123');
+    expect(dataValueFormatter(0.123456789012345)).toBe('0.123456789012345');
+    expect(dataValueFormatter(-0)).toBe('0');
+  });
+
+  it('keeps a top value label out of the title and y-axis label', async () => {
+    await executeWhiteboardDrawChartTool({
+      chart_type: 'bar',
+      data: [
+        { label: 'Mon', value: 3 },
+        { label: 'Tue', value: 9 },
+      ],
+      title: 'Weekly totals',
+      y_axis_label: 'Count',
+      show_grid: false,
+    });
+
+    const title = labelled('Weekly totals');
+    const yLabel = labelled('Count');
+    const peak = labelled('9');
+    const plotTop = Number(yAxis().y);
+
+    // title → y-axis label → value label → plot, each in its own strip.
+    expect(overlaps(peak, title)).toBe(false);
+    expect(overlaps(peak, yLabel)).toBe(false);
+    expect(Number(peak.y)).toBeGreaterThanOrEqual(Number(yLabel.y) + Number(yLabel.height));
+    expect(Number(peak.y) + Number(peak.height)).toBeLessThanOrEqual(plotTop);
+
+    // The tallest bar still reaches the top of the plot, under its own label.
+    const tallest = bars().reduce((high, bar) =>
+      Number(bar.height) > Number(high.height) ? bar : high,
+    );
+    expect(Number(tallest.y)).toBe(plotTop);
+    expect(overlaps(peak, tallest)).toBe(false);
+    expect(Number(peak.y) + Number(peak.height)).toBeLessThanOrEqual(Number(tallest.y));
+  });
+
+  it('reserves the top band for a zero bar that sits on the top baseline', async () => {
+    const args = {
+      chart_type: 'bar',
+      data: [
+        { label: 'Loss', value: -5 },
+        { label: 'Flat', value: 0 },
+      ],
+      title: 'Net change',
+      y_axis_label: 'Delta',
+    };
+    await executeWhiteboardDrawChartTool(args);
+
+    // Zero is the domain maximum, so the zero bar touches the top of the plot.
+    const axis = yAxis();
+    const plotTop = Number(axis.y);
+    const flat = bars().find((bar) => Number(bar.height) === 1);
+    expect(flat).toBeDefined();
+    expect(Number(flat?.y)).toBe(plotTop);
+
+    // Its label is the only "0" to the right of the value axis.
+    const zeroLabel = texts().find(
+      (el) => String(el.text) === '0' && Number(el.x) >= Number(axis.x),
+    );
+    expect(zeroLabel).toBeDefined();
+    const title = labelled('Net change');
+    const yLabel = labelled('Delta');
+    expect(overlaps(zeroLabel as FakeElement, title)).toBe(false);
+    expect(overlaps(zeroLabel as FakeElement, yLabel)).toBe(false);
+    expect(Number(zeroLabel?.y) + Number(zeroLabel?.height)).toBeLessThanOrEqual(plotTop);
+
+    // With value labels off nothing is reserved, so the plot keeps that height.
+    const plotHeight = Number(axis.height);
+    board.controller.applyExternalElements.mockClear();
+    await executeWhiteboardDrawChartTool({ ...args, show_values: false });
+    expect(Number(yAxis().height)).toBeGreaterThan(plotHeight);
+
+    // Neither does a chart with no mark on its top edge reserve the band.
+    board.controller.applyExternalElements.mockClear();
+    await executeWhiteboardDrawChartTool({
+      ...args,
+      data: [
+        { label: 'Worse', value: -5 },
+        { label: 'Bad', value: -1 },
+      ],
+    });
+    expect(Number(yAxis().height)).toBeGreaterThan(plotHeight);
+  });
+
+  it('keeps a negative bar label out of the category and x-axis labels', async () => {
+    await executeWhiteboardDrawChartTool({
+      chart_type: 'bar',
+      data: [
+        { label: 'Gain', value: 6 },
+        { label: 'Loss', value: -3 },
+      ],
+      x_axis_label: 'Quarter',
+    });
+
+    const lossLabel = labelled('-3');
+    const category = labelled('Loss');
+    const xLabel = labelled('Quarter');
+    const axis = yAxis();
+    const plotBottom = Number(axis.y) + Number(axis.height);
+
+    // plot → value label → category row → x-axis label.
+    expect(Number(lossLabel.y)).toBeGreaterThanOrEqual(plotBottom);
+    expect(overlaps(lossLabel, category)).toBe(false);
+    expect(Number(lossLabel.y) + Number(lossLabel.height)).toBeLessThanOrEqual(Number(category.y));
+    expect(overlaps(category, xLabel)).toBe(false);
+    expect(Number(category.y) + Number(category.height)).toBeLessThanOrEqual(Number(xLabel.y));
+
+    const lowest = bars().reduce((low, bar) =>
+      Number(bar.y) + Number(bar.height) > Number(low.y) + Number(low.height) ? bar : low,
+    );
+    expect(Number(lowest.y) + Number(lowest.height)).toBe(plotBottom);
+    expect(overlaps(lossLabel, lowest)).toBe(false);
+  });
+
+  it('reserves the same label band for a line with value labels', async () => {
+    await executeWhiteboardDrawChartTool({
+      chart_type: 'line',
+      data: [
+        { label: 'Mon', value: 5 },
+        { label: 'Tue', value: 13 },
+        { label: 'Wed', value: 9 },
+      ],
+      show_values: true,
+      title: 'Trend',
+      y_axis_label: 'Units',
+    });
+
+    const yLabel = labelled('Units');
+    const peak = labelled('13');
+    expect(overlaps(peak, labelled('Trend'))).toBe(false);
+    expect(overlaps(peak, yLabel)).toBe(false);
+    expect(Number(peak.y)).toBeGreaterThanOrEqual(Number(yLabel.y) + Number(yLabel.height));
+    expect(Number(peak.y) + Number(peak.height)).toBeLessThanOrEqual(Number(yAxis().y));
+
+    // No value label covers a marker or a category label.
+    for (const value of ['5', '13', '9']) {
+      const label = labelled(value);
+      for (const element of [...markers(), ...['Mon', 'Tue', 'Wed'].map(labelled)]) {
+        expect(overlaps(label, element)).toBe(false);
+      }
+    }
+  });
+
+  it('draws the grid by default and drops it on request', async () => {
+    await executeWhiteboardDrawChartTool({ chart_type: 'bar', data: sample });
+    const withGrid = gridLines().length;
+    expect(withGrid).toBeGreaterThan(0);
+
+    board.controller.applyExternalElements.mockClear();
+    await executeWhiteboardDrawChartTool({
+      chart_type: 'bar',
+      data: sample,
+      show_grid: false,
+    });
+    expect(gridLines()).toHaveLength(0);
+  });
+
+  it('writes the title, axis labels and wrapped category labels inside the figure', async () => {
+    const result = await executeWhiteboardDrawChartTool({
+      chart_type: 'bar',
+      data: [
+        { label: 'Persian long-haired cats', value: 6 },
+        { label: 'Short-haired dogs', value: 9 },
+        { label: 'Tropical fish', value: 4 },
+        { label: 'Budgerigars', value: 7 },
+        { label: 'Hamsters', value: 5 },
+        { label: 'Rabbits', value: 3 },
+      ],
+      title: 'Favourite classroom pets',
+      x_axis_label: 'Pets',
+      y_axis_label: 'Votes',
+      color: 'blue',
+    });
+
+    expect(result.ok).toBe(true);
+    const labels = textValues();
+    expect(labels).toContain('Favourite classroom pets');
+    expect(labels).toContain('Pets');
+    expect(labels).toContain('Votes');
+    // Long category names wrap instead of running over their neighbour.
+    const categories = texts().filter((el) => String(el.text).includes('Persian'));
+    expect(categories.length).toBeGreaterThanOrEqual(1);
+    const wrapped = categories[0];
+    expect(String(wrapped.text)).toContain('\n');
+
+    // Everything stays inside the box the tool reports.
+    const box = unionOf(chartElements());
+    const bbox = result.bbox as { x: number; y: number; width: number; height: number };
+    expect(bbox).toMatchObject({
+      x: box.x,
+      y: box.y,
+      width: box.right - box.x,
+      height: box.bottom - box.y,
+    });
+    for (const element of chartElements()) {
+      expect(Number(element.x)).toBeGreaterThanOrEqual(box.x);
+      expect(Number(element.x) + Number(element.width)).toBeLessThanOrEqual(box.right);
+      expect(Number(element.y) + Number(element.height)).toBeLessThanOrEqual(box.bottom);
+    }
+    // The palette colour reaches the data marks, not the axis labels.
+    for (const bar of bars()) {
+      expect(bar.backgroundColor).toBe('#1971c2');
+    }
+    expect(texts().find((el) => el.text === 'Votes')?.strokeColor).not.toBe('#1971c2');
+  });
+
+  it('refuses malformed data, chart types and oversized labels without writing', async () => {
+    const cases: Record<string, unknown>[] = [
+      { data: sample },
+      { chart_type: 'histogram', data: sample },
+      { chart_type: 'bar', data: [{ label: 'Only', value: 1 }] },
+      {
+        chart_type: 'bar',
+        data: Array.from({ length: 13 }, (_unused, index) => ({
+          label: `C${index}`,
+          value: index,
+        })),
+      },
+      { chart_type: 'bar', data: 'Cats=10' },
+      { chart_type: 'bar', data: [{ label: 'Cats', value: 'ten' }] },
+      {
+        chart_type: 'bar',
+        data: [
+          { label: '', value: 1 },
+          { label: 'B', value: 2 },
+        ],
+      },
+      { chart_type: 'bar', data: [{ value: 1 }, { label: 'B', value: 2 }] },
+      {
+        chart_type: 'bar',
+        data: [
+          { label: 'A', value: null },
+          { label: 'B', value: 2 },
+        ],
+      },
+      {
+        chart_type: 'bar',
+        data: [
+          { label: 'A'.repeat(41), value: 1 },
+          { label: 'B', value: 2 },
+        ],
+      },
+      { chart_type: 'bar', data: sample, title: 'T'.repeat(81) },
+    ];
+
+    for (const args of cases) {
+      const result = await executeWhiteboardDrawChartTool(args);
+      expect(result.ok).toBe(false);
+      expect(String(result.error).length).toBeGreaterThan(0);
+    }
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+  });
+
+  it('places the whole chart once below existing content and keeps its geometry', async () => {
+    const args = { chart_type: 'bar', data: sample };
+    const relativeGeometry = () => {
+      const box = unionOf(chartElements());
+      return chartElements()
+        .map(
+          (el) =>
+            `${el.type}:${Number(el.x) - box.x}:${Number(el.y) - box.y}:${el.width}:${el.height}`,
+        )
+        .sort();
+    };
+
+    await executeWhiteboardDrawChartTool(args);
+    const alone = relativeGeometry();
+
+    board.controller.applyExternalElements.mockClear();
+    const frame = getBoardFrame([]);
+    const left = frame.x + FRAME_PADDING;
+    const top = frame.y + FRAME_PADDING;
+    board.scene = [element({ id: 'existing', x: left, y: top, width: 400, height: 300 })];
+
+    const result = await executeWhiteboardDrawChartTool(args);
+
+    expect(result.ok).toBe(true);
+    expect(relativeGeometry()).toEqual(alone);
+    const bbox = result.bbox as { y: number };
+    expect(bbox.y).toBeGreaterThanOrEqual(top + 300 + BLOCK_GAP);
+  });
+
+  it('fits an oversized chart to the A4 page', async () => {
+    const frame = getBoardFrame([]);
+    const result = await executeWhiteboardDrawChartTool({
+      chart_type: 'bar',
+      data: sample,
+      width: 5000,
+      height: 5000,
+    });
+
+    expect(result.ok).toBe(true);
+    const bbox = result.bbox as { width: number; height: number };
+    expect(bbox.width).toBeLessThanOrEqual(maxA4ContentWidth(frame));
+    expect(bbox.height).toBeLessThanOrEqual(frame.height * MAX_A4_PAGES - FRAME_PADDING * 2);
+  });
+
+  it('grows an extreme chart instead of clamping its labels into each other', async () => {
+    const data = Array.from({ length: 12 }, (_unused, index) => ({
+      label: `Garden vegetable harvest totals 2026 Q${String(index + 1).padStart(2, '0')}`,
+      value: index * 7 + 3,
+    }));
+    expect(data.every((entry) => entry.label.length === 40)).toBe(true);
+    const frame = getBoardFrame([]);
+
+    // The default box and the smallest one the tool accepts, both with every
+    // label the tool allows.
+    for (const requested of [{}, { width: 320, height: 260 }]) {
+      board.controller.applyExternalElements.mockClear();
+      const result = await executeWhiteboardDrawChartTool({
+        chart_type: 'bar',
+        data,
+        title: 'Garden harvest totals for the whole season',
+        x_axis_label: 'Vegetable variety',
+        y_axis_label: 'Kilograms harvested',
+        ...requested,
+      });
+
+      expect(result.ok).toBe(true);
+      // One placement for the whole figure, however big it had to become.
+      expect(board.controller.applyExternalElements).toHaveBeenCalledTimes(1);
+
+      const axis = yAxis();
+      expect(Number(axis.height)).toBeGreaterThan(0);
+      const plotTop = Number(axis.y);
+
+      // Every text keeps its own region: nothing is clamped onto a neighbour.
+      const textElements = texts();
+      expect(textElements.length).toBeGreaterThan(20);
+      for (let first = 0; first < textElements.length; first++) {
+        for (let second = first + 1; second < textElements.length; second++) {
+          expect(overlaps(textElements[first], textElements[second])).toBe(false);
+        }
+      }
+
+      // Everything stays inside the box the tool reports, and inside A4.
+      const box = unionOf(chartElements());
+      const bbox = result.bbox as { x: number; y: number; width: number; height: number };
+      expect(bbox).toMatchObject({
+        x: box.x,
+        y: box.y,
+        width: box.right - box.x,
+        height: box.bottom - box.y,
+      });
+      expect(box.x).toBeGreaterThanOrEqual(frame.x + FRAME_PADDING);
+      expect(box.y).toBeGreaterThanOrEqual(frame.y + FRAME_PADDING);
+      expect(box.right).toBeLessThanOrEqual(frame.x + frame.width - FRAME_PADDING);
+      expect(box.bottom).toBeLessThanOrEqual(frame.y + frame.height * MAX_A4_PAGES - FRAME_PADDING);
+      expect(plotTop).toBeGreaterThanOrEqual(box.y);
+
+      // The measured content, not the requested box, decided the size.
+      expect(box.right - box.x).toBeGreaterThan(320);
+      expect(box.bottom - box.y).toBeGreaterThan(260);
+    }
+  });
+
+  it('widens each slot for its value label, so long neighbouring values never touch', async () => {
+    // Equal heights put every label on one row, where only the slot width
+    // keeps them apart, and seven digits are wider than a short category.
+    const data = Array.from({ length: 12 }, (_unused, index) => ({
+      label: `C${index + 1}`,
+      value: 1234567,
+    }));
+    const result = await executeWhiteboardDrawChartTool({
+      chart_type: 'bar',
+      data,
+      show_values: true,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(board.controller.applyExternalElements).toHaveBeenCalledTimes(1);
+    // Every value printed exactly once, and none of them a tick label.
+    expect(textValues().filter((text) => text === '1234567')).toHaveLength(12);
+
+    const textElements = texts();
+    for (let first = 0; first < textElements.length; first++) {
+      for (let second = first + 1; second < textElements.length; second++) {
+        expect(overlaps(textElements[first], textElements[second])).toBe(false);
+      }
+    }
+
+    // The slots, not the requested box, decided the width, and it still fits A4.
+    const frame = getBoardFrame([]);
+    expect(Number((result.bbox as { width: number }).width)).toBeGreaterThan(520);
+    expect(Number((result.bbox as { width: number }).width)).toBeLessThanOrEqual(
+      maxA4ContentWidth(frame),
+    );
+  });
+
+  it('adds no width for value labels that already fit their slot', async () => {
+    const data = Array.from({ length: 12 }, (_unused, index) => ({
+      label: `Week ${index + 1}`,
+      value: index + 1,
+    }));
+    const fittedWidth = async (show_values: boolean) => {
+      board.controller.applyExternalElements.mockClear();
+      const result = await executeWhiteboardDrawChartTool({
+        chart_type: 'bar',
+        data,
+        show_values,
+      });
+      expect(result.ok).toBe(true);
+      return Number((result.bbox as { width: number }).width);
+    };
+
+    const withValues = await fittedWidth(true);
+    expect(textValues()).toEqual(expect.arrayContaining(['1', '12']));
+    // The wrapped categories alone force the growth; short numbers reuse it.
+    expect(await fittedWidth(false)).toBe(withValues);
+  });
+  describe('pie', () => {
+    /** A wedge is the only closed line a pie writes. */
+    const wedges = () => lines().filter((el) => el.polygon === true);
+    const swatches = () => chartElements().filter((el) => el.type === 'rectangle');
+    /** Area of a closed polygon, from the absolute points it was written with. */
+    const areaOf = (el: FakeElement) => {
+      const points = absolutePoints(el);
+      let sum = 0;
+      for (let index = 0; index < points.length - 1; index++) {
+        sum += points[index].x * points[index + 1].y - points[index + 1].x * points[index].y;
+      }
+      return Math.abs(sum) / 2;
+    };
+    /** Degrees a wedge sweeps, summed over its sampled arc in screen direction. */
+    const sweepOf = (el: FakeElement) => {
+      const points = absolutePoints(el);
+      const [centre] = points;
+      const arc = points.slice(1, -1);
+      const angleOf = (point: { x: number; y: number }) =>
+        Math.atan2(point.y - centre.y, point.x - centre.x);
+      let sweep = 0;
+      for (let index = 0; index < arc.length - 1; index++) {
+        let step = angleOf(arc[index + 1]) - angleOf(arc[index]);
+        if (Math.abs(step) < 1e-9) {
+          continue;
+        }
+        while (step <= 0) {
+          step += Math.PI * 2;
+        }
+        sweep += step;
+      }
+      return (sweep * 180) / Math.PI;
+    };
+    const percentOf = (el: FakeElement): number =>
+      Number(String(el.text).match(/\(([\d.]+)%\)/)?.[1] ?? NaN);
+    const percentages = () =>
+      texts()
+        .map(percentOf)
+        .filter((value) => Number.isFinite(value));
+    /** No legend text of any row touches another. */
+    const expectNoTextOverlap = () => {
+      const textElements = texts();
+      for (let first = 0; first < textElements.length; first++) {
+        for (let second = first + 1; second < textElements.length; second++) {
+          expect(overlaps(textElements[first], textElements[second])).toBe(false);
+        }
+      }
+    };
+
+    it("draws native wedges clockwise from 12 o'clock, in input order", async () => {
+      const data = [
+        { label: 'Walk', value: 30 },
+        { label: 'Bus', value: 50 },
+        { label: 'Bike', value: 20 },
+      ];
+      const result = await executeWhiteboardDrawChartTool({ chart_type: 'pie', data });
+
+      expect(result.ok).toBe(true);
+      expect(wedges()).toHaveLength(data.length);
+      // Nothing is a picture, a stroke or a model-supplied pixel.
+      expect(chartElements().some((el) => el.type === 'image' || el.type === 'freedraw')).toBe(
+        false,
+      );
+      expect(lines().every((el) => el.polygon === true)).toBe(true);
+
+      const [walk, bus, bike] = wedges();
+      const firstArc = absolutePoints(walk).slice(1, -1);
+      const [centre] = absolutePoints(walk);
+      // The first sector opens at 12 o'clock and turns towards the right.
+      expect(Math.abs(firstArc[0].x - centre.x)).toBeLessThan(2);
+      expect(firstArc[0].y).toBeLessThan(centre.y);
+      expect(firstArc[1].x).toBeGreaterThan(centre.x);
+
+      const shares = [0.3, 0.5, 0.2];
+      const circleArea = Math.PI * (firstArc[0].y - centre.y) ** 2;
+      for (const [index, wedge] of [walk, bus, bike].entries()) {
+        expect(sweepOf(wedge)).toBeCloseTo(shares[index] * 360, 0);
+        expect(areaOf(wedge) / circleArea).toBeCloseTo(shares[index], 1);
+      }
+
+      // Solid, deterministic palette fills, one per category, matching the swatches.
+      const fills = [walk, bus, bike].map((el) => String(el.backgroundColor));
+      expect(new Set(fills).size).toBe(data.length);
+      for (const wedge of [walk, bus, bike]) {
+        expect(wedge.fillStyle).toBe('solid');
+        expect(wedge.backgroundColor).toBe(wedge.strokeColor);
+      }
+      expect(swatches().map((el) => String(el.backgroundColor))).toEqual(fills);
+
+      // One placement, one write, one batch, and the standard drawn result.
+      expect(board.controller.applyExternalElements).toHaveBeenCalledTimes(1);
+      expect(new Set(chartElements().map(agentBatchIdOf)).size).toBe(1);
+      expect(agentBatchIdOf(wedges()[0])).toBe(result.groupId);
+      expect(result.elementIds).toHaveLength(chartElements().length);
+    });
+
+    it('ignores the bar/line colour and the axis-only options', async () => {
+      await executeWhiteboardDrawChartTool({
+        chart_type: 'pie',
+        data: [
+          { label: 'Yes', value: 3 },
+          { label: 'No', value: 1 },
+        ],
+        color: 'black',
+        show_grid: true,
+        x_axis_label: 'Answer',
+        y_axis_label: 'People',
+      });
+
+      // The palette is the client's: no axis stroke, grid or chosen colour.
+      expect(lines().every((el) => el.polygon === true)).toBe(true);
+      for (const fill of swatches().map((el) => String(el.backgroundColor))) {
+        expect(fill).not.toBe('#1e1e1e');
+      }
+      expect(textValues()).not.toContain('Answer');
+      expect(textValues()).not.toContain('People');
+    });
+
+    it('draws one positive category as a native full circle', async () => {
+      await executeWhiteboardDrawChartTool({
+        chart_type: 'pie',
+        data: [
+          { label: 'Yes', value: 4 },
+          { label: 'No', value: 0 },
+        ],
+      });
+
+      const circles = chartElements().filter((el) => el.type === 'ellipse');
+      expect(circles).toHaveLength(1);
+      expect(Number(circles[0].width)).toBe(Number(circles[0].height));
+      expect(Number(circles[0].width)).toBeGreaterThan(0);
+      expect(circles[0].fillStyle).toBe('solid');
+      expect(wedges()).toHaveLength(0);
+      // The zero category keeps a legend row that reads 0.0%.
+      expect(textValues()).toContain('No');
+      expect(textValues()).toContain('0 (0.0%)');
+    });
+
+    it('keeps zero categories in the legend but gives them no sector', async () => {
+      await executeWhiteboardDrawChartTool({
+        chart_type: 'pie',
+        data: [
+          { label: 'None', value: 0 },
+          { label: 'Some', value: 6 },
+          { label: 'Most', value: 4 },
+        ],
+        show_values: false,
+      });
+
+      expect(wedges()).toHaveLength(2);
+      expect(swatches()).toHaveLength(3);
+      expect(textValues()).toContain('None');
+      expect(textValues()).toContain('0.0%');
+      for (const percent of percentages()) {
+        expect(percent).toBeGreaterThan(0);
+      }
+      // The first real sector still opens at 12 o'clock.
+      const firstArc = absolutePoints(wedges()[0]).slice(1, -1);
+      const [centre] = absolutePoints(wedges()[0]);
+      expect(Math.abs(firstArc[0].x - centre.x)).toBeLessThan(2);
+      expect(firstArc[0].y).toBeLessThan(centre.y);
+    });
+
+    it('prints percentages that add up to exactly 100.0, even for thirds', async () => {
+      await executeWhiteboardDrawChartTool({
+        chart_type: 'pie',
+        data: [
+          { label: 'A', value: 1 },
+          { label: 'B', value: 1 },
+          { label: 'C', value: 1 },
+        ],
+      });
+
+      const tenths = percentages().map((percent) => Math.round(percent * 10));
+      expect(tenths).toEqual([334, 333, 333]);
+      expect(tenths.reduce((sum, value) => sum + value, 0)).toBe(1000);
+      // Source values are printed as they came in, never rounded.
+      expect(textValues()).toEqual(expect.arrayContaining(['1 (33.4%)', '1 (33.3%)']));
+
+      board.controller.applyExternalElements.mockClear();
+      await executeWhiteboardDrawChartTool({
+        chart_type: 'pie',
+        data: [
+          { label: 'Big', value: 999 },
+          { label: 'Tiny', value: 1 },
+        ],
+      });
+      const tiny = percentages().map((percent) => Math.round(percent * 10));
+      expect(tiny).toEqual([999, 1]);
+      expect(tiny.reduce((sum, value) => sum + value, 0)).toBe(1000);
+    });
+
+    it('allocates whole tenths that add up to 1000 for every valid dataset', () => {
+      const datasets: number[][] = [
+        [1, 1, 1],
+        [1, 1, 1, 1, 1, 1, 1],
+        [0, 6, 4, 0],
+        [7],
+        [1e6, 1, 0.0001],
+        [0.1, 0.2, 0.7],
+        [0.05, 0.15, 0.3, 0.5],
+        [1e-9, 1e-9, 1],
+        [999999, 1, 1],
+        Array.from({ length: 12 }, (_unused, index) => index + 1),
+      ];
+
+      for (const values of datasets) {
+        const entries = values.map((value, index) => ({ label: `Cat ${index}`, value }));
+        const total = values.reduce((sum, value) => sum + value, 0);
+        const tenths = percentTenths(entries, total);
+
+        expect(tenths).toHaveLength(values.length);
+        for (const [index, tenthsOf] of tenths.entries()) {
+          expect(Number.isInteger(tenthsOf)).toBe(true);
+          expect(tenthsOf >= 0).toBe(true);
+          if (values[index] === 0) {
+            expect(tenthsOf).toBe(0);
+          }
+        }
+        expect(tenths.reduce((sum, value) => sum + value, 0)).toBe(1000);
+      }
+    });
+
+    it('takes show_values and show_percentages over their pie defaults', async () => {
+      const data = [
+        { label: 'Cats', value: 10 },
+        { label: 'Dogs', value: 30 },
+      ];
+      const legendOf = async (args: Record<string, unknown>) => {
+        board.controller.applyExternalElements.mockClear();
+        const result = await executeWhiteboardDrawChartTool({ chart_type: 'pie', data, ...args });
+        expect(result.ok).toBe(true);
+        return textValues();
+      };
+
+      // Both default to on, and the value is the source value.
+      expect(await legendOf({})).toEqual(expect.arrayContaining(['10 (25.0%)', '30 (75.0%)']));
+      const valuesOnly = await legendOf({ show_percentages: false });
+      expect(valuesOnly).toEqual(expect.arrayContaining(['10', '30']));
+      expect(valuesOnly.some((text) => text.includes('%'))).toBe(false);
+
+      const percentsOnly = await legendOf({ show_values: false });
+      expect(percentsOnly).toEqual(expect.arrayContaining(['25.0%', '75.0%']));
+      expect(percentsOnly).not.toContain('10');
+
+      // Neither: the legend still names every category.
+      const labelsOnly = await legendOf({ show_values: false, show_percentages: false });
+      expect(labelsOnly).toEqual(expect.arrayContaining(['Cats', 'Dogs']));
+      expect(labelsOnly.some((text) => /\d/.test(text))).toBe(false);
+    });
+
+    it('refuses negative values, a zero total and a sum it cannot draw', async () => {
+      const cases: [Record<string, unknown>, RegExp][] = [
+        [
+          {
+            data: [
+              { label: 'Lost', value: -5 },
+              { label: 'Won', value: 10 },
+            ],
+          },
+          /negative value -5/,
+        ],
+        [
+          {
+            data: [
+              { label: 'A', value: 0 },
+              { label: 'B', value: 0 },
+            ],
+          },
+          /add up to zero/,
+        ],
+        [
+          {
+            data: [
+              { label: 'A', value: 1e308 },
+              { label: 'B', value: 1e308 },
+            ],
+          },
+          /too large/,
+        ],
+      ];
+
+      for (const [args, expected] of cases) {
+        const result = await executeWhiteboardDrawChartTool({ chart_type: 'pie', ...args });
+        expect(result.ok).toBe(false);
+        expect(String(result.error)).toMatch(expected);
+      }
+      expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    });
+
+    it('grows a 12-category pie so its legend rows stay apart and inside A4', async () => {
+      const data = Array.from({ length: 12 }, (_unused, index) => ({
+        label: `Category number ${index + 1} of the survey`,
+        value: index + 1,
+      }));
+      const result = await executeWhiteboardDrawChartTool({
+        chart_type: 'pie',
+        data,
+        title: 'How a long class answered every question in the survey',
+      });
+
+      expect(result.ok).toBe(true);
+      expect(swatches()).toHaveLength(12);
+
+      expectNoTextOverlap();
+
+      const frame = getBoardFrame([]);
+      const box = unionOf(chartElements());
+      expect(box.right - box.x).toBeLessThanOrEqual(maxA4ContentWidth(frame));
+      expect(result.bbox).toEqual({
+        x: expect.any(Number),
+        y: expect.any(Number),
+        width: Math.round(box.right - box.x),
+        height: Math.round(box.bottom - box.y),
+      });
+      // The pie stays a readable size, with its legend beside it, never on it.
+      const [firstArc, ...rest] = absolutePoints(wedges()[0]).slice(1, -1);
+      expect(rest.length).toBeGreaterThan(0);
+      expect(Number(wedges()[0].height)).toBeGreaterThan(100);
+      expect(firstArc.y).toBeLessThan(unionOf(wedges()).y + Number(wedges()[0].height) / 2);
+      expect(unionOf(swatches()).x).toBeGreaterThan(unionOf(wedges()).right);
+    });
+
+    it('fits the settled size at exactly that size, never at an earlier pass', () => {
+      const entries = Array.from({ length: 12 }, (_unused, index) => ({
+        label: `Category number ${index + 1} of the survey`,
+        value: index + 1,
+      }));
+      const options = {
+        title: 'How a long class answered every question in the survey',
+        showValues: true,
+        showPercentages: true,
+      };
+      const frame = getBoardFrame([]);
+      const fitted = fitPieToContent({ width: 320, height: 260 }, entries, options, frame);
+      if ('error' in fitted) {
+        throw new Error(fitted.error);
+      }
+
+      const size = fitted.size;
+      const need = pieRequiredBox(size, entries, options);
+      expect(size.width).toBeGreaterThanOrEqual(need.width);
+      expect(size.height).toBeGreaterThanOrEqual(need.height);
+      // A wider box holds a wider label column, so two growth passes stopped
+      // short of the size this pie actually needs.
+      expect(size.width).toBeGreaterThan(320);
+      expect(fitToA4Bounds(size, frame)).toEqual(size);
+      // Settled: fitting again from the size it chose asks for nothing more.
+      expect(fitPieToContent(size, entries, options, frame)).toEqual({ size });
+    });
+
+    it('grows a pie asked for at 320x260 until its 12 legend rows fit', async () => {
+      const data = Array.from({ length: 12 }, (_unused, index) => ({
+        label: `Category number ${index + 1} of the survey`,
+        value: index + 1,
+      }));
+      const result = await executeWhiteboardDrawChartTool({
+        chart_type: 'pie',
+        data,
+        title: 'How a long class answered every question in the survey',
+        width: 320,
+        height: 260,
+      });
+
+      expect(result.ok).toBe(true);
+      expect(swatches()).toHaveLength(12);
+
+      expectNoTextOverlap();
+
+      // Grown past the requested width, and still on one A4 page.
+      const frame = getBoardFrame([]);
+      const box = unionOf(chartElements());
+      expect(box.right - box.x).toBeGreaterThan(320);
+      expect(box.right - box.x).toBeLessThanOrEqual(maxA4ContentWidth(frame));
+      expect(unionOf(swatches()).x).toBeGreaterThan(unionOf(wedges()).right);
+
+      // One placement, one write, one batch.
+      expect(board.controller.applyExternalElements).toHaveBeenCalledTimes(1);
+      expect(new Set(chartElements().map(agentBatchIdOf)).size).toBe(1);
+      expect(result.elementIds).toHaveLength(chartElements().length);
+    });
+
+    it('places the whole pie once, as a new section below existing content', async () => {
+      const args = {
+        chart_type: 'pie',
+        data: [
+          { label: 'Walk', value: 30 },
+          { label: 'Bus', value: 50 },
+          { label: 'Bike', value: 20 },
+        ],
+      };
+      const relativeGeometry = () => {
+        const box = unionOf(chartElements());
+        return chartElements()
+          .map(
+            (el) =>
+              `${el.type}:${Number(el.x) - box.x}:${Number(el.y) - box.y}:${el.width}:${el.height}`,
+          )
+          .sort();
+      };
+
+      await executeWhiteboardDrawChartTool(args);
+      const alone = relativeGeometry();
+
+      board.controller.applyExternalElements.mockClear();
+      const frame = getBoardFrame([]);
+      const left = frame.x + FRAME_PADDING;
+      const top = frame.y + FRAME_PADDING;
+      board.scene = [element({ id: 'existing', x: left, y: top, width: 400, height: 300 })];
+
+      const result = await executeWhiteboardDrawChartTool(args);
+
+      expect(result.ok).toBe(true);
+      expect(board.controller.applyExternalElements).toHaveBeenCalledTimes(1);
+      expect(relativeGeometry()).toEqual(alone);
+      expect((result.bbox as { y: number }).y).toBeGreaterThanOrEqual(top + 300 + BLOCK_GAP);
+    });
   });
 });
 

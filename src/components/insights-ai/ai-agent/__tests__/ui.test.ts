@@ -242,6 +242,7 @@ describe('ai agent status model', () => {
     expect(formatAIAgentToolName('whiteboard_draw_freehand_svg')).toBe(
       'ai-agent.tool.drawing-on-whiteboard',
     );
+    expect(formatAIAgentToolName('whiteboard_draw_chart')).toBe('ai-agent.tool.drawing-chart');
     expect(formatAIAgentToolName('notepad_read')).toBe('ai-agent.tool.reading-notepad');
     expect(formatAIAgentToolName('get_poll_results')).toBe('ai-agent.tool.checking-poll-results');
     expect(formatAIAgentToolName('send_ai_chat_message')).toBe(

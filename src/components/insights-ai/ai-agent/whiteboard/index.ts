@@ -1,6 +1,7 @@
 import { registerAIAgentToolHandler, type AIAgentToolHandler } from '../toolDispatcher';
 import { hydrateAgentHistory } from './agentHistory';
 import { executeWhiteboardCaptureSnapshotTool } from './snapshotCapture';
+import { executeWhiteboardDrawChartTool } from './tools/drawChartTool';
 import { executeWhiteboardDrawDiagramTool } from './tools/drawDiagramTool';
 import { executeWhiteboardDrawFreehandSvgTool } from './tools/drawFreehandSvgTool';
 import { executeWhiteboardDrawGraphTool } from './tools/drawGraphTool';
@@ -14,6 +15,7 @@ export const WHITEBOARD_AGENT_TOOLS: Record<string, AIAgentToolHandler> = {
   whiteboard_write_content: executeWhiteboardWriteContentTool,
   whiteboard_draw_shapes: executeWhiteboardDrawShapesTool,
   whiteboard_draw_graph: executeWhiteboardDrawGraphTool,
+  whiteboard_draw_chart: executeWhiteboardDrawChartTool,
   whiteboard_draw_freehand_svg: executeWhiteboardDrawFreehandSvgTool,
   whiteboard_draw_diagram: executeWhiteboardDrawDiagramTool,
   whiteboard_laser_point: executeWhiteboardLaserPointTool,
