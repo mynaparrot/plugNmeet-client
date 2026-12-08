@@ -607,15 +607,14 @@ export const resolvePlacement = (
   return clampToA4Bounds(slot, size, frame);
 };
 
-/** Slack around the frame before a guessed coordinate is simply wrong. */
+/** Slack around the frame before a guessed x or top coordinate is simply wrong. */
 const GUESS_SLACK_X = 200;
-const GUESS_SLACK_BELOW = 800;
 
 const inFrameNeighbourhood = (frame: BBox, x: number, y: number): boolean =>
   x >= frame.x - GUESS_SLACK_X &&
   x <= frame.x + frame.width + GUESS_SLACK_X &&
   y >= frame.y - GUESS_SLACK_X &&
-  y <= frame.y + frame.height + GUESS_SLACK_BELOW;
+  y <= maxFrameY(frame);
 
 /** The model pointed inside a bigger element (a sun in a circle), not at a free spot. */
 const isInsideContainer = (box: BBox, size: Size, pos: { x: number; y: number }): boolean => {

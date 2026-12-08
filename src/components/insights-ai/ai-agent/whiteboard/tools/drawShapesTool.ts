@@ -47,12 +47,24 @@ const LABEL_FONT_SIZE = 20;
 /** Room a label needs between itself and the border of its shape. */
 const LABEL_MARGIN = 24;
 const MIN_LABEL_FONT_SIZE = 12;
+/** Gap between a shape's vertex and the label outside it. */
+const VERTEX_LABEL_GAP = 6;
+/** A one-letter vertex label hugs its glyph instead of a 40px caret box. */
+const VERTEX_LABEL_MIN_WIDTH = 12;
+/** Corner slots of a rectangle, in the order the model passes them. */
+const RECTANGLE_VERTEX_SLOTS = ['top-left', 'top-right', 'bottom-right', 'bottom-left'] as const;
+/** A diamond's vertices are the edge midpoints of its box: top, right, bottom, left. */
+const DIAMOND_VERTEX_SLOTS = ['top', 'right', 'bottom', 'left'] as const;
+
+type VertexSlot = (typeof RECTANGLE_VERTEX_SLOTS)[number] | (typeof DIAMOND_VERTEX_SLOTS)[number];
 
 type ShapeType = (typeof SHAPE_TYPES)[number];
 
 type ShapeInput = {
   type: ShapeType;
   label?: string;
+  /** Four vertex labels in the shape's own order; `''` skips a slot. */
+  vertexLabels?: string[];
   x?: number;
   y?: number;
   width?: number;
@@ -82,6 +94,37 @@ const asString = (value: unknown): string | undefined => {
   return text || undefined;
 };
 
+/** Slots a shape labels natively, or null when vertex labels do not apply. */
+const vertexSlots = (type: ShapeType): readonly VertexSlot[] | null => {
+  if (type === 'rectangle') {
+    return RECTANGLE_VERTEX_SLOTS;
+  }
+  if (type === 'diamond') {
+    return DIAMOND_VERTEX_SLOTS;
+  }
+  return null;
+};
+
+/**
+ * One label per slot, padding and truncating whatever the provider sent. A
+ * malformed entry (a number, an object) is an empty slot, never a failure, and
+ * all-empty labels are dropped so the shape stays a plain shape.
+ */
+const readVertexLabels = (
+  raw: unknown,
+  slots: readonly VertexSlot[] | null,
+): string[] | undefined => {
+  if (!slots || !Array.isArray(raw)) {
+    return undefined;
+  }
+  const labels = slots.map((_, index) => {
+    const entry = raw[index];
+    const text = typeof entry === 'string' ? entry.trim() : '';
+    return text ? formatWhiteboardText(text) : '';
+  });
+  return labels.some(Boolean) ? labels : undefined;
+};
+
 const readShapes = (raw: unknown): ShapeInput[] | null => {
   if (!Array.isArray(raw) || raw.length === 0) {
     return null;
@@ -103,6 +146,7 @@ const readShapes = (raw: unknown): ShapeInput[] | null => {
     shapes.push({
       type,
       label: label ? formatWhiteboardText(label) : undefined,
+      vertexLabels: readVertexLabels(record.vertex_labels, vertexSlots(type)),
       x: asNumber(record.x),
       y: asNumber(record.y),
       width: asNumber(record.width),
@@ -136,6 +180,85 @@ const labelBox = (label: string): { width: number; height: number } => {
     width: metrics.width + LABEL_MARGIN,
     height: metrics.height + LABEL_MARGIN,
   };
+};
+
+/**
+ * Outside position of one vertex label, relative to the shape's final box. A
+ * rectangle's corners are its box corners; a diamond's top/right/bottom/left
+ * vertices are the box edge midpoints, so both read off the same box.
+ */
+const vertexLabelPosition = (
+  slot: VertexSlot,
+  box: { x: number; y: number; width: number; height: number },
+  size: { width: number; height: number },
+): { x: number; y: number } => {
+  const right = box.x + box.width + VERTEX_LABEL_GAP;
+  const bottom = box.y + box.height + VERTEX_LABEL_GAP;
+  const left = box.x - VERTEX_LABEL_GAP - size.width;
+  const top = box.y - VERTEX_LABEL_GAP - size.height;
+  // Centred on the box midpoint, which is where a diamond's vertex sits.
+  const centredX = box.x + box.width / 2 - size.width / 2;
+  const centredY = box.y + box.height / 2 - size.height / 2;
+  switch (slot) {
+    case 'top-left':
+      return { x: left, y: top };
+    case 'top-right':
+      return { x: right, y: top };
+    case 'bottom-right':
+      return { x: right, y: bottom };
+    case 'bottom-left':
+      return { x: left, y: bottom };
+    case 'top':
+      return { x: centredX, y: top };
+    case 'right':
+      return { x: right, y: centredY };
+    case 'bottom':
+      return { x: centredX, y: bottom };
+    case 'left':
+      return { x: left, y: centredY };
+  }
+};
+
+/**
+ * Plain text at the named vertices of a shape, derived from the geometry the
+ * shape finally landed on. Nothing here is bound, grouped or rotated: a vertex
+ * label is standalone text the participant can still move on its own.
+ */
+const vertexLabelSkeletons = (
+  slots: readonly VertexSlot[],
+  labels: readonly string[],
+  geometry: { x: number; y: number; width: number; height: number },
+  strokeColor: string,
+  data: unknown,
+  frame: BBox,
+): { skeletons: Record<string, unknown>[]; boxes: BBox[] } => {
+  const skeletons: Record<string, unknown>[] = [];
+  const boxes: BBox[] = [];
+  slots.forEach((slot, index) => {
+    const text = labels[index];
+    if (!text) {
+      return;
+    }
+    const size = measureText(text, LABEL_FONT_SIZE, VERTEX_LABEL_MIN_WIDTH);
+    const placed = clampToA4Bounds(vertexLabelPosition(slot, geometry, size), size, frame);
+    boxes.push({ ...placed, width: size.width, height: size.height });
+    skeletons.push({
+      id: agentElementId(),
+      type: 'text',
+      x: placed.x,
+      y: placed.y,
+      width: size.width,
+      height: size.height,
+      text,
+      fontSize: LABEL_FONT_SIZE,
+      fontFamily: AGENT_FONT_FAMILY,
+      strokeColor,
+      textAlign: 'left',
+      verticalAlign: 'top',
+      customData: data,
+    });
+  });
+  return { skeletons, boxes };
 };
 
 /** A label forced into a shape it does not fit in shrinks instead of spilling. */
@@ -322,6 +445,11 @@ export const executeWhiteboardDrawShapesTool = async (
 
     placedBoxes.push({ ...geometry });
 
+    // A mark on the participant's element must never use their own colour.
+    const strokeColor = resolveContrastingStrokeColor(
+      shape.rawStrokeColor,
+      targetElement?.strokeColor,
+    );
     const skeleton: Record<string, unknown> = {
       id: agentElementId(),
       type: shape.type,
@@ -329,8 +457,7 @@ export const executeWhiteboardDrawShapesTool = async (
       y: geometry.y,
       width: geometry.width,
       height: geometry.height,
-      // A mark on the participant's element must never use their own colour.
-      strokeColor: resolveContrastingStrokeColor(shape.rawStrokeColor, targetElement?.strokeColor),
+      strokeColor,
       strokeWidth: shape.strokeWidth,
       customData: data,
     };
@@ -355,6 +482,23 @@ export const executeWhiteboardDrawShapesTool = async (
     }
 
     skeletons.push(skeleton);
+
+    const slots = vertexSlots(shape.type);
+    if (slots && shape.vertexLabels) {
+      // The vertices are read off the geometry this shape finally landed on, so
+      // automatic, explicit, anchored and wrapped placement all label the same.
+      const vertices = vertexLabelSkeletons(
+        slots,
+        shape.vertexLabels,
+        geometry,
+        strokeColor,
+        data,
+        context.frame,
+      );
+      skeletons.push(...vertices.skeletons);
+      // Later shapes in this call must not be dropped over a vertex label.
+      placedBoxes.push(...vertices.boxes);
+    }
   }
 
   const elements: ExcalidrawElement[] = await toExcalidrawElements(skeletons, TOOL_NAME);

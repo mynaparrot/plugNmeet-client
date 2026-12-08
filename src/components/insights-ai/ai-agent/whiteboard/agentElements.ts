@@ -189,6 +189,10 @@ type TextElementFields = {
  * Centred and right-aligned text are left alone (a wider box would move the
  * glyphs), as is bound text, whose container sizes and centres it and whose
  * canvas already carries 20px of padding.
+ *
+ * The floor is the 40px caret box for prose but never wider than the box the
+ * element already has, so a deliberately narrow one-letter label (measured at
+ * 12px) keeps its width and its centring instead of being re-inflated.
  */
 const floorTextSize = (element: ExcalidrawElement): ExcalidrawElement => {
   const text = element as unknown as TextElementFields;
@@ -198,7 +202,7 @@ const floorTextSize = (element: ExcalidrawElement): ExcalidrawElement => {
   if (text.textAlign === 'center' || text.textAlign === 'right') {
     return element;
   }
-  const metrics = measureText(text.text, text.fontSize);
+  const metrics = measureText(text.text, text.fontSize, Math.min(element.width, 40));
   if (metrics.width <= element.width && metrics.height <= element.height) {
     return element;
   }
@@ -489,8 +493,17 @@ const glyphWidth = (char: string): number => {
   return 0.62;
 };
 
-/** Rough text box size: no canvas measuring is available outside the editor. */
-export const measureText = (text: string, fontSize: number): { width: number; height: number } => {
+/**
+ * Rough text box size: no canvas measuring is available outside the editor.
+ * `minWidth` keeps the default 40px caret box for prose; a one-letter label that
+ * has to sit next to a shape's edge passes a narrower floor, so the box hugs the
+ * glyph instead of pushing it away from the edge.
+ */
+export const measureText = (
+  text: string,
+  fontSize: number,
+  minWidth = 40,
+): { width: number; height: number } => {
   const lines = text.split('\n');
   const widest = lines.reduce(
     (max, line) =>
@@ -501,7 +514,7 @@ export const measureText = (text: string, fontSize: number): { width: number; he
     0,
   );
   return {
-    width: Math.max(40, Math.round(widest * fontSize)),
+    width: Math.max(minWidth, Math.round(widest * fontSize)),
     height: Math.max(fontSize, Math.round(lines.length * fontSize * LINE_HEIGHT)),
   };
 };

@@ -704,6 +704,13 @@ describe('text measurement and wrapping', () => {
     expect(measureText('', 20)).toEqual({ width: 40, height: 27 });
   });
 
+  it('keeps the 40px caret floor unless a caller asks for a tighter one', () => {
+    expect(measureText('A', 20)).toEqual({ width: 40, height: 27 });
+    // A one-letter corner label hugs its glyph instead of a caret box.
+    expect(measureText('A', 20, 12).width).toBe(14);
+    expect(measureText('', 20, 12).width).toBe(12);
+  });
+
   it('wraps at word boundaries and keeps the lines that were given', () => {
     const wrapped = wrapTextToWidth('one two three four', 20, 80);
 
@@ -1432,6 +1439,48 @@ describe('whiteboard_write_content', () => {
     expect(Number(text?.y)).toBe(Math.round(frame.y + 200));
   });
 
+  it('honours a measured coordinate deep in the printable canvas beside existing work', async () => {
+    const frame = getBoardFrame([]);
+    board.scene = [
+      element({
+        id: 'earlier',
+        type: 'text',
+        text: 'earlier note',
+        x: frame.x + FRAME_PADDING,
+        y: frame.y + FRAME_PADDING,
+        width: 100,
+        height: 20,
+      }),
+    ];
+
+    const result = await executeWhiteboardWriteContentTool({
+      style: 'body',
+      x: 500,
+      y: 1950,
+      blocks: [{ text: 'caption' }],
+    });
+
+    expect(result.ok).toBe(true);
+    const text = lastWritten().find((el) => el.type === 'text');
+    expect(Number(text?.x)).toBe(500);
+    expect(Number(text?.y)).toBe(1950);
+  });
+
+  it('still ignores page-relative coordinates on an empty board', async () => {
+    const frame = getBoardFrame([]);
+
+    await executeWhiteboardWriteContentTool({
+      style: 'body',
+      x: 100,
+      y: 100,
+      blocks: [{ text: 'top' }],
+    });
+
+    const text = lastWritten().find((el) => el.type === 'text');
+    expect(Number(text?.x)).toBe(frame.x + FRAME_PADDING);
+    expect(Number(text?.y)).toBe(frame.y + FRAME_PADDING);
+  });
+
   it('centres a comparison table on the board', async () => {
     const frame = getBoardFrame([]);
 
@@ -1852,6 +1901,18 @@ describe('layoutEngine placement', () => {
     const placed = resolveExplicitOrFreePlacement([], a4, size, a4.x + 200, a4.y + 300);
 
     expect(placed).toEqual({ x: a4.x + 200, y: a4.y + 300 });
+  });
+
+  it('falls back when an explicit y is beyond the printable canvas', () => {
+    const a4 = getBoardFrame([]);
+    const existing = { x: a4.x + FRAME_PADDING, y: a4.y + FRAME_PADDING, width: 200, height: 100 };
+    const beyond = a4.y + a4.height * MAX_A4_PAGES + 100;
+    const placed = resolveExplicitOrFreePlacement([existing], a4, size, a4.x + 200, beyond);
+
+    expect(placed).toEqual(resolvePlacement([existing], a4, size));
+    expect(placed.y + size.height).toBeLessThanOrEqual(
+      a4.y + a4.height * MAX_A4_PAGES - FRAME_PADDING,
+    );
   });
 
   it('stacks repeated below_element placements instead of overlapping', () => {
@@ -2501,6 +2562,592 @@ describe('whiteboard_draw_shapes', () => {
     // The box follows the target, so only the font may adapt.
     expect(shape).toMatchObject({ x: 284, y: 384, width: 152, height: 72 });
     expect((shape.label as { fontSize: number }).fontSize).toBeLessThan(20);
+  });
+
+  /** Standalone text: a vertex label, never the shape's bound Excalidraw label. */
+  const cornerLabels = (written: readonly FakeElement[]): FakeElement[] =>
+    written.filter((el) => el.type === 'text' && !el.containerId);
+
+  const overlaps = (a: FakeElement, b: FakeElement): boolean =>
+    Number(a.x) < Number(b.x) + Number(b.width) &&
+    Number(b.x) < Number(a.x) + Number(a.width) &&
+    Number(a.y) < Number(b.y) + Number(b.height) &&
+    Number(b.y) < Number(a.y) + Number(a.height);
+
+  it('labels a rectangle at its four corners in TL/TR/BR/BL order', async () => {
+    const frame = getBoardFrame([]);
+    // Something above, so the automatic slot leaves room for the top labels.
+    board.scene = [
+      element({
+        id: 'prior',
+        type: 'text',
+        text: 'prior',
+        x: frame.x + FRAME_PADDING,
+        y: frame.y + FRAME_PADDING,
+        width: 300,
+        height: 150,
+      }),
+    ];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [{ type: 'rectangle', width: 600, height: 300, vertex_labels: ['A', 'B', 'C', 'D'] }],
+    });
+
+    expect(result.ok).toBe(true);
+    const written = lastWritten();
+    // One rectangle plus one plain text per corner, and nothing else.
+    expect(written).toHaveLength(5);
+    expect(written.filter((el) => el.type === 'rectangle')).toHaveLength(1);
+    const [rect, tl, tr, br, bl] = written;
+    expect(cornerLabels(written).map((el) => el.text)).toEqual(['A', 'B', 'C', 'D']);
+
+    const left = Number(rect.x);
+    const right = left + Number(rect.width);
+    const top = Number(rect.y);
+    const bottom = top + Number(rect.height);
+    // TL above/left, TR above/right, BR below/right, BL below/left: every label
+    // sits just outside its own corner, and the two on a side line up.
+    expect(Number(tl.x)).toBeLessThan(left);
+    expect(Number(bl.x)).toBe(Number(tl.x));
+    expect(Number(tr.x)).toBe(Number(br.x));
+    for (const gap of [
+      left - Number(tl.x),
+      Number(tr.x) - right,
+      top - (Number(tl.y) + Number(tl.height)),
+      top - (Number(tr.y) + Number(tr.height)),
+      Number(br.y) - bottom,
+      Number(bl.y) - bottom,
+    ]) {
+      expect(gap).toBeGreaterThan(0);
+      expect(gap).toBeLessThanOrEqual(40);
+    }
+
+    for (const label of [tl, tr, br, bl]) {
+      // Same batch, same colour, plain unbound text, inside the canvas.
+      expect(agentBatchIdOf(label)).toBe(agentBatchIdOf(rect));
+      expect(label.strokeColor).toBe(rect.strokeColor);
+      expect(label.containerId).toBeUndefined();
+      expect(label).toMatchObject({ fontSize: 20, fontFamily: AGENT_FONT_FAMILY });
+      expect(Number(label.x)).toBeGreaterThanOrEqual(frame.x + FRAME_PADDING);
+      expect(Number(label.x) + Number(label.width)).toBeLessThanOrEqual(
+        frame.x + frame.width - FRAME_PADDING,
+      );
+      expect(Number(label.y)).toBeGreaterThanOrEqual(frame.y + FRAME_PADDING);
+    }
+
+    // The labels are part of the normal result: ids, bbox and group.
+    expect(result.elementIds).toEqual(written.map((el) => el.id));
+    expect(result.groupId).toBe(agentBatchIdOf(rect));
+    const union = unionOf(written);
+    const bbox = result.bbox as { x: number; y: number; width: number; height: number };
+    expect(bbox).toEqual({
+      x: union.x,
+      y: union.y,
+      width: union.right - union.x,
+      height: union.bottom - union.y,
+    });
+    // Taller than the rectangle alone, because the corners stick out.
+    expect(bbox.height).toBeGreaterThan(Number(rect.height));
+  });
+
+  it('labels a diamond at its top/right/bottom/left vertices', async () => {
+    const frame = getBoardFrame([]);
+    board.scene = [
+      element({
+        id: 'earlier',
+        type: 'text',
+        text: 'earlier',
+        x: frame.x + FRAME_PADDING,
+        y: frame.y + FRAME_PADDING,
+        width: 60,
+        height: 20,
+      }),
+    ];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'diamond',
+          x: 400,
+          y: 600,
+          width: 600,
+          height: 300,
+          vertex_labels: ['A', 'B', 'C', 'D'],
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    const written = lastWritten();
+    // One diamond plus one plain text per vertex, and nothing else.
+    expect(written).toHaveLength(5);
+    const [diamond, top, right, bottom, left] = written;
+    expect(diamond).toMatchObject({ type: 'diamond', x: 400, y: 600, width: 600, height: 300 });
+    expect(cornerLabels(written).map((el) => el.text)).toEqual(['A', 'B', 'C', 'D']);
+
+    const centreX = 700;
+    const centreY = 750;
+    // A sits above the top vertex and C below the bottom one, both centred on
+    // the diamond's vertical axis; B and D sit beside the two side vertices.
+    const centredOn = (label: FakeElement, axisValue: number, horizontal: boolean): number =>
+      Math.abs(
+        (horizontal
+          ? Number(label.x) + Number(label.width) / 2
+          : Number(label.y) + Number(label.height) / 2) - axisValue,
+      );
+    expect(centredOn(top, centreX, true)).toBeLessThanOrEqual(1);
+    expect(centredOn(bottom, centreX, true)).toBeLessThanOrEqual(1);
+    expect(centredOn(right, centreY, false)).toBeLessThanOrEqual(1);
+    expect(centredOn(left, centreY, false)).toBeLessThanOrEqual(1);
+    expect(Number(top.y) + Number(top.height)).toBeLessThan(600);
+    expect(Number(bottom.y)).toBeGreaterThan(900);
+    expect(Number(right.x)).toBeGreaterThan(1000);
+    expect(Number(left.x) + Number(left.width)).toBeLessThan(400);
+
+    for (const label of [top, right, bottom, left]) {
+      // Same batch, same colour, plain unbound text, inside the canvas.
+      expect(agentBatchIdOf(label)).toBe(agentBatchIdOf(diamond));
+      expect(label.strokeColor).toBe(diamond.strokeColor);
+      expect(label.containerId).toBeUndefined();
+      expect(label).toMatchObject({ fontSize: 20, fontFamily: AGENT_FONT_FAMILY });
+      expect(Number(label.x)).toBeGreaterThanOrEqual(frame.x + FRAME_PADDING);
+      expect(Number(label.x) + Number(label.width)).toBeLessThanOrEqual(
+        frame.x + frame.width - FRAME_PADDING,
+      );
+      expect(Number(label.y)).toBeGreaterThanOrEqual(frame.y + FRAME_PADDING);
+    }
+
+    // The vertex labels are part of the normal result: ids, bbox and group.
+    expect(result.elementIds).toEqual(written.map((el) => el.id));
+    expect(result.groupId).toBe(agentBatchIdOf(diamond));
+    const union = unionOf(written);
+    const bbox = result.bbox as { x: number; y: number; width: number; height: number };
+    expect(bbox).toEqual({
+      x: union.x,
+      y: union.y,
+      width: union.right - union.x,
+      height: union.bottom - union.y,
+    });
+    expect(bbox.height).toBeGreaterThan(Number(diamond.height));
+  });
+
+  it('skips blank diamond vertices and keeps the remaining slot in place', async () => {
+    const frame = getBoardFrame([]);
+    board.scene = [
+      element({
+        id: 'earlier',
+        type: 'text',
+        text: 'earlier',
+        x: frame.x + FRAME_PADDING,
+        y: frame.y + FRAME_PADDING,
+        width: 60,
+        height: 20,
+      }),
+    ];
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'diamond',
+          x: 400,
+          y: 600,
+          width: 600,
+          height: 300,
+          vertex_labels: ['', 'B', '', 'D'],
+        },
+      ],
+    });
+
+    const written = lastWritten();
+    expect(written).toHaveLength(3);
+    const [diamond, first, second] = written;
+    expect(cornerLabels(written).map((el) => el.text)).toEqual(['B', 'D']);
+    // 'B' stays right and 'D' stays left, even though their neighbours are blank.
+    expect(Number(first.x)).toBeGreaterThan(Number(diamond.x) + Number(diamond.width));
+    expect(Number(second.x) + Number(second.width)).toBeLessThan(Number(diamond.x));
+  });
+
+  it('derives diamond vertices from the geometry the shape finally landed on', async () => {
+    const frame = getBoardFrame([]);
+    board.scene = [
+      element({
+        id: 'work',
+        type: 'text',
+        text: 'work',
+        x: frame.x + FRAME_PADDING,
+        y: frame.y + FRAME_PADDING,
+        width: 80,
+        height: 20,
+      }),
+    ];
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [{ type: 'diamond', target_element_id: 'work', vertex_labels: ['A', 'B', 'C', 'D'] }],
+    });
+
+    const [diamond, top, right, bottom, left] = lastWritten();
+    // Wrapped: the diamond follows the target plus padding, not a guessed box.
+    expect(diamond).toMatchObject({
+      x: frame.x + FRAME_PADDING - 16,
+      y: frame.y + FRAME_PADDING - 16,
+      width: 112,
+      height: 52,
+    });
+    // The top and left vertices would sit outside the canvas, so they move in.
+    expect(Number(top.y)).toBe(frame.y + FRAME_PADDING);
+    expect(Number(left.x)).toBe(frame.x + FRAME_PADDING);
+    // The other two read off the wrapped box.
+    expect(Number(bottom.y)).toBeGreaterThanOrEqual(Number(diamond.y) + Number(diamond.height));
+    expect(Number(right.x)).toBeGreaterThanOrEqual(Number(diamond.x) + Number(diamond.width));
+    for (const label of [top, right, bottom, left]) {
+      expect(Number(label.y) + Number(label.height)).toBeLessThanOrEqual(
+        frame.y + frame.height * MAX_A4_PAGES - FRAME_PADDING,
+      );
+    }
+  });
+
+  it('skips blank corners and keeps the remaining slot on its own corner', async () => {
+    const frame = getBoardFrame([]);
+    board.scene = [
+      element({
+        id: 'prior',
+        type: 'text',
+        text: 'prior',
+        x: frame.x + FRAME_PADDING,
+        y: frame.y + FRAME_PADDING,
+        width: 300,
+        height: 150,
+      }),
+    ];
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [{ type: 'rectangle', width: 400, height: 200, vertex_labels: ['A', '', 'C', ''] }],
+    });
+
+    const written = lastWritten();
+    expect(written).toHaveLength(3);
+    const [rect, first, second] = written;
+    expect(cornerLabels(written).map((el) => el.text)).toEqual(['A', 'C']);
+    // 'C' stays bottom-right even though the slot before it was blank.
+    expect(Number(first.x)).toBeLessThan(Number(rect.x));
+    expect(Number(first.y) + Number(first.height)).toBeLessThanOrEqual(Number(rect.y));
+    expect(Number(second.x)).toBeGreaterThan(Number(rect.x) + Number(rect.width));
+    expect(Number(second.y)).toBeGreaterThan(Number(rect.y) + Number(rect.height));
+  });
+
+  it('keeps only the first four vertex slots', async () => {
+    for (const type of ['rectangle', 'diamond']) {
+      board.controller.applyExternalElements.mockClear();
+      await executeWhiteboardDrawShapesTool({
+        shapes: [{ type, vertex_labels: ['A', 'B', 'C', 'D', 'E'] }],
+      });
+
+      expect(cornerLabels(lastWritten()).map((el) => el.text)).toEqual(['A', 'B', 'C', 'D']);
+    }
+  });
+
+  it('never fails a valid shape because vertex_labels is malformed', async () => {
+    const malformed = ['ABCD', 42, [], ['', '', '', ''], { tl: 'A' }, null];
+    for (const type of ['rectangle', 'diamond']) {
+      for (const vertexLabels of malformed) {
+        board.controller.applyExternalElements.mockClear();
+        const result = await executeWhiteboardDrawShapesTool({
+          shapes: [{ type, width: 300, height: 150, vertex_labels: vertexLabels }],
+        });
+
+        expect(result.ok).toBe(true);
+        const written = lastWritten();
+        expect(written).toHaveLength(1);
+        expect(written[0]).toMatchObject({ type, width: 300, height: 150 });
+      }
+    }
+
+    // A malformed entry only costs that one vertex.
+    board.controller.applyExternalElements.mockClear();
+    await executeWhiteboardDrawShapesTool({
+      shapes: [{ type: 'diamond', vertex_labels: ['A', 7, {}, null] }],
+    });
+    expect(cornerLabels(lastWritten()).map((el) => el.text)).toEqual(['A']);
+  });
+
+  it('never puts vertex text on a shape without vertex slots', async () => {
+    for (const type of ['ellipse', 'line', 'arrow']) {
+      board.controller.applyExternalElements.mockClear();
+      await executeWhiteboardDrawShapesTool({
+        shapes: [{ type, vertex_labels: ['A', 'B', 'C', 'D'] }],
+      });
+
+      const written = lastWritten();
+      expect(written).toHaveLength(1);
+      expect(written[0].type).toBe(type);
+    }
+  });
+
+  it('keeps a one-letter vertex label narrow instead of re-inflating it to 40px', async () => {
+    const frame = getBoardFrame([]);
+    board.scene = [
+      element({
+        id: 'earlier',
+        type: 'text',
+        text: 'earlier',
+        x: frame.x + FRAME_PADDING,
+        y: frame.y + FRAME_PADDING,
+        width: 60,
+        height: 20,
+      }),
+    ];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'rectangle',
+          x: 400,
+          y: 600,
+          width: 600,
+          height: 300,
+          vertex_labels: ['A', 'B', 'C', 'D'],
+        },
+        {
+          type: 'diamond',
+          x: 400,
+          y: 1000,
+          width: 600,
+          height: 300,
+          vertex_labels: ['A', 'B', 'C', 'D'],
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    const written = lastWritten();
+    const labels = cornerLabels(written);
+    const narrow = measureText('A', 20, 12);
+    expect(labels).toHaveLength(8);
+    for (const label of labels) {
+      // The 12px floor of the label survives conversion: no 40px caret box.
+      expect(Number(label.width)).toBe(narrow.width);
+      expect(Number(label.width)).toBeLessThan(40);
+      expect(Number(label.height)).toBe(narrow.height);
+    }
+
+    // A re-inflated box would push the glyph off-centre; the top diamond label
+    // still sits on the diamond's vertical axis, and the rectangle corners keep
+    // their TL/TR/BR/BL alignment.
+    const diamond = written.find((el) => el.type === 'diamond') as FakeElement;
+    const top = labels[4];
+    expect(
+      Math.abs(Number(top.x) + Number(top.width) / 2 - (Number(diamond.x) + 300)),
+    ).toBeLessThanOrEqual(1);
+    const [tl, tr, br, bl] = labels;
+    expect(Number(tl.x)).toBe(400 - 6 - narrow.width);
+    expect(Number(bl.x)).toBe(Number(tl.x));
+    expect(Number(tr.x)).toBe(1000 + 6);
+    expect(Number(br.x)).toBe(Number(tr.x));
+  });
+
+  it('floors a label clipped by fallback font measurement without inflating it', async () => {
+    shrinkText.value = true;
+    const frame = getBoardFrame([]);
+    board.scene = [
+      element({
+        id: 'earlier',
+        type: 'text',
+        text: 'earlier',
+        x: frame.x + FRAME_PADDING,
+        y: frame.y + FRAME_PADDING,
+        width: 60,
+        height: 20,
+      }),
+    ];
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'diamond',
+          x: 400,
+          y: 600,
+          width: 600,
+          height: 300,
+          vertex_labels: ['A', 'B', 'C', 'D'],
+        },
+      ],
+    });
+
+    const [diamond, top, right, bottom, left] = lastWritten();
+    const narrow = measureText('A', 20, 12);
+    for (const label of [top, right, bottom, left]) {
+      // The narrower fallback measurement is widened back to the real glyphs…
+      expect(Number(label.width)).toBe(narrow.width);
+      // …and not to the 40px prose caret box.
+      expect(Number(label.width)).toBeLessThan(40);
+    }
+    // The top and bottom labels stay on the diamond's vertical axis, which a
+    // re-inflated box (left-aligned text grows right) would have broken.
+    const centreX = Number(diamond.x) + Number(diamond.width) / 2;
+    expect(Math.abs(Number(top.x) + Number(top.width) / 2 - centreX)).toBeLessThanOrEqual(1);
+    expect(Math.abs(Number(bottom.x) + Number(bottom.width) / 2 - centreX)).toBeLessThanOrEqual(1);
+  });
+
+  it('clamps corner labels inside the canvas instead of moving the rectangle', async () => {
+    const frame = getBoardFrame([]);
+    board.scene = [
+      element({
+        id: 'corner-work',
+        type: 'text',
+        text: 'work',
+        x: frame.x + FRAME_PADDING,
+        y: frame.y + FRAME_PADDING,
+        width: 80,
+        height: 20,
+      }),
+    ];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'rectangle',
+          target_element_id: 'corner-work',
+          width: 200,
+          height: 100,
+          vertex_labels: ['A', 'B', 'C', 'D'],
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    const [rect, ...labels] = lastWritten();
+    // The wrapped rectangle stays where the target is; only the labels move in.
+    expect(rect).toMatchObject({
+      x: frame.x + FRAME_PADDING - 16,
+      y: frame.y + FRAME_PADDING - 16,
+    });
+    expect(labels).toHaveLength(4);
+    for (const label of labels) {
+      expect(Number(label.x)).toBeGreaterThanOrEqual(frame.x + FRAME_PADDING);
+      expect(Number(label.x) + Number(label.width)).toBeLessThanOrEqual(
+        frame.x + frame.width - FRAME_PADDING,
+      );
+      expect(Number(label.y)).toBeGreaterThanOrEqual(frame.y + FRAME_PADDING);
+      expect(Number(label.y) + Number(label.height)).toBeLessThanOrEqual(
+        frame.y + frame.height * MAX_A4_PAGES - FRAME_PADDING,
+      );
+    }
+    // The top corners sit on the canvas' top padding line.
+    expect(Number(labels[0].y)).toBe(frame.y + FRAME_PADDING);
+  });
+
+  it('derives the corners from an explicitly placed rectangle', async () => {
+    const frame = getBoardFrame([]);
+    board.scene = [
+      element({
+        id: 'earlier',
+        type: 'text',
+        text: 'earlier',
+        x: frame.x + FRAME_PADDING,
+        y: frame.y + FRAME_PADDING,
+        width: 60,
+        height: 20,
+      }),
+    ];
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'rectangle',
+          x: 400,
+          y: 600,
+          width: 600,
+          height: 300,
+          vertex_labels: ['A', 'B', 'C', 'D'],
+        },
+      ],
+    });
+
+    const [rect, tl, tr, br, bl] = lastWritten();
+    expect(rect).toMatchObject({ x: 400, y: 600, width: 600, height: 300 });
+    // The corners follow the coordinates the rectangle actually landed on.
+    expect(Number(tl.x)).toBeLessThan(400);
+    expect(Number(bl.x)).toBe(Number(tl.x));
+    expect(Number(tr.x)).toBe(Number(br.x));
+    expect(Number(tr.x)).toBeGreaterThan(1000);
+    for (const gap of [
+      600 - (Number(tl.y) + Number(tl.height)),
+      600 - (Number(tr.y) + Number(tr.height)),
+      Number(br.y) - 900,
+      Number(bl.y) - 900,
+    ]) {
+      expect(gap).toBeGreaterThan(0);
+      expect(gap).toBeLessThanOrEqual(12);
+    }
+  });
+
+  it('keeps the centred label beside the corner labels', async () => {
+    await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'rectangle',
+          width: 600,
+          height: 300,
+          label: 'Rect',
+          vertex_labels: ['A', 'B', 'C', 'D'],
+        },
+      ],
+    });
+
+    const written = lastWritten();
+    // 1 rectangle + 1 bound centred label + 4 plain corner labels.
+    expect(written).toHaveLength(6);
+    const rect = written.find((el) => el.type === 'rectangle');
+    expect(rect?.label).toMatchObject({ text: 'Rect' });
+    expect(
+      written.filter((el) => el.type === 'text' && el.containerId).map((el) => el.text),
+    ).toEqual(['Rect']);
+    expect(cornerLabels(written).map((el) => el.text)).toEqual(['A', 'B', 'C', 'D']);
+  });
+
+  it('reserves the corner labels so a later shape in the same call keeps clear', async () => {
+    const frame = getBoardFrame([]);
+    board.scene = [
+      element({
+        id: 'earlier',
+        type: 'text',
+        text: 'earlier',
+        x: frame.x + FRAME_PADDING,
+        y: frame.y + FRAME_PADDING,
+        width: 60,
+        height: 20,
+      }),
+    ];
+
+    const later = { type: 'rectangle', x: 1060, y: 570, width: 60, height: 40 };
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'rectangle',
+          x: 400,
+          y: 600,
+          width: 600,
+          height: 300,
+          vertex_labels: ['A', 'B', 'C', 'D'],
+        },
+        later,
+      ],
+    });
+    const written = lastWritten();
+    const placed = written[written.length - 1];
+    // Clear of the rectangle either way, but it would sit on the top-right label.
+    expect(overlaps(placed, written[0])).toBe(false);
+    for (const label of cornerLabels(written)) {
+      expect(overlaps(placed, label)).toBe(false);
+    }
+
+    // Without corner labels the same guess is free, so it was the labels.
+    board.controller.applyExternalElements.mockClear();
+    await executeWhiteboardDrawShapesTool({
+      shapes: [{ type: 'rectangle', x: 400, y: 600, width: 600, height: 300 }, later],
+    });
+    expect(lastWritten()[1]).toMatchObject({ x: 1060, y: 570 });
   });
 });
 
