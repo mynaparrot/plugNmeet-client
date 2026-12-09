@@ -214,6 +214,53 @@
     await navigator.clipboard.writeText(text);
   }
 
+  // Opens collapsed sections and activates the tab holding the first invalid field,
+  // so reportValidity() can focus it.
+  function revealInvalidFields(form) {
+    const invalid = form.querySelector(':invalid');
+    if (!invalid) return;
+    const details = invalid.closest('details');
+    if (details && !details.open) details.open = true;
+    const panel = invalid.closest('[role="tabpanel"]');
+    const tab = panel && document.querySelector('[role="tab"][aria-controls="' + panel.id + '"]');
+    if (tab) tab.click();
+    if (typeof invalid.focus === 'function') invalid.focus({ preventScroll: true });
+  }
+
+  function initTabs(root) {
+    if (!root) return;
+    const tabs = Array.from(root.querySelectorAll('[role="tab"]'));
+    if (!tabs.length) return;
+
+    const activate = (selected, moveFocus) => {
+      tabs.forEach((tab) => {
+        const isSelected = tab === selected;
+        tab.setAttribute('aria-selected', String(isSelected));
+        tab.tabIndex = isSelected ? 0 : -1;
+        const panel = $(tab.getAttribute('aria-controls'));
+        if (panel) panel.hidden = !isSelected;
+      });
+      if (moveFocus) selected.focus();
+    };
+
+    tabs.forEach((tab, index) => {
+      tab.addEventListener('click', () => activate(tab, false));
+      tab.addEventListener('keydown', (event) => {
+        let next = null;
+        if (event.key === 'ArrowRight') next = tabs[(index + 1) % tabs.length];
+        else if (event.key === 'ArrowLeft') next = tabs[(index - 1 + tabs.length) % tabs.length];
+        else if (event.key === 'Home') next = tabs[0];
+        else if (event.key === 'End') next = tabs[tabs.length - 1];
+        if (!next) return;
+        event.preventDefault();
+        activate(next, true);
+      });
+    });
+
+    root.classList.add('is-ready');
+    activate(tabs.find((tab) => tab.getAttribute('aria-selected') === 'true') || tabs[0], false);
+  }
+
   function initStandard() {
     const form = $('loginForm');
     const statusBox = $('status');
@@ -424,6 +471,7 @@
       event.preventDefault();
 
       if (!form.checkValidity()) {
+        revealInvalidFields(form);
         form.reportValidity();
         showStatus('error', 'Please complete the required fields.');
         return;
@@ -581,6 +629,7 @@
     let API_KEY = '';
     let API_SECRET = '';
     let previewTimer = 0;
+    let promptBaseline = $('system_prompt').value;
 
     const toUrl = window.location.href
       .replace(/[?#].*$/, '')
@@ -1033,6 +1082,7 @@
       event.preventDefault();
 
       if (!form.checkValidity()) {
+        revealInvalidFields(form);
         form.reportValidity();
         showStatus('error', 'Please complete the required fields.');
         return;
@@ -1091,6 +1141,7 @@
 
     document.getElementById('user_id').value = Date.now();
     document.getElementById('name').value = 'user-' + Math.floor(Math.random() * 100);
+    initTabs(document.querySelector('[data-tabs]'));
     syncSpeakingRate();
     syncRoomMode();
     syncWebFetch();
@@ -1146,9 +1197,16 @@
       btn.addEventListener('click', () => {
         const preset = PRESETS[btn.dataset.preset];
         if (!preset) return;
+        if (
+          $('system_prompt').value.trim() !== promptBaseline.trim() &&
+          !window.confirm('Replace the edited system prompt with the "' + preset.name + '" preset?')
+        ) {
+          return;
+        }
         $('agent_display_name').value = preset.name;
         $('topic').value = preset.topic;
         $('system_prompt').value = preset.prompt;
+        promptBaseline = preset.prompt;
         $('allowed_subtopics').value = preset.subtopics || '';
         $('forbidden_topics').value = preset.forbidden || '';
         $('target_lang').value = preset.target_lang || '';
@@ -1160,8 +1218,12 @@
         $('min_participant_exercises').value = rules.min_participant_exercises || 0;
         $('required_milestones').value = rules.required_milestones || '';
         $('hero-agent-name').textContent = preset.name;
-        document.querySelectorAll('[data-preset]').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('[data-preset]').forEach((b) => {
+          b.classList.remove('active');
+          b.setAttribute('aria-pressed', 'false');
+        });
         btn.classList.add('active');
+        btn.setAttribute('aria-pressed', 'true');
         updatePreview();
       });
     });
@@ -1242,7 +1304,11 @@
         $('toggle-secret').textContent = 'Show';
         $('name').value = 'user-' + Math.floor(Math.random() * 100);
         $('user_id').value = Date.now();
-        document.querySelectorAll('[data-preset]').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('[data-preset]').forEach((b) => {
+          b.classList.remove('active');
+          b.setAttribute('aria-pressed', 'false');
+        });
+        promptBaseline = $('system_prompt').value;
         $('hero-agent-name').textContent = $('agent_display_name').value.trim() || 'AI Assistant';
         syncRoomMode();
         resetKnowledgeUrls();

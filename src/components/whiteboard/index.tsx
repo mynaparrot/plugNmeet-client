@@ -68,7 +68,10 @@ import {
   type OfficePageLoad,
 } from './helpers/navigationQueue';
 import { getNatsConn } from '../../helpers/nats';
-import { isAIAgentSessionRoom } from '../../helpers/aiAgentSession';
+import {
+  isAIAgentSessionExportParticipant,
+  isAIAgentSessionRoom,
+} from '../../helpers/aiAgentSession';
 import {
   A4_VIEWPORT_PADDING_LEFT,
   A4_VIEWPORT_PADDING_TOP,
@@ -122,6 +125,14 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
   const isAiAgentSession = useAppSelector((state) =>
     isAIAgentSessionRoom(state.session.currentRoom.metadata),
   );
+  // The agent is the presenter of a 1-on-1 AI agent session room, so its human
+  // participant stands in for it to export the PDF.
+  const isAgenticExportParticipant = useAppSelector((state) =>
+    isAIAgentSessionExportParticipant(
+      state.session.currentRoom.metadata,
+      state.session.currentUser?.userId,
+    ),
+  );
   // State and Refs
   const [excalidrawAPI, setExcalidrawAPI] = useState<ExcalidrawImperativeAPI | null>(null);
   const [isFollowing, setIsFollowing] = useState(true);
@@ -160,6 +171,10 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
     if (typeof currentUserLock === 'boolean') return !currentUserLock;
     return !(defaultRoomLock ?? true);
   }, [isPresenter, isRecorder, currentUserLock, defaultRoomLock]);
+
+  // Exporting the whole board as PDF is the presenter's job, except in a 1-on-1
+  // AI agent session room where its human participant does it for the agent.
+  const canExportPdf = !!isPresenter || isAgenticExportParticipant;
 
   // An agent unlocking the board for the participant is worth announcing.
   const wasCanEdit = usePrevious(canEdit);
@@ -883,25 +898,21 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
       role="region"
       aria-label={t('whiteboard.whiteboard-area').toString()}
     >
-      {isPresenter && excalidrawAPI && (
-        <>
-          {isOpenManageFilesUI && (
-            <ManageOfficeFilesModal
-              roomId={roomId}
-              excalidrawAPI={excalidrawAPI}
-              onClose={() => setIsOpenManageFilesUI(false)}
-              isOpen={isOpenManageFilesUI}
-              showSwitchingWarning={showSwitchingWarning}
-            />
-          )}
-          {isOpenExportPdfUI && (
-            <ExportPDFModal
-              excalidrawAPI={excalidrawAPI}
-              onClose={() => setIsOpenExportPdfUI(false)}
-              isOpen={isOpenExportPdfUI}
-            />
-          )}
-        </>
+      {isPresenter && excalidrawAPI && isOpenManageFilesUI && (
+        <ManageOfficeFilesModal
+          roomId={roomId}
+          excalidrawAPI={excalidrawAPI}
+          onClose={() => setIsOpenManageFilesUI(false)}
+          isOpen={isOpenManageFilesUI}
+          showSwitchingWarning={showSwitchingWarning}
+        />
+      )}
+      {canExportPdf && excalidrawAPI && isOpenExportPdfUI && (
+        <ExportPDFModal
+          excalidrawAPI={excalidrawAPI}
+          onClose={() => setIsOpenExportPdfUI(false)}
+          isOpen={isOpenExportPdfUI}
+        />
       )}
       <div
         dir="ltr"
@@ -941,18 +952,20 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
         >
           <MainMenu>
             <MainMenu.DefaultItems.SaveAsImage />
+            {canExportPdf && excalidrawAPI && (
+              <button
+                type="button"
+                className="radix-menu-item dropdown-menu-item dropdown-menu-item-base focus-ring"
+                onClick={() => setIsOpenExportPdfUI(true)}
+              >
+                <div className="dropdown-menu-item__icon">
+                  <PdfIcon className="w-[13px] h-[13px]" />
+                </div>
+                <div className="dropdown-menu-item__text">{t('whiteboard.export-pdf-title')}</div>
+              </button>
+            )}
             {isPresenter && excalidrawAPI && (
               <>
-                <button
-                  type="button"
-                  className="radix-menu-item dropdown-menu-item dropdown-menu-item-base focus-ring"
-                  onClick={() => setIsOpenExportPdfUI(true)}
-                >
-                  <div className="dropdown-menu-item__icon">
-                    <PdfIcon className="w-[13px] h-[13px]" />
-                  </div>
-                  <div className="dropdown-menu-item__text">{t('whiteboard.export-pdf-title')}</div>
-                </button>
                 <button
                   type="button"
                   className="radix-menu-item dropdown-menu-item dropdown-menu-item-base focus-ring"

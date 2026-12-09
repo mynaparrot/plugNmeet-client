@@ -36,6 +36,8 @@ import { getBlockNoteDictionary, getContrastTextColor, getUserColor } from './he
 
 export interface NotepadEditorHandle {
   exportMarkdown: () => void;
+  /** HTML snapshot of the current document, for the PDF/DOCX export. */
+  getExportHTML: () => string;
 }
 
 interface INotepadEditorProps {
@@ -186,7 +188,15 @@ const NotepadEditor = forwardRef<NotepadEditorHandle, INotepadEditorProps>(
       URL.revokeObjectURL(url);
     }, [editor]);
 
-    useImperativeHandle(ref, () => ({ exportMarkdown }), [exportMarkdown]);
+    const getExportHTML = useCallback(() => {
+      const blocks = editor.document;
+      return editor.blocksToFullHTML(blocks);
+    }, [editor]);
+
+    useImperativeHandle(ref, () => ({ exportMarkdown, getExportHTML }), [
+      exportMarkdown,
+      getExportHTML,
+    ]);
 
     return (
       <div

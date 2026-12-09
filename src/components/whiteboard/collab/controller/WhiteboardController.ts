@@ -40,6 +40,7 @@ import {
   isUserRecorder,
   uint8ToBase64,
 } from '../../../../helpers/utils';
+import { isAIAgentSessionExportParticipant } from '../../../../helpers/aiAgentSession';
 import type { IParticipant } from '../../../../store/slices/interfaces/participant';
 import type {
   WhiteboardBounds,
@@ -1195,8 +1196,19 @@ export class WhiteboardController {
     }
   };
 
+  /**
+   * Who may pull page snapshots from the room: the presenter, or the human
+   * participant of a 1-on-1 AI agent session room, whose presenter is the agent.
+   * It is a read-only fetch, so nothing here touches the save path.
+   */
+  private canBackfillPages = (): boolean => {
+    if (this.isCurrentUserPresenter()) return true;
+    const { currentRoom, currentUser } = store.getState().session;
+    return isAIAgentSessionExportParticipant(currentRoom.metadata, currentUser?.userId);
+  };
+
   backfillMissingPages = async () => {
-    if (!this.isCurrentUserPresenter() || !this.fileId) return;
+    if (!this.canBackfillPages() || !this.fileId) return;
     const fileId = this.fileId;
     const totalPages = store.getState().whiteboard.totalPages;
     if (!Number.isInteger(totalPages) || totalPages <= 0) return;
