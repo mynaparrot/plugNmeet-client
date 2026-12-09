@@ -64,8 +64,9 @@ const NotepadExportMenu = ({ editorRef, exportMode, canHandoff }: NotepadExportM
       exportInFlight.current = true;
       setIsExporting(true);
       // Opened inside the click handler so the browser still allows the later
-      // navigation. Only a 1-on-1 session downloads directly; a normal room gets
-      // the file link in its public chat.
+      // navigation. Only a 1-on-1 session downloads directly, and the server
+      // sends its chat message to that user only; a normal room gets the file
+      // link in its public chat without a download.
       const downloadTab = exportMode === 'direct' ? openPendingDownloadTab() : null;
       const toastId = toast.loading(t('footer.modal.notepad-export-pending').toString(), {
         closeButton: false,

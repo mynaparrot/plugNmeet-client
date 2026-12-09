@@ -11,8 +11,9 @@ export type NotepadExportType = 'pdf' | 'docx';
 
 /**
  * How an export reaches its user. `room` lets the server publish the file in the
- * public chat, `direct` only hands it to the exporting user, and `none` keeps the
- * notepad at Markdown. Mirrors b-server's `CanExportNotepad`.
+ * public chat, `direct` downloads it in the exporting user's browser while the
+ * server sends the chat message only to that user, and `none` keeps the notepad
+ * at Markdown. Mirrors b-server's `CanExportNotepad`.
  */
 export type NotepadExportMode = 'room' | 'direct' | 'none';
 

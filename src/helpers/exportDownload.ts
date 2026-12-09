@@ -1,6 +1,6 @@
 /**
- * Delivery helpers for exports handed straight to the browser instead of being
- * published to the room chat (AI agent sessions).
+ * Delivery helpers for exports handed straight to the browser (AI agent
+ * sessions), where the server also sends the chat message to that user only.
  */
 
 /** Absolute download URL for a b-server uploaded file; same convention as chat. */
