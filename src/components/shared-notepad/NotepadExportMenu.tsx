@@ -77,14 +77,10 @@ const NotepadExportMenu = ({ editorRef, exportMode, canHandoff }: NotepadExportM
         });
 
         if (result.ok) {
-          // A normal room gets the file in its public chat, an agent session room
-          // only in the chat of this participant.
+          // Every export reaches only this participant's own chat, whatever the
+          // room type; sharing the link further stays a manual action.
           toast.update(toastId, {
-            render: t(
-              exportMode === 'agentic'
-                ? 'footer.modal.notepad-export-shared-with-you'
-                : 'footer.modal.notepad-export-shared-in-chat',
-            ).toString(),
+            render: t('footer.modal.notepad-export-shared-with-you').toString(),
             type: 'success',
             isLoading: false,
             autoClose: 6000,

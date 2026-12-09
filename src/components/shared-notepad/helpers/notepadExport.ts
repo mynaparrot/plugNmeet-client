@@ -11,9 +11,9 @@ export type NotepadExportType = 'pdf' | 'docx';
 /**
  * How an export reaches its user. `room` lets an admin who is also the presenter
  * export in a normal room, `agentic` lets the human participant of a 1-on-1 AI
- * agent session room export, and `none` keeps the notepad at Markdown. A normal
- * room shares the file in its public chat, an agent session room only in the chat
- * of the exporting participant. Mirrors b-server's `CanExportNotepad`.
+ * agent session room export, and `none` keeps the notepad at Markdown. Every
+ * export shares the file link only in the chat of the exporting participant.
+ * Mirrors b-server's `CanExportNotepad`.
  */
 export type NotepadExportMode = 'room' | 'agentic' | 'none';
 

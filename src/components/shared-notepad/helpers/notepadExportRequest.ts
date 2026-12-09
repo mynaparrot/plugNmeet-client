@@ -23,8 +23,7 @@ export interface NotepadExportRequest {
 
 /**
  * Sends the prepared notepad HTML to b-server, which registers the rendered file
- * and shares its link in the room wide public chat of a normal room, or only in
- * the chat of the requesting participant of a 1-on-1 AI agent session room.
+ * and shares its link only in the chat of the requesting participant.
  */
 export const exportNotepadDocument = async (
   params: NotepadExportRequest,
