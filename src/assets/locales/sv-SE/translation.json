@@ -591,6 +591,18 @@
       "export-notepad": "Exportera Markdown",
       "notepad-side-panel": "Dock to side panel",
       "notepad-floating": "Floating window",
+      "notepad-export-menu": "Export notepad",
+      "notepad-export-pdf": "Export PDF",
+      "notepad-export-docx": "Export DOCX",
+      "notepad-export-pending": "Preparing the notepad export...",
+      "notepad-export-success": "The notepad was exported and is downloading.",
+      "notepad-export-shared-in-chat": "Notepad link shared in the public chat",
+      "notepad-export-error": "The notepad could not be exported. Please try again.",
+      "notepad-export-image-warning": "Some images could not be included in the export and were replaced by a placeholder.",
+      "notepad-export-image-placeholder": "image not included",
+      "notepad-handoff-to-whiteboard": "Add to whiteboard",
+      "notepad-handoff-pending": "Adding the notepad to the whiteboard...",
+      "notepad-handoff-success": "The notepad was added to the whiteboard files list.",
       "chose-virtual-bg": "Välj bakgrund"
     }
   },
@@ -1178,7 +1190,8 @@
       "unexpected": "Något gick fel. Försök igen.",
       "upload-in-progress": "Another whiteboard file upload is already in progress for this room.",
       "invalid-document-link": "The document link is not a valid URL.",
-      "conversion-failed": "The file could not be converted."
+      "conversion-failed": "The file could not be converted.",
+      "notepad-export-not-allowed": "You are not allowed to export the shared notepad."
     },
     "notifications": {
       "conversion-started": "Filen konverteras. Den blir tillgänglig i whiteboardens fillista när den är klar."
