@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AIAgentSessionMode } from 'plugnmeet-protocol-js';
 
 import type { ICurrentUser, IRoomMetadata } from '../../../store/slices/interfaces/session';
@@ -6,6 +6,7 @@ import {
   buildNotepadExportFileName,
   canHandoffNotepadToWhiteboard,
   classifyNotepadImageSrc,
+  fetchNotepadImageAsDataUrl,
   getNotepadExportMode,
   toNotepadExportResult,
   toNotepadHandoffResult,
@@ -154,23 +155,91 @@ describe('classifyNotepadImageSrc', () => {
     expect(classifyNotepadImageSrc('download/uploadedFile/room-1/a.png', policy)).toBe('fetchable');
   });
 
-  it('rejects remote and non-http images so no third party is contacted', () => {
-    expect(classifyNotepadImageSrc('https://cdn.example.net/chart.png', policy)).toBe('external');
-    expect(classifyNotepadImageSrc('http://server.example.com/a.png', policy)).toBe('external');
-    expect(classifyNotepadImageSrc('javascript:alert(1)', policy)).toBe('external');
-    expect(classifyNotepadImageSrc('', policy)).toBe('external');
+  it('offers any remote http(s) image to the browser, whatever its origin', () => {
+    expect(classifyNotepadImageSrc('https://cdn.example.net/chart.png', policy)).toBe('fetchable');
+    expect(classifyNotepadImageSrc('http://server.example.com/a.png', policy)).toBe('fetchable');
   });
 
-  it('treats the server origin as remote when none is configured', () => {
+  it('offers a server image even when no server origin is configured', () => {
     expect(
       classifyNotepadImageSrc('https://server.example.com/download/uploadedFile/a.png', {
         pageOrigin: 'https://meet.example.com',
       }),
-    ).toBe('external');
+    ).toBe('fetchable');
+  });
+
+  it('rejects empty and non-http sources', () => {
+    expect(classifyNotepadImageSrc('javascript:alert(1)', policy)).toBe('external');
+    expect(classifyNotepadImageSrc('', policy)).toBe('external');
   });
 
   it('survives a malformed origin in the policy', () => {
     expect(classifyNotepadImageSrc('/a.png', { pageOrigin: 'not a url' })).toBe('external');
+  });
+});
+
+/** The test environment has no FileReader; only its data URL result matters here. */
+class FakeFileReader {
+  onload: (() => void) | null = null;
+  onerror: ((error: unknown) => void) | null = null;
+  result: string | null = null;
+
+  readAsDataURL() {
+    this.result = 'data:image/png;base64,AA==';
+    queueMicrotask(() => this.onload?.());
+  }
+}
+
+describe('fetchNotepadImageAsDataUrl', () => {
+  const pngBlob = () => new Blob([new Uint8Array([1])], { type: 'image/png' });
+
+  const fetchLike = (impl: () => Promise<unknown>) => {
+    const mock = vi.fn(impl);
+    return { mock, fetchImpl: mock as unknown as typeof fetch };
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal('FileReader', FakeFileReader);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('fetches a remote image without credentials or referrer and inlines it', async () => {
+    const { mock, fetchImpl } = fetchLike(async () => ({ ok: true, blob: async () => pngBlob() }));
+
+    expect(await fetchNotepadImageAsDataUrl('https://cdn.example.net/chart.png', fetchImpl)).toBe(
+      'data:image/png;base64,AA==',
+    );
+    expect(mock).toHaveBeenCalledWith('https://cdn.example.net/chart.png', {
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+    });
+  });
+
+  it('gives up on a failed request, a refused CORS read, or a non-image body', async () => {
+    const notOk = fetchLike(async () => ({ ok: false, blob: async () => pngBlob() }));
+    const blocked = fetchLike(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    const wrongMime = fetchLike(async () => ({
+      ok: true,
+      blob: async () => new Blob(['<b>x</b>'], { type: 'text/html' }),
+    }));
+    const unsupportedImage = fetchLike(async () => ({
+      ok: true,
+      blob: async () => new Blob(['<svg/>'], { type: 'image/svg+xml' }),
+    }));
+
+    expect(await fetchNotepadImageAsDataUrl('https://x.test/a.png', notOk.fetchImpl)).toBeNull();
+    expect(await fetchNotepadImageAsDataUrl('https://x.test/a.png', blocked.fetchImpl)).toBeNull();
+    expect(
+      await fetchNotepadImageAsDataUrl('https://x.test/a.png', wrongMime.fetchImpl),
+    ).toBeNull();
+    expect(
+      await fetchNotepadImageAsDataUrl('https://x.test/a.svg', unsupportedImage.fetchImpl),
+    ).toBeNull();
   });
 });
 

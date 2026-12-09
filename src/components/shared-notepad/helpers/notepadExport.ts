@@ -101,8 +101,14 @@ const readBlobAsDataUrl = (blob: Blob): Promise<string> =>
     reader.readAsDataURL(blob);
   });
 
-/** Reads an HTTP(S) or blob image into a data URL; null when it cannot be embedded. */
-const toDataUrl = async (src: string, fetchImpl: typeof fetch): Promise<string | null> => {
+/**
+ * Reads an HTTP(S) or blob image into a data URL; null when it cannot be embedded,
+ * i.e. a CORS/network failure, a non-OK response, or a non-image body.
+ */
+export const fetchNotepadImageAsDataUrl = async (
+  src: string,
+  fetchImpl: typeof fetch,
+): Promise<string | null> => {
   try {
     const res = await fetchImpl(src, {
       credentials: 'omit',
@@ -154,7 +160,7 @@ export const prepareNotepadExportHTML = async (
       continue;
     }
 
-    const dataUrl = kind === 'fetchable' ? await toDataUrl(src, fetchImpl) : null;
+    const dataUrl = kind === 'fetchable' ? await fetchNotepadImageAsDataUrl(src, fetchImpl) : null;
     if (dataUrl) {
       image.setAttribute('src', dataUrl);
       continue;
