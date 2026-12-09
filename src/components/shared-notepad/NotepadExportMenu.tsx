@@ -13,11 +13,7 @@ import {
   type NotepadExportMode,
   type NotepadExportType,
 } from './helpers/notepadExport';
-import {
-  exportNotepadDocument,
-  getNotepadServerUrl,
-  handoffNotepadToWhiteboard,
-} from './helpers/notepadExportRequest';
+import { exportNotepadDocument, handoffNotepadToWhiteboard } from './helpers/notepadExportRequest';
 
 const MENU_ITEM_CLASS =
   'h-7 cursor-pointer w-full flex items-center hover:bg-Gray-50 dark:hover:bg-dark-secondary2 text-sm gap-2 leading-none font-medium text-Gray-950 dark:text-white px-2 3xl:px-3 rounded-lg transition-all duration-300 relative disabled:opacity-50 disabled:cursor-wait';
@@ -44,7 +40,6 @@ const NotepadExportMenu = ({ editorRef, exportMode, canHandoff }: NotepadExportM
     async (html: string): Promise<string> => {
       const prepared = await prepareNotepadExportHTML(html, {
         pageOrigin: window.location.origin,
-        serverUrl: getNotepadServerUrl(),
         placeholderLabel: t('footer.modal.notepad-export-image-placeholder').toString(),
       });
       if (prepared.unavailableImages > 0) {

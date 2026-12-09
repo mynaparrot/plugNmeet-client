@@ -35,7 +35,6 @@ export const buildNotepadExportFileName = (now: number = Date.now()): string =>
 export interface NotepadImagePolicy {
   /** Origin of the meeting UI; relative image URLs resolve against it. */
   pageOrigin: string;
-  /** plugNmeet server root, which may live on another origin than the UI. */
   serverUrl?: string;
 }
 
@@ -54,16 +53,9 @@ const originOf = (url?: string): string | undefined => {
   }
 };
 
-const fetchableOrigins = (policy: NotepadImagePolicy): string[] =>
-  [originOf(policy.pageOrigin), originOf(policy.serverUrl)].filter(
-    (origin): origin is string => !!origin,
-  );
-
 /**
- * Decides whether an `<img src>` of the notepad may be embedded into the export
- * payload. Only same-origin (UI or plugNmeet server) and blob images can be read
- * into a data URL; anything else is left to the caller to replace, so no remote
- * URL ever reaches the backend or a third party.
+ * Embedded images pass through, HTTP(S)/blob images are fetched by the browser into data
+ * URLs, and unsupported sources become placeholders; only data URLs are sent to the backend.
  */
 export const classifyNotepadImageSrc = (
   src: string,
@@ -89,7 +81,7 @@ export const classifyNotepadImageSrc = (
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     return 'external';
   }
-  return fetchableOrigins(policy).includes(url.origin) ? 'fetchable' : 'external';
+  return 'fetchable';
 };
 
 export const toNotepadImagePlaceholder = (
@@ -108,10 +100,13 @@ const readBlobAsDataUrl = (blob: Blob): Promise<string> =>
     reader.readAsDataURL(blob);
   });
 
-/** Reads a same-origin image into a data URL; null when it cannot be embedded. */
+/** Reads an HTTP(S) or blob image into a data URL; null when it cannot be embedded. */
 const toDataUrl = async (src: string, fetchImpl: typeof fetch): Promise<string | null> => {
   try {
-    const res = await fetchImpl(src, { credentials: 'same-origin' });
+    const res = await fetchImpl(src, {
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+    });
     if (!res.ok) {
       return null;
     }
