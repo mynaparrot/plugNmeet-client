@@ -980,6 +980,93 @@ textarea:focus {
   text-align: right;
 }
 
+/* Tabs and grouped settings ------------------------------------------------ */
+
+.group-title {
+  margin: 18px 0 10px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line-strong);
+  color: var(--muted-2);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.group-title:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* Without JavaScript the tab list stays hidden and every panel is shown. */
+.tabs:not(.is-ready) .tablist {
+  display: none;
+}
+
+.tabs:not(.is-ready) .tab-panel + .tab-panel {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.tablist {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card-soft);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tablist::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  flex: 1 1 auto;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease;
+}
+
+.tab:hover {
+  background: var(--card);
+  color: var(--text-2);
+}
+
+.tab[aria-selected='true'] {
+  border-color: var(--line);
+  background: var(--card);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: var(--shadow-input);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.tab-panel {
+  min-width: 0;
+  margin-top: 16px;
+}
+
 /* Switches ----------------------------------------------------------------- */
 
 .switch-grid {
@@ -1374,21 +1461,23 @@ fieldset:disabled {
 
 .btn-reset {
   height: 46px;
-  padding: 0 18px;
-  border: 1px solid var(--line-strong);
+  padding: 0 14px;
+  border: 1px solid transparent;
   border-radius: 15px;
-  background: var(--card);
-  color: var(--muted);
+  background: transparent;
+  color: var(--muted-2);
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
   transition:
     background-color 0.18s ease,
+    border-color 0.18s ease,
     color 0.18s ease;
 }
 
 .btn-reset:hover {
+  border-color: var(--line);
   background: var(--card-soft);
   color: var(--text-2);
 }
@@ -1618,6 +1707,15 @@ fieldset:disabled {
 
   .section-head .hint {
     display: none;
+  }
+
+  .tablist {
+    gap: 2px;
+  }
+
+  .tab {
+    padding: 7px 8px;
+    font-size: 11.5px;
   }
 
   .publish {

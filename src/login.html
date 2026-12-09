@@ -182,11 +182,6 @@
                 </div>
               </div>
             </div>
-            <label class="switch" style="margin-top: 12px">
-              <input type="checkbox" id="recreate_room" />
-              <span class="track"><span class="thumb"></span></span>
-              <span class="switch-text">Recreate an active room<small>Ends the existing session before applying this config</small></span>
-            </label>
           </section>
 
           <section class="section">
@@ -211,60 +206,72 @@
                   <button class="btn-mini" type="button" id="random-name">Random</button>
                 </div>
               </div>
-              <div class="field" style="grid-column: 1 / -1">
+            </div>
+          </section>
+
+          <details class="fold advanced">
+            <summary>
+              <span class="step">4</span>
+              <span class="fold-title"><h3>Advanced settings</h3><span>User ID, room lifecycle and E2EE</span></span>
+              <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+            </summary>
+            <div class="fold-body">
+              <div class="field">
                 <label for="user_id">User ID <span class="req">*</span></label>
                 <div class="input-row">
                   <input type="text" id="user_id" name="user_id" required />
                   <button class="btn-mini" type="button" id="random-user-id">Random</button>
                 </div>
+                <p class="sub">Used for the join token. Random generates a timestamp-based ID.</p>
               </div>
-            </div>
-          </section>
 
-          <section class="section">
-            <div class="section-head">
-              <span class="step">4</span>
-              <h3>Security</h3>
-              <span class="hint">End-to-end encryption</span>
-            </div>
-            <label class="switch">
-              <input type="checkbox" id="e2ee_enabled" />
-              <span class="track"><span class="thumb"></span></span>
-              <span class="switch-text">End-to-end encryption<small>Media, chat and whiteboard stay encrypted on the server</small></span>
-            </label>
-            <div id="e2ee_fields" class="switch-grid" style="margin-top: 10px" hidden>
+              <h4 class="group-title">End-to-end encryption</h4>
               <label class="switch">
-                <input type="checkbox" id="e2ee_self_insert" />
+                <input type="checkbox" id="e2ee_enabled" />
                 <span class="track"><span class="thumb"></span></span>
-                <span class="switch-text">Self-insert key<small>Each participant types the same passphrase</small></span>
+                <span class="switch-text">End-to-end encryption<small>Media, chat and whiteboard stay encrypted on the server</small></span>
               </label>
+              <div id="e2ee_fields" class="switch-grid" style="margin-top: 10px" hidden>
+                <label class="switch">
+                  <input type="checkbox" id="e2ee_self_insert" />
+                  <span class="track"><span class="thumb"></span></span>
+                  <span class="switch-text">Self-insert key<small>Each participant types the same passphrase</small></span>
+                </label>
+                <label class="switch">
+                  <input type="checkbox" id="e2ee_chat" checked />
+                  <span class="track"><span class="thumb"></span></span>
+                  <span class="switch-text">Encrypt chat<small>Chat messages are encrypted end-to-end</small></span>
+                </label>
+                <label class="switch">
+                  <input type="checkbox" id="e2ee_whiteboard" checked />
+                  <span class="track"><span class="thumb"></span></span>
+                  <span class="switch-text">Encrypt whiteboard<small>Drawings and notes stay private</small></span>
+                </label>
+              </div>
+              <div class="field" id="e2ee_key_field" style="margin-top: 10px" hidden>
+                <label for="e2ee_key">Server-managed key</label>
+                <input type="text" id="e2ee_key" placeholder="Leave empty to generate a random key" />
+                <p class="sub">Delivered to participants automatically when they join.</p>
+              </div>
+              <div class="notice" id="e2ee_notice" style="margin-top: 10px" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8v4" /><path d="M12 16h.01" /></svg>
+                Self-insert keeps the passphrase off the server. Cloud recording, transcription, AI summaries and SIP
+                dial-in are disabled for the room. Share one passphrase with everyone who joins.
+              </div>
+
+              <h4 class="group-title">Room lifecycle</h4>
               <label class="switch">
-                <input type="checkbox" id="e2ee_chat" checked />
+                <input type="checkbox" id="recreate_room" />
                 <span class="track"><span class="thumb"></span></span>
-                <span class="switch-text">Encrypt chat<small>Chat messages are encrypted end-to-end</small></span>
-              </label>
-              <label class="switch">
-                <input type="checkbox" id="e2ee_whiteboard" checked />
-                <span class="track"><span class="thumb"></span></span>
-                <span class="switch-text">Encrypt whiteboard<small>Drawings and notes stay private</small></span>
+                <span class="switch-text">Recreate an active room<small>Ends the existing session before applying this config</small></span>
               </label>
             </div>
-            <div class="field" id="e2ee_key_field" style="margin-top: 10px" hidden>
-              <label for="e2ee_key">Server-managed key</label>
-              <input type="text" id="e2ee_key" placeholder="Leave empty to generate a random key" />
-              <p class="sub">Delivered to participants automatically when they join.</p>
-            </div>
-            <div class="notice" id="e2ee_notice" style="margin-top: 10px" hidden>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8v4" /><path d="M12 16h.01" /></svg>
-              Self-insert keeps the passphrase off the server. Cloud recording, transcription, AI summaries and SIP
-              dial-in are disabled for the room. Share one passphrase with everyone who joins.
-            </div>
-          </section>
+          </details>
 
           <details class="preview">
             <summary>
               <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6" /></svg>
-              <span class="grow">Room payload preview</span>
+              <span class="grow">Developer preview</span>
               <button type="button" class="copy-btn" id="copy-preview">Copy JSON</button>
             </summary>
             <pre id="preview"></pre>
@@ -301,7 +308,7 @@
 
             <p class="fineprint">
               Active rooms are joined as-is unless you recreate them. New rooms are created with the standard
-              feature set.
+              feature set. User ID, E2EE and room recreation live under Advanced settings.
               Press <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd> to continue.
             </p>
           </div>

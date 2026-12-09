@@ -221,303 +221,307 @@
                 </div>
               </div>
             </div>
-            <div class="field" style="margin-top: 14px">
-              <label for="previous_session_context">Previous session context</label>
-              <textarea id="previous_session_context" rows="3" placeholder="Summary or continuation prompt from the last session"></textarea>
-              <p class="sub">Sent as <code>user_metadata.previous_session_context</code> on the join token.</p>
-            </div>
           </section>
 
           <section class="section">
             <div class="section-head">
               <span class="step">4</span>
               <h3>Agent persona</h3>
-              <span class="hint">Who the agent is</span>
+              <span class="hint">Topic and behavior</span>
             </div>
             <div class="preset-row">
               <span class="preset-label">Start from</span>
-              <button class="chip" type="button" data-preset="demo">Product demo</button>
-              <button class="chip" type="button" data-preset="support">Support triage</button>
-              <button class="chip" type="button" data-preset="interview">Interview practice</button>
-              <button class="chip" type="button" data-preset="tutor">Language tutor</button>
+              <button class="chip" type="button" data-preset="demo" aria-pressed="false">Product demo</button>
+              <button class="chip" type="button" data-preset="support" aria-pressed="false">Support triage</button>
+              <button class="chip" type="button" data-preset="interview" aria-pressed="false">Interview practice</button>
+              <button class="chip" type="button" data-preset="tutor" aria-pressed="false">Language tutor</button>
             </div>
-            <div class="grid grid-2">
-              <div class="field">
-                <label for="agent_display_name">Display name</label>
-                <input type="text" id="agent_display_name" value="AI Practice Assistant" />
-              </div>
-              <div class="field">
-                <label for="topic">Topic <span class="req">*</span></label>
-                <input type="text" id="topic" value="General practice &amp; product demo" required />
-              </div>
+            <div class="field">
+              <label for="topic">Topic <span class="req">*</span></label>
+              <input type="text" id="topic" value="General practice &amp; product demo" required />
+              <p class="sub">What the agent talks about with the visitor.</p>
             </div>
             <div class="field" style="margin-top: 14px">
               <label for="system_prompt">System prompt <span class="req">*</span></label>
               <textarea id="system_prompt" rows="4" required>You are an interactive practice assistant and product guide inside a plugNmeet room. Keep spoken responses concise (1-3 sentences), use the whiteboard and shared notepad to illustrate concepts when helpful, and create quick polls or quizzes to check understanding.</textarea>
+              <p class="sub">Topic is what the agent discusses; the system prompt controls how it behaves and is prefilled by the selected persona.</p>
             </div>
-            <div class="grid grid-2" style="margin-top: 14px">
-              <div class="field">
-                <label for="allowed_subtopics">Allowed subtopics</label>
-                <textarea id="allowed_subtopics" rows="3" placeholder="One per line or comma separated"></textarea>
-              </div>
-              <div class="field">
-                <label for="forbidden_topics">Forbidden topics</label>
-                <textarea id="forbidden_topics" rows="3" placeholder="e.g. medical advice, politics"></textarea>
-              </div>
-            </div>
-
-            <div class="grid grid-2" style="margin-top: 14px">
-              <div class="field" style="grid-column: 1 / -1">
-                <label>Mandatory activity rules</label>
-                <p class="sub">
-                  Minimum work the agent must complete during a session. Leave a count at 0 to skip
-                  that requirement.
-                </p>
-              </div>
-              <div class="field">
-                <label for="min_whiteboard_drawings">Min whiteboard drawings</label>
-                <input type="number" id="min_whiteboard_drawings" min="0" max="20" value="0" />
-              </div>
-              <div class="field">
-                <label for="min_quizzes">Min quizzes / polls</label>
-                <input type="number" id="min_quizzes" min="0" max="20" value="0" />
-              </div>
-              <div class="field">
-                <label for="min_notepad_entries">Min notepad entries</label>
-                <input type="number" id="min_notepad_entries" min="0" max="20" value="0" />
-              </div>
-              <div class="field">
-                <label for="min_participant_exercises">Min participant exercises</label>
-                <input type="number" id="min_participant_exercises" min="0" max="20" value="0" />
-              </div>
-              <div class="field" style="grid-column: 1 / -1">
-                <label for="required_milestones">Required milestones (one per line, in order)</label>
-                <textarea id="required_milestones" rows="3" placeholder="e.g. Warm-up review&#10;Guided example&#10;Independent exercise"></textarea>
-                <p class="sub">Up to 16 milestones, kept in the order entered.</p>
-              </div>
-            </div>
-          </section>
-
-          <section class="section">
-            <div class="section-head">
-              <span class="step">5</span>
-              <h3>Voice &amp; language</h3>
-              <span class="hint">BCP-47 language tags</span>
-            </div>
-            <datalist id="lang-options">
-              <option value="en-US"></option>
-              <option value="en-GB"></option>
-              <option value="es-ES"></option>
-              <option value="fr-FR"></option>
-              <option value="de-DE"></option>
-              <option value="pt-BR"></option>
-              <option value="ar-SA"></option>
-              <option value="hi-IN"></option>
-              <option value="bn-BD"></option>
-              <option value="ja-JP"></option>
-              <option value="ko-KR"></option>
-              <option value="zh-CN"></option>
-            </datalist>
-            <div class="grid grid-2">
-              <div class="field">
-                <label for="spoken_lang">Spoken language</label>
-                <input type="text" id="spoken_lang" list="lang-options" value="en-US" placeholder="en-US" />
-              </div>
-              <div class="field">
-                <label for="target_lang">Target language</label>
-                <input type="text" id="target_lang" list="lang-options" placeholder="Optional (language learning)" />
-              </div>
-              <div class="field">
-                <label for="instruction_lang">Instruction language</label>
-                <input type="text" id="instruction_lang" list="lang-options" placeholder="Defaults to spoken language" />
-              </div>
-              <div class="field">
-                <label for="voice">Voice</label>
-                <input type="text" id="voice" placeholder="Provider default voice" />
-                <p class="sub">Leave empty to use the server's default voice.</p>
-              </div>
-              <div class="field">
-                <label for="speaking_rate">Speaking rate</label>
-                <div class="range-wrap">
-                  <input type="range" id="speaking_rate" min="0.5" max="2" step="0.1" value="1" />
-                  <output class="range-value" id="speaking_rate_value">1.0×</output>
-                </div>
-              </div>
-            </div>
-
-            <div class="switch-grid" style="margin-top: 12px">
+            <div class="switch-grid" style="margin-top: 14px">
               <label class="switch">
                 <input type="checkbox" id="avatar_enabled" />
                 <span class="track"><span class="thumb"></span></span>
-                <span class="switch-text">Video avatar<small>Real-time avatar presence</small></span>
-              </label>
-            </div>
-
-            <div id="avatar-fields" class="grid grid-2" style="margin-top: 12px" hidden>
-              <div class="field">
-                <label for="avatar_provider">Avatar provider</label>
-                <select id="avatar_provider">
-                  <option value="">Server default</option>
-                  <option value="beyond_presence">Beyond Presence</option>
-                  <option value="anam">Anam</option>
-                  <option value="simli">Simli</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="avatar_id">Avatar ID</label>
-                <input type="text" id="avatar_id" placeholder="Server default avatar ID" />
-              </div>
-              <div class="field">
-                <label for="max_avatar_minutes">Avatar budget (minutes)</label>
-                <input type="number" id="max_avatar_minutes" min="0" max="240" value="0" />
-                <p class="sub">0 uses the session/server default. Maximum 240.</p>
-              </div>
-              <div class="field">
-                <label for="avatar_api_key">API key</label>
-                <input type="password" id="avatar_api_key" placeholder="Optional BYOK avatar API key" />
-                <p class="sub">Leave empty to use the server-configured provider key.</p>
-              </div>
-              <div class="field">
-                <label for="avatar_endpoint">Endpoint</label>
-                <input type="url" id="avatar_endpoint" placeholder="https://gateway.example.com" />
-                <p class="sub">Optional custom gateway base URL for the avatar provider.</p>
-              </div>
-              <div class="field">
-                <label for="avatar_auth_header">Auth header</label>
-                <input type="text" id="avatar_auth_header" placeholder="Provider default (e.g. x-api-key)" />
-                <p class="sub">Optional header name used to send the API key.</p>
-              </div>
-            </div>
-          </section>
-
-          <section class="section">
-            <div class="section-head">
-              <span class="step">6</span>
-              <h3>Capabilities</h3>
-              <span class="hint">What the agent may do</span>
-            </div>
-            <div class="switch-grid">
-              <label class="switch">
-                <input type="checkbox" id="allow_whiteboard_write" checked />
-                <span class="track"><span class="thumb"></span></span>
-                <span class="switch-text">Whiteboard<small>Draw and annotate</small></span>
-              </label>
-              <label class="switch">
-                <input type="checkbox" id="allow_vision_capture" checked />
-                <span class="track"><span class="thumb"></span></span>
-                <span class="switch-text">Vision capture<small>See the whiteboard</small></span>
-              </label>
-              <label class="switch">
-                <input type="checkbox" id="allow_polls" checked />
-                <span class="track"><span class="thumb"></span></span>
-                <span class="switch-text">Polls &amp; quizzes<small>Check understanding</small></span>
-              </label>
-              <label class="switch">
-                <input type="checkbox" id="allow_chat_message" checked />
-                <span class="track"><span class="thumb"></span></span>
-                <span class="switch-text">AI chat<small>Post in the chat</small></span>
-              </label>
-              <label class="switch">
-                <input type="checkbox" id="allow_notepad_write" checked />
-                <span class="track"><span class="thumb"></span></span>
-                <span class="switch-text">Notepad<small>Write shared notes</small></span>
-              </label>
-              <label class="switch">
-                <input type="checkbox" id="allow_web_fetch" />
-                <span class="track"><span class="thumb"></span></span>
-                <span class="switch-text">Web fetch<small>Read approved external links</small></span>
-              </label>
-            </div>
-
-            <div id="knowledge-fields" style="margin-top: 12px" hidden>
-              <div class="mcp-card">
-                <div class="mcp-head">
-                  <strong>Knowledge sources</strong>
-                  <span class="sub">External links, up to 32</span>
-                </div>
-                <div id="knowledge-url-list"></div>
-                <div class="input-row" style="margin-top: 10px">
-                  <button class="btn-mini" type="button" id="add-knowledge-url">Add URL</button>
-                </div>
-              </div>
-              <div class="grid grid-2" style="margin-top: 12px">
-                <div class="field">
-                  <label for="knowledge_cache_ttl_seconds">Knowledge cache TTL (seconds)</label>
-                  <input type="number" id="knowledge_cache_ttl_seconds" min="60" max="86400" value="3600" />
-                  <p class="sub">60 – 86400 seconds.</p>
-                </div>
-                <div class="field">
-                  <label>How it works</label>
-                  <p class="sub">
-                    Each HTTPS page or prefix is fetched by the agent. Add a full external link to let the
-                    agent read that single page, or an origin/path prefix to allow every page below it.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section class="section">
-            <div class="section-head">
-              <span class="step">7</span>
-              <h3>Limits &amp; behavior</h3>
-              <span class="hint">Cost and topic guardrails</span>
-            </div>
-            <div class="grid grid-2">
-              <div class="field">
-                <label for="max_concurrent_sessions">Max concurrent sessions <span class="req">*</span></label>
-                <input type="number" id="max_concurrent_sessions" min="1" max="16" value="4" required />
-                <p class="sub">1 – 16 private sessions running in parallel.</p>
-              </div>
-              <div class="field">
-                <label for="max_session_seconds">Session duration (seconds)</label>
-                <input type="number" id="max_session_seconds" min="60" max="7200" value="1800" />
-                <div class="chips">
-                  <button class="chip" type="button" data-seconds="600">10 min</button>
-                  <button class="chip" type="button" data-seconds="1200">20 min</button>
-                  <button class="chip active" type="button" data-seconds="1800">30 min</button>
-                  <button class="chip" type="button" data-seconds="3600">60 min</button>
-                </div>
-              </div>
-              <div class="field">
-                <label for="max_audio_minutes">Audio budget (minutes)</label>
-                <input type="number" id="max_audio_minutes" min="0" max="240" value="30" />
-                <p class="sub">0 uses the server default. Maximum 240.</p>
-              </div>
-              <div class="field">
-                <label for="topic_anchor_interval_turns">Topic anchor interval (turns)</label>
-                <input type="number" id="topic_anchor_interval_turns" min="3" max="12" value="6" />
-                <p class="sub">Re-inject the topic every 3 – 12 turns.</p>
-              </div>
-            </div>
-            <div class="switch-grid" style="margin-top: 12px">
-              <label class="switch">
-                <input type="checkbox" id="strict_topic_enforcement" checked />
-                <span class="track"><span class="thumb"></span></span>
-                <span class="switch-text">Strict topic guard<small>Decline off-topic requests</small></span>
-              </label>
-              <label class="switch">
-                <input type="checkbox" id="auto_start_agent" checked />
-                <span class="track"><span class="thumb"></span></span>
-                <span class="switch-text">Auto-start agent<small>Begin when a visitor arrives</small></span>
+                <span class="switch-text">Video avatar<small>Real-time avatar presence · provider settings in Voice &amp; language</small></span>
               </label>
             </div>
           </section>
 
-          <details class="fold" open>
+          <details class="fold" id="customize-agent">
             <summary>
-              <span class="step">8</span>
-              <span class="fold-title"><h3>MCP servers</h3><span>Optional read-only tools, up to 2</span></span>
+              <span class="step">5</span>
+              <span class="fold-title"><h3>Customize agent</h3><span>Personality, voice and tool limits</span></span>
               <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6" /></svg>
             </summary>
             <div class="fold-body">
-              <div class="notice" style="margin-bottom: 12px">
+              <div class="tabs" data-tabs>
+                <div class="tablist" role="tablist" aria-label="Agent customization">
+                  <button class="tab" type="button" role="tab" id="agent-tab-personality" aria-controls="agent-panel-personality" aria-selected="true">Personality</button>
+                  <button class="tab" type="button" role="tab" id="agent-tab-voice" aria-controls="agent-panel-voice" aria-selected="false" tabindex="-1">Voice &amp; language</button>
+                  <button class="tab" type="button" role="tab" id="agent-tab-tools" aria-controls="agent-panel-tools" aria-selected="false" tabindex="-1">Tools &amp; limits</button>
+                </div>
+
+                <section class="tab-panel" id="agent-panel-personality" role="tabpanel" aria-labelledby="agent-tab-personality">
+                  <div class="field">
+                    <label for="agent_display_name">Display name</label>
+                    <input type="text" id="agent_display_name" value="AI Practice Assistant" />
+                  </div>
+                  <div class="grid grid-2" style="margin-top: 14px">
+                    <div class="field">
+                      <label for="allowed_subtopics">Allowed subtopics</label>
+                      <textarea id="allowed_subtopics" rows="3" placeholder="One per line or comma separated"></textarea>
+                    </div>
+                    <div class="field">
+                      <label for="forbidden_topics">Forbidden topics</label>
+                      <textarea id="forbidden_topics" rows="3" placeholder="e.g. medical advice, politics"></textarea>
+                    </div>
+                  </div>
+                  <div class="grid grid-2" style="margin-top: 14px">
+                    <div class="field" style="grid-column: 1 / -1">
+                      <label>Mandatory activity rules</label>
+                      <p class="sub">
+                        Minimum work the agent must complete during a session. Leave a count at 0 to skip
+                        that requirement.
+                      </p>
+                    </div>
+                    <div class="field">
+                      <label for="min_whiteboard_drawings">Min whiteboard drawings</label>
+                      <input type="number" id="min_whiteboard_drawings" min="0" max="20" value="0" />
+                    </div>
+                    <div class="field">
+                      <label for="min_quizzes">Min quizzes / polls</label>
+                      <input type="number" id="min_quizzes" min="0" max="20" value="0" />
+                    </div>
+                    <div class="field">
+                      <label for="min_notepad_entries">Min notepad entries</label>
+                      <input type="number" id="min_notepad_entries" min="0" max="20" value="0" />
+                    </div>
+                    <div class="field">
+                      <label for="min_participant_exercises">Min participant exercises</label>
+                      <input type="number" id="min_participant_exercises" min="0" max="20" value="0" />
+                    </div>
+                    <div class="field" style="grid-column: 1 / -1">
+                      <label for="required_milestones">Required milestones (one per line, in order)</label>
+                      <textarea id="required_milestones" rows="3" placeholder="e.g. Warm-up review&#10;Guided example&#10;Independent exercise"></textarea>
+                      <p class="sub">Up to 16 milestones, kept in the order entered.</p>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="tab-panel" id="agent-panel-voice" role="tabpanel" aria-labelledby="agent-tab-voice">
+                  <datalist id="lang-options">
+                    <option value="en-US"></option>
+                    <option value="en-GB"></option>
+                    <option value="es-ES"></option>
+                    <option value="fr-FR"></option>
+                    <option value="de-DE"></option>
+                    <option value="pt-BR"></option>
+                    <option value="ar-SA"></option>
+                    <option value="hi-IN"></option>
+                    <option value="bn-BD"></option>
+                    <option value="ja-JP"></option>
+                    <option value="ko-KR"></option>
+                    <option value="zh-CN"></option>
+                  </datalist>
+                  <div class="grid grid-2">
+                    <div class="field">
+                      <label for="spoken_lang">Spoken language</label>
+                      <input type="text" id="spoken_lang" list="lang-options" value="en-US" placeholder="en-US" />
+                    </div>
+                    <div class="field">
+                      <label for="target_lang">Target language</label>
+                      <input type="text" id="target_lang" list="lang-options" placeholder="Optional (language learning)" />
+                    </div>
+                    <div class="field">
+                      <label for="instruction_lang">Instruction language</label>
+                      <input type="text" id="instruction_lang" list="lang-options" placeholder="Defaults to spoken language" />
+                    </div>
+                    <div class="field">
+                      <label for="voice">Voice</label>
+                      <input type="text" id="voice" placeholder="Provider default voice" />
+                      <p class="sub">Leave empty to use the server's default voice.</p>
+                    </div>
+                    <div class="field">
+                      <label for="speaking_rate">Speaking rate</label>
+                      <div class="range-wrap">
+                        <input type="range" id="speaking_rate" min="0.5" max="2" step="0.1" value="1" />
+                        <output class="range-value" id="speaking_rate_value">1.0×</output>
+                      </div>
+                    </div>
+                  </div>
+                  <div id="avatar-fields" class="grid grid-2" style="margin-top: 12px" hidden>
+                    <div class="field">
+                      <label for="avatar_provider">Avatar provider</label>
+                      <select id="avatar_provider">
+                        <option value="">Server default</option>
+                        <option value="beyond_presence">Beyond Presence</option>
+                        <option value="anam">Anam</option>
+                        <option value="simli">Simli</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label for="avatar_id">Avatar ID</label>
+                      <input type="text" id="avatar_id" placeholder="Server default avatar ID" />
+                    </div>
+                    <div class="field">
+                      <label for="max_avatar_minutes">Avatar budget (minutes)</label>
+                      <input type="number" id="max_avatar_minutes" min="0" max="240" value="0" />
+                      <p class="sub">0 uses the session/server default. Maximum 240.</p>
+                    </div>
+                    <div class="field">
+                      <label for="avatar_api_key">API key</label>
+                      <input type="password" id="avatar_api_key" placeholder="Optional BYOK avatar API key" />
+                      <p class="sub">Leave empty to use the server-configured provider key.</p>
+                    </div>
+                    <div class="field">
+                      <label for="avatar_endpoint">Endpoint</label>
+                      <input type="url" id="avatar_endpoint" placeholder="https://gateway.example.com" />
+                      <p class="sub">Optional custom gateway base URL for the avatar provider.</p>
+                    </div>
+                    <div class="field">
+                      <label for="avatar_auth_header">Auth header</label>
+                      <input type="text" id="avatar_auth_header" placeholder="Provider default (e.g. x-api-key)" />
+                      <p class="sub">Optional header name used to send the API key.</p>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="tab-panel" id="agent-panel-tools" role="tabpanel" aria-labelledby="agent-tab-tools">
+                  <h4 class="group-title">Capabilities</h4>
+                  <div class="switch-grid">
+                    <label class="switch">
+                      <input type="checkbox" id="allow_whiteboard_write" checked />
+                      <span class="track"><span class="thumb"></span></span>
+                      <span class="switch-text">Whiteboard<small>Draw and annotate</small></span>
+                    </label>
+                    <label class="switch">
+                      <input type="checkbox" id="allow_vision_capture" checked />
+                      <span class="track"><span class="thumb"></span></span>
+                      <span class="switch-text">Vision capture<small>See the whiteboard</small></span>
+                    </label>
+                    <label class="switch">
+                      <input type="checkbox" id="allow_polls" checked />
+                      <span class="track"><span class="thumb"></span></span>
+                      <span class="switch-text">Polls &amp; quizzes<small>Check understanding</small></span>
+                    </label>
+                    <label class="switch">
+                      <input type="checkbox" id="allow_chat_message" checked />
+                      <span class="track"><span class="thumb"></span></span>
+                      <span class="switch-text">AI chat<small>Post in the chat</small></span>
+                    </label>
+                    <label class="switch">
+                      <input type="checkbox" id="allow_notepad_write" checked />
+                      <span class="track"><span class="thumb"></span></span>
+                      <span class="switch-text">Notepad<small>Write shared notes</small></span>
+                    </label>
+                    <label class="switch">
+                      <input type="checkbox" id="allow_web_fetch" />
+                      <span class="track"><span class="thumb"></span></span>
+                      <span class="switch-text">Web fetch<small>Read approved external links</small></span>
+                    </label>
+                  </div>
+
+                  <div id="knowledge-fields" style="margin-top: 12px" hidden>
+                    <div class="mcp-card">
+                      <div class="mcp-head">
+                        <strong>Knowledge sources</strong>
+                        <span class="sub">External links, up to 32</span>
+                      </div>
+                      <div id="knowledge-url-list"></div>
+                      <div class="input-row" style="margin-top: 10px">
+                        <button class="btn-mini" type="button" id="add-knowledge-url">Add URL</button>
+                      </div>
+                    </div>
+                    <div class="grid grid-2" style="margin-top: 12px">
+                      <div class="field">
+                        <label for="knowledge_cache_ttl_seconds">Knowledge cache TTL (seconds)</label>
+                        <input type="number" id="knowledge_cache_ttl_seconds" min="60" max="86400" value="3600" />
+                        <p class="sub">60 – 86400 seconds.</p>
+                      </div>
+                      <div class="field">
+                        <label>How it works</label>
+                        <p class="sub">
+                          Each HTTPS page or prefix is fetched by the agent. Add a full external link to let the
+                          agent read that single page, or an origin/path prefix to allow every page below it.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <h4 class="group-title">Limits &amp; behavior</h4>
+                  <div class="grid grid-2">
+                    <div class="field">
+                      <label for="max_concurrent_sessions">Max concurrent sessions <span class="req">*</span></label>
+                      <input type="number" id="max_concurrent_sessions" min="1" max="16" value="4" required />
+                      <p class="sub">1 – 16 private sessions running in parallel.</p>
+                    </div>
+                    <div class="field">
+                      <label for="max_session_seconds">Session duration (seconds)</label>
+                      <input type="number" id="max_session_seconds" min="60" max="7200" value="1800" />
+                      <div class="chips">
+                        <button class="chip" type="button" data-seconds="600">10 min</button>
+                        <button class="chip" type="button" data-seconds="1200">20 min</button>
+                        <button class="chip active" type="button" data-seconds="1800">30 min</button>
+                        <button class="chip" type="button" data-seconds="3600">60 min</button>
+                      </div>
+                    </div>
+                    <div class="field">
+                      <label for="max_audio_minutes">Audio budget (minutes)</label>
+                      <input type="number" id="max_audio_minutes" min="0" max="240" value="30" />
+                      <p class="sub">0 uses the server default. Maximum 240.</p>
+                    </div>
+                    <div class="field">
+                      <label for="topic_anchor_interval_turns">Topic anchor interval (turns)</label>
+                      <input type="number" id="topic_anchor_interval_turns" min="3" max="12" value="6" />
+                      <p class="sub">Re-inject the topic every 3 – 12 turns.</p>
+                    </div>
+                  </div>
+                  <div class="switch-grid" style="margin-top: 12px">
+                    <label class="switch">
+                      <input type="checkbox" id="strict_topic_enforcement" checked />
+                      <span class="track"><span class="thumb"></span></span>
+                      <span class="switch-text">Strict topic guard<small>Decline off-topic requests</small></span>
+                    </label>
+                    <label class="switch">
+                      <input type="checkbox" id="auto_start_agent" checked />
+                      <span class="track"><span class="thumb"></span></span>
+                      <span class="switch-text">Auto-start agent<small>Begin when a visitor arrives</small></span>
+                    </label>
+                  </div>
+                </section>
+              </div>
+            </div>
+          </details>
+
+          <details class="fold">
+            <summary>
+              <span class="step">6</span>
+              <span class="fold-title"><h3>Advanced settings</h3><span>MCP, BYOK and room lifecycle</span></span>
+              <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+            </summary>
+            <div class="fold-body">
+              <div class="field">
+                <label for="previous_session_context">Previous session context</label>
+                <textarea id="previous_session_context" rows="3" placeholder="Summary or continuation prompt from the last session"></textarea>
+                <p class="sub">Sent as <code>user_metadata.previous_session_context</code> on the join token.</p>
+              </div>
+
+              <h4 class="group-title">MCP servers</h4>
+              <div class="notice">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8v4" /><path d="M12 16h.01" /></svg>
                 Only HTTPS endpoints on port 443 are accepted. Headers are stored server-side and never shared
                 with participants. Leave the tool list empty to offer every read-only tool.
               </div>
 
-              <div class="mcp-card">
+              <div class="mcp-card" style="margin-top: 12px">
                 <div class="mcp-head">
                   <strong>Server 1</strong>
                   <button type="button" class="link-mini" data-clear-mcp="1">Clear</button>
@@ -584,17 +588,8 @@
                   </div>
                 </div>
               </div>
-            </div>
-          </details>
-
-          <details class="fold">
-            <summary>
-              <span class="step">9</span>
-              <span class="fold-title"><h3>Bring your own key</h3><span>Optional per-room provider</span></span>
-              <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6" /></svg>
-            </summary>
-            <div class="fold-body">
-              <label class="switch" style="margin-bottom: 12px">
+              <h4 class="group-title">Bring your own key</h4>
+              <label class="switch">
                 <input type="checkbox" id="byok_enabled" />
                 <span class="track"><span class="thumb"></span></span>
                 <span class="switch-text">Use a custom provider<small>Key is stored only in server Redis</small></span>
@@ -634,17 +629,9 @@
                   </div>
                 </div>
               </fieldset>
-            </div>
-          </details>
 
-          <details class="fold">
-            <summary>
-              <span class="step">10</span>
-              <span class="fold-title"><h3>Advanced</h3><span>Room lifecycle</span></span>
-              <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6" /></svg>
-            </summary>
-            <div class="fold-body">
-              <label class="switch" style="margin-top: 12px">
+              <h4 class="group-title">Room lifecycle</h4>
+              <label class="switch">
                 <input type="checkbox" id="recreate_room" />
                 <span class="track"><span class="thumb"></span></span>
                 <span class="switch-text">Recreate an active room<small>Ends the existing session before applying this config</small></span>
