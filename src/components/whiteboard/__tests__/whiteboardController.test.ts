@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import {
+  AIAgentSessionMode,
   DataMsgBodyType,
   NatsMsgClientToServerEvents,
   SessionDataType,
@@ -1702,5 +1703,106 @@ describe('viewport reveal', () => {
       scrollY: -120,
       zoomValue: 0.8,
     });
+  });
+});
+
+/*
+ * The export backfill is a read-only fetch: the presenter pulls the missing page
+ * snapshots, and in a 1-on-1 AI agent session room - whose presenter is the agent -
+ * the human participant does it instead. Observers stay out.
+ */
+describe('backfillMissingPages', () => {
+  const aiAgentSessionMetadata = (
+    allowedParticipantIds: string[],
+    sessionMode = AIAgentSessionMode.AI_AGENT_SESSION_MODE_CONTROLLED_USERS,
+  ) => ({
+    defaultLockSettings: { lockWhiteboard: false },
+    isBreakoutRoom: true,
+    roomFeatures: {
+      insightsFeatures: {
+        aiAgentFeatures: {
+          isAllow: true,
+          sessionMode,
+          autoSessionConfig: { allowedParticipantIds },
+        },
+      },
+    },
+  });
+
+  const roomMetadata = () =>
+    (state.current as { session: { currentRoom: { metadata: unknown } } }).session.currentRoom;
+
+  const twoPageController = async (peers: Peer[]) => {
+    const controller = setup(peers);
+    const whiteboard = (state.current as { whiteboard: { totalPages: number } }).whiteboard;
+    whiteboard.totalPages = 2;
+    await controller.sync('file1', 1, { hydrate: false });
+    conn.sendWhiteboardData.mockClear();
+    const fetch = vi.spyOn(controller, 'fetchSessionData').mockResolvedValue(true);
+    return { controller, fetch };
+  };
+
+  const fetchedKeys = (fetch: { mock: { calls: unknown[][] } }) =>
+    fetch.mock.calls.map((call) => call[0]);
+
+  it('fetches the missing pages for the presenter', async () => {
+    const { controller, fetch } = await twoPageController([
+      { userId: 'me', isPresenter: true },
+      { userId: 'peer1' },
+    ]);
+
+    await controller.backfillMissingPages();
+
+    expect(fetchedKeys(fetch)).toEqual(['file1_1', 'file1_2']);
+  });
+
+  it('does nothing for a non-presenter in a normal room', async () => {
+    const { controller, fetch } = await twoPageController([
+      { userId: 'me' },
+      { userId: 'peer1', isPresenter: true },
+    ]);
+
+    await controller.backfillMissingPages();
+
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('fetches for the named participant of an ai agent session room', async () => {
+    const { controller, fetch } = await twoPageController([{ userId: 'me' }]);
+    roomMetadata().metadata = aiAgentSessionMetadata(['me']);
+
+    await controller.backfillMissingPages();
+
+    expect(fetchedKeys(fetch)).toEqual(['file1_1', 'file1_2']);
+  });
+
+  it('does nothing for an observer of an ai agent session room', async () => {
+    const { controller, fetch } = await twoPageController([{ userId: 'me' }]);
+    roomMetadata().metadata = aiAgentSessionMetadata(['learner-1']);
+
+    await controller.backfillMissingPages();
+
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('does nothing without a named participant roster', async () => {
+    const { controller, fetch } = await twoPageController([{ userId: 'me' }]);
+    roomMetadata().metadata = aiAgentSessionMetadata([]);
+
+    await controller.backfillMissingPages();
+
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('fetches for the human participant of an open-per-user session room', async () => {
+    const { controller, fetch } = await twoPageController([{ userId: 'me' }]);
+    roomMetadata().metadata = aiAgentSessionMetadata(
+      [],
+      AIAgentSessionMode.AI_AGENT_SESSION_MODE_OPEN_PER_USER,
+    );
+
+    await controller.backfillMissingPages();
+
+    expect(fetchedKeys(fetch)).toEqual(['file1_1', 'file1_2']);
   });
 });

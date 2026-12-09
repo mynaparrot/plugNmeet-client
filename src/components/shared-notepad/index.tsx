@@ -20,9 +20,10 @@ import { isWorkspaceControlledByAIAgent } from '../../helpers/aiAgentSession';
 import usePrevious from '../whiteboard/helpers/hooks/usePrevious';
 import { getNotepadController } from './NotepadController';
 import NotepadEditor, { type NotepadEditorHandle } from './NotepadEditor';
+import NotepadExportMenu from './NotepadExportMenu';
+import { canHandoffNotepadToWhiteboard, getNotepadExportMode } from './helpers/notepadExport';
 import { LoadingIcon } from '../../assets/Icons/Loading';
 import { PopupCloseSVGIcon } from '../../assets/Icons/PopupCloseSVGIcon';
-import { DownloadIconSVG } from '../../assets/Icons/DownloadIconSVG';
 import { DockPanelIconSVG, FloatWindowIconSVG } from '../../assets/Icons/NotepadModeIconSVG';
 
 const SharedNotepad = () => {
@@ -62,6 +63,19 @@ const SharedNotepad = () => {
   const isNotepadVisibleByPresenter = useAppSelector(
     (state) => !!state.session.currentRoom.metadata?.roomFeatures?.sharedNotePadFeatures?.visible,
   );
+  // PDF/DOCX stay hidden for everyone else; Markdown remains available for all.
+  const notepadExportMode = useAppSelector((state) =>
+    getNotepadExportMode(state.session.currentRoom.metadata, state.session.currentUser),
+  );
+  const isWhiteboardAllowed = useAppSelector(
+    (state) => !!state.session.currentRoom.metadata?.roomFeatures?.whiteboardFeatures?.isAllow,
+  );
+  // The server re-checks both the role and the agent control before converting.
+  const canHandoffToWhiteboard = canHandoffNotepadToWhiteboard({
+    exportMode: notepadExportMode,
+    whiteboardAllowed: isWhiteboardAllowed,
+    workspaceControlledByAIAgent: isAiWorkspaceControlled,
+  });
   const editable = useMemo(() => {
     if (isRecorder) return false;
     // an admin normally bypasses the pad lock, but the agent owns the pad in its session
@@ -185,15 +199,11 @@ const SharedNotepad = () => {
             >
               <span>{t('footer.modal.shared-notepad')}</span>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  title={t('footer.modal.export-notepad')}
-                  aria-label={t('footer.modal.export-notepad').toString()}
-                  className="cursor-pointer focus-ring [&_path]:stroke-current text-Gray-600 dark:text-white notepad-export-btn"
-                  onClick={() => notepadEditorRef.current?.exportMarkdown()}
-                >
-                  <DownloadIconSVG />
-                </button>
+                <NotepadExportMenu
+                  editorRef={notepadEditorRef}
+                  exportMode={notepadExportMode}
+                  canHandoff={canHandoffToWhiteboard}
+                />
                 {/* an agent-run session keeps the pad docked, so the user cannot float it */}
                 {!isAiWorkspaceControlled && (
                   <button

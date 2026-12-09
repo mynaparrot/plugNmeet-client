@@ -3,6 +3,27 @@ import { AIAgentSessionMode } from 'plugnmeet-protocol-js';
 import type { RootState } from '../store';
 import type { IRoomMetadata } from '../store/slices/interfaces/session';
 
+/** Prefixes of the synthetic participants b-server creates for agents. */
+export const AGENT_USER_ID_PREFIX = 'pnm_agent-';
+export const TTS_AGENT_USER_ID_PREFIX = 'pnm_tts_agent-';
+/** Underscore form used by older builds and test fixtures. */
+const LEGACY_AGENT_USER_ID_PREFIX = 'pnm_agent_';
+
+const INTERNAL_USER_ID_PREFIXES = [
+  AGENT_USER_ID_PREFIX,
+  TTS_AGENT_USER_ID_PREFIX,
+  LEGACY_AGENT_USER_ID_PREFIX,
+];
+
+export const isUserRecorder = (userId: string) => {
+  return userId === 'RECORDER_BOT' || userId === 'RTMP_BOT';
+};
+
+/** Mirrors b-server's `config.IsUserIdInternal` (bots and AI agent participants). */
+export const isInternalParticipant = (userId?: string): boolean =>
+  !!userId &&
+  (isUserRecorder(userId) || INTERNAL_USER_ID_PREFIXES.some((p) => userId.startsWith(p)));
+
 /** The subset of the AI agent features these helpers read. */
 interface IAIAgentSessionFeatures {
   isAllow?: boolean;
@@ -87,6 +108,27 @@ export const isAIAgentSessionObserver = (metadata?: IRoomMetadata, userId?: stri
   }
   const allowed = getAIAgentAllowedParticipantIds(metadata);
   return allowed.length > 0 && !allowed.includes(userId);
+};
+
+/**
+ * The agent is the presenter of its own 1-on-1 session room, so its human
+ * participant stands in for it when exporting the workspace. In controlled-users
+ * mode that is the named roster member only; an open-per-user session room has no
+ * roster, so any human there owns a session. Observers of a controlled room and
+ * internal participants never qualify.
+ */
+export const isAIAgentSessionExportParticipant = (
+  metadata?: IRoomMetadata,
+  userId?: string,
+): boolean => {
+  if (!isAIAgentSessionRoom(metadata) || !userId || isInternalParticipant(userId)) {
+    return false;
+  }
+  if (aiAgentOf(metadata)?.sessionMode === AIAgentSessionMode.AI_AGENT_SESSION_MODE_OPEN_PER_USER) {
+    return true;
+  }
+  const allowed = getAIAgentAllowedParticipantIds(metadata);
+  return allowed.length > 0 && allowed.includes(userId);
 };
 
 /**
