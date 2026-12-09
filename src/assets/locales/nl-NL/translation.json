@@ -595,7 +595,6 @@
       "notepad-export-pdf": "Export PDF",
       "notepad-export-docx": "Export DOCX",
       "notepad-export-pending": "Preparing the notepad export...",
-      "notepad-export-shared-in-chat": "Notepad link shared in the public chat",
       "notepad-export-shared-with-you": "Notepad link shared with you in chat",
       "notepad-export-error": "The notepad could not be exported. Please try again.",
       "notepad-export-image-warning": "Some images could not be included in the export and were replaced by a placeholder.",
