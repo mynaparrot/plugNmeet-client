@@ -7,7 +7,6 @@ import {
 
 import sendAPIRequest from '../../../helpers/api/plugNmeetAPI';
 import { getPnmApiError, UNKNOWN_ERROR_MSG_KEY } from '../../../helpers/api/apiError';
-import { getConfigValue } from '../../../helpers/utils';
 import {
   toNotepadExportResult,
   toNotepadHandoffResult,
@@ -16,9 +15,6 @@ import {
   type NotepadHandoffResult,
 } from './notepadExport';
 
-export const getNotepadServerUrl = (): string =>
-  getConfigValue<string>('serverUrl', 'http://localhost:8080', 'PLUG_N_MEET_SERVER_URL');
-
 export interface NotepadExportRequest {
   format: NotepadExportType;
   html: string;
@@ -26,14 +22,13 @@ export interface NotepadExportRequest {
 }
 
 /**
- * Sends the prepared notepad HTML to b-server. A normal room answers with the
- * file it shared in the public chat, a 1-on-1 AI agent session only with the
- * path this user may download.
+ * Sends the prepared notepad HTML to b-server, which registers the rendered file
+ * and shares its link in the room wide public chat of a normal room, or only in
+ * the chat of the requesting participant of a 1-on-1 AI agent session room.
  */
 export const exportNotepadDocument = async (
   params: NotepadExportRequest,
 ): Promise<NotepadExportResult> => {
-  const serverUrl = getNotepadServerUrl();
   const req = create(NotepadExportReqSchema, {
     format: params.format === 'pdf' ? NotepadExportFormat.PDF : NotepadExportFormat.DOCX,
     html: params.html,
@@ -54,7 +49,7 @@ export const exportNotepadDocument = async (
       return { ok: false, errorKey: apiError.msg || UNKNOWN_ERROR_MSG_KEY };
     }
 
-    return toNotepadExportResult(fromBinary(UploadedFileResSchema, new Uint8Array(raw)), serverUrl);
+    return toNotepadExportResult(fromBinary(UploadedFileResSchema, new Uint8Array(raw)));
   } catch (error) {
     console.error('Notepad export failed', error);
     return { ok: false, errorKey: UNKNOWN_ERROR_MSG_KEY };

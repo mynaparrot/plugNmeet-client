@@ -3,7 +3,6 @@ import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
 
-import { deliverDownloadToTab, openPendingDownloadTab } from '../../helpers/exportDownload';
 import { createAndRegisterOfficeFile } from '../whiteboard/helpers/handleFiles';
 import { DownloadIconSVG } from '../../assets/Icons/DownloadIconSVG';
 import type { NotepadEditorHandle } from './NotepadEditor';
@@ -35,7 +34,7 @@ const NotepadExportMenu = ({ editorRef, exportMode, canHandoff }: NotepadExportM
   const exportInFlight = useRef(false);
 
   // The snapshot of the current document with every embeddable image inlined.
-  // Shared by the file download and the whiteboard handoff.
+  // Shared by the PDF/DOCX export and the whiteboard handoff.
   const prepareExportHTML = useCallback(
     async (html: string): Promise<string> => {
       const prepared = await prepareNotepadExportHTML(html, {
@@ -52,7 +51,7 @@ const NotepadExportMenu = ({ editorRef, exportMode, canHandoff }: NotepadExportM
 
   const exportDocument = useCallback(
     async (format: NotepadExportType) => {
-      // A second click must not start another export or open another tab.
+      // A second click must not start another export.
       if (exportMode === 'none' || exportInFlight.current) {
         return;
       }
@@ -63,16 +62,10 @@ const NotepadExportMenu = ({ editorRef, exportMode, canHandoff }: NotepadExportM
 
       exportInFlight.current = true;
       setIsExporting(true);
-      // Opened inside the click handler so the browser still allows the later
-      // navigation. Only a 1-on-1 session downloads directly, and the server
-      // sends its chat message to that user only; a normal room gets the file
-      // link in its public chat without a download.
-      const downloadTab = exportMode === 'direct' ? openPendingDownloadTab() : null;
       const toastId = toast.loading(t('footer.modal.notepad-export-pending').toString(), {
         closeButton: false,
         autoClose: false,
       });
-      let downloadUrl: string | null = null;
 
       try {
         const preparedHTML = await prepareExportHTML(html);
@@ -84,11 +77,12 @@ const NotepadExportMenu = ({ editorRef, exportMode, canHandoff }: NotepadExportM
         });
 
         if (result.ok) {
-          downloadUrl = result.downloadUrl;
+          // A normal room gets the file in its public chat, an agent session room
+          // only in the chat of this participant.
           toast.update(toastId, {
             render: t(
-              exportMode === 'direct'
-                ? 'footer.modal.notepad-export-success'
+              exportMode === 'agentic'
+                ? 'footer.modal.notepad-export-shared-with-you'
                 : 'footer.modal.notepad-export-shared-in-chat',
             ).toString(),
             type: 'success',
@@ -114,10 +108,6 @@ const NotepadExportMenu = ({ editorRef, exportMode, canHandoff }: NotepadExportM
           autoClose: 5000,
         });
       } finally {
-        if (exportMode === 'direct') {
-          // Navigates on success, closes the tab when the export produced nothing.
-          deliverDownloadToTab(downloadTab, downloadUrl);
-        }
         exportInFlight.current = false;
         setIsExporting(false);
       }
@@ -125,8 +115,8 @@ const NotepadExportMenu = ({ editorRef, exportMode, canHandoff }: NotepadExportM
     [editorRef, exportMode, prepareExportHTML, t],
   );
 
-  // Hands the notepad to the whiteboard: no download tab and no chat message,
-  // the converted pages only join the whiteboard file list.
+  // Hands the notepad to the whiteboard: no chat message, the converted pages
+  // only join the whiteboard file list.
   const handoffDocumentToWhiteboard = useCallback(async () => {
     if (!canHandoff || exportInFlight.current) {
       return;

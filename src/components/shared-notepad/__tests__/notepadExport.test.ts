@@ -61,9 +61,9 @@ describe('getNotepadExportMode', () => {
     expect(getNotepadExportMode(normalRoom(), undefined)).toBe('none');
   });
 
-  it('downloads directly for the participant of a 1-on-1 agent session room', () => {
-    expect(getNotepadExportMode(controlledSessionRoom(), user('learner-1'))).toBe('direct');
-    expect(getNotepadExportMode(openPerUserSessionRoom(), user('learner-1'))).toBe('direct');
+  it('lets the participant of a 1-on-1 agent session room export', () => {
+    expect(getNotepadExportMode(controlledSessionRoom(), user('learner-1'))).toBe('agentic');
+    expect(getNotepadExportMode(openPerUserSessionRoom(), user('learner-1'))).toBe('agentic');
   });
 
   it('offers nothing to an observer of a 1-on-1 agent session room, even an admin presenter', () => {
@@ -73,9 +73,9 @@ describe('getNotepadExportMode', () => {
     );
   });
 
-  it('never publishes an agent session export into the room chat', () => {
+  it('keeps an agent session export agentic, whatever role the participant has', () => {
     expect(getNotepadExportMode(openPerUserSessionRoom(), user('learner-1', true, true))).toBe(
-      'direct',
+      'agentic',
     );
   });
 
@@ -257,29 +257,23 @@ describe('toNotepadImagePlaceholder', () => {
 });
 
 describe('toNotepadExportResult', () => {
-  const serverUrl = 'https://server.example.com';
-
-  it('builds the download URL of the stored file', () => {
-    expect(
-      toNotepadExportResult({ status: true, filePath: 'room-1/shared-notepad-1.pdf' }, serverUrl),
-    ).toEqual({
-      ok: true,
-      downloadUrl: 'https://server.example.com/download/uploadedFile/room-1%2Fshared-notepad-1.pdf',
-    });
+  it('reports a successful export without any download URL', () => {
+    expect(toNotepadExportResult({ status: true })).toEqual({ ok: true });
   });
 
   it('reports the server message key of a failed conversion', () => {
-    expect(
-      toNotepadExportResult({ status: false, msg: 'file.errors.too-large' }, serverUrl),
-    ).toEqual({ ok: false, errorKey: 'file.errors.too-large' });
+    expect(toNotepadExportResult({ status: false, msg: 'file.errors.too-large' })).toEqual({
+      ok: false,
+      errorKey: 'file.errors.too-large',
+    });
   });
 
   it('falls back to the generic error key when the response carries no usable data', () => {
-    expect(toNotepadExportResult({ status: true }, serverUrl)).toEqual({
+    expect(toNotepadExportResult({ status: false })).toEqual({
       ok: false,
       errorKey: 'notifications.error-occurred',
     });
-    expect(toNotepadExportResult(undefined, serverUrl)).toEqual({
+    expect(toNotepadExportResult(undefined)).toEqual({
       ok: false,
       errorKey: 'notifications.error-occurred',
     });
@@ -307,8 +301,18 @@ describe('canHandoffNotepadToWhiteboard', () => {
     );
   });
 
-  it('hides it for the direct and markdown-only export modes', () => {
-    expect(canHandoffNotepadToWhiteboard({ ...eligible, exportMode: 'direct' })).toBe(false);
+  it('never hands an agent session notepad over, even with a whiteboard', () => {
+    expect(canHandoffNotepadToWhiteboard({ ...eligible, exportMode: 'agentic' })).toBe(false);
+    expect(
+      canHandoffNotepadToWhiteboard({
+        exportMode: getNotepadExportMode(openPerUserSessionRoom(), user('learner-1')),
+        whiteboardAllowed: true,
+        workspaceControlledByAIAgent: false,
+      }),
+    ).toBe(false);
+  });
+
+  it('hides it for the markdown-only export mode', () => {
     expect(canHandoffNotepadToWhiteboard({ ...eligible, exportMode: 'none' })).toBe(false);
   });
 });

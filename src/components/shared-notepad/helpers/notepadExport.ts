@@ -1,5 +1,4 @@
 import { UNKNOWN_ERROR_MSG_KEY } from '../../../helpers/api/apiError';
-import { buildUploadedFileDownloadUrl } from '../../../helpers/exportDownload';
 import {
   isAIAgentSessionExportParticipant,
   isAIAgentSessionRoom,
@@ -10,12 +9,13 @@ import type { WhiteboardFileConversionRes } from '../../../store/slices/interfac
 export type NotepadExportType = 'pdf' | 'docx';
 
 /**
- * How an export reaches its user. `room` lets the server publish the file in the
- * public chat, `direct` downloads it in the exporting user's browser while the
- * server sends the chat message only to that user, and `none` keeps the notepad
- * at Markdown. Mirrors b-server's `CanExportNotepad`.
+ * How an export reaches its user. `room` lets an admin who is also the presenter
+ * export in a normal room, `agentic` lets the human participant of a 1-on-1 AI
+ * agent session room export, and `none` keeps the notepad at Markdown. A normal
+ * room shares the file in its public chat, an agent session room only in the chat
+ * of the exporting participant. Mirrors b-server's `CanExportNotepad`.
  */
-export type NotepadExportMode = 'room' | 'direct' | 'none';
+export type NotepadExportMode = 'room' | 'agentic' | 'none';
 
 export const getNotepadExportMode = (
   roomMetadata?: IRoomMetadata,
@@ -24,7 +24,7 @@ export const getNotepadExportMode = (
   if (isAIAgentSessionRoom(roomMetadata)) {
     // The agent is the presenter of its own session, so only its human
     // participant may export there; observers get nothing.
-    return isAIAgentSessionExportParticipant(roomMetadata, user?.userId) ? 'direct' : 'none';
+    return isAIAgentSessionExportParticipant(roomMetadata, user?.userId) ? 'agentic' : 'none';
   }
   return user?.metadata?.isAdmin && user?.metadata?.isPresenter ? 'room' : 'none';
 };
@@ -178,9 +178,7 @@ export const prepareNotepadExportHTML = async (
   return { html: doc.body.innerHTML, unavailableImages };
 };
 
-export type NotepadExportResult =
-  | { ok: true; downloadUrl: string }
-  | { ok: false; errorKey: string };
+export type NotepadExportResult = { ok: true } | { ok: false; errorKey: string };
 
 export interface NotepadHandoffEligibility {
   exportMode: NotepadExportMode;
@@ -235,13 +233,12 @@ export const toNotepadHandoffResult = (res: unknown): NotepadHandoffResult => {
   return { ok: true, status: 'converting' };
 };
 
-/** Maps a protobuf `UploadedFileRes` to the download URL, or to its error key. */
+/** Maps a protobuf `UploadedFileRes` to its success, or to its error key. */
 export const toNotepadExportResult = (
-  res: { status?: boolean; msg?: string; filePath?: string } | undefined,
-  serverUrl: string,
+  res: { status?: boolean; msg?: string } | undefined,
 ): NotepadExportResult => {
-  if (res?.status && res.filePath) {
-    return { ok: true, downloadUrl: buildUploadedFileDownloadUrl(serverUrl, res.filePath) };
+  if (res?.status) {
+    return { ok: true };
   }
   return { ok: false, errorKey: res?.msg || UNKNOWN_ERROR_MSG_KEY };
 };

@@ -37,7 +37,6 @@ import { store } from '../../../store';
 import sendAPIRequest from '../../../helpers/api/plugNmeetAPI';
 import { getPnmApiError, UNKNOWN_ERROR_MSG_KEY } from '../../../helpers/api/apiError';
 import { getConfigValue } from '../../../helpers/utils';
-import { buildUploadedFileDownloadUrl } from '../../../helpers/exportDownload';
 
 export interface ExportParams {
   fileId: string;
@@ -48,7 +47,6 @@ export interface ExportParams {
 
 class ExportPdfService {
   private readonly uploadUrl: string;
-  private readonly serverUrl: string;
   private _isExporting = false;
 
   constructor() {
@@ -57,7 +55,6 @@ class ExportPdfService {
       'http://localhost:8080',
       'PLUG_N_MEET_SERVER_URL',
     );
-    this.serverUrl = rootUrl;
     this.uploadUrl = `${rootUrl}/api/whiteboard/pdf-export/upload`;
   }
 
@@ -66,22 +63,22 @@ class ExportPdfService {
   }
 
   /**
-   * Runs the export and resolves to the absolute download URL of the merged PDF,
-   * or null when nothing usable was produced. Returning the URL lets a caller
-   * deliver the file directly; the room chat delivery stays untouched.
+   * Runs the export. b-server sends the merged PDF link in the chat to the
+   * requesting user only, so the caller only reports the result through the
+   * toasts of this service.
    */
-  public async export(params: ExportParams): Promise<string | null> {
+  public async export(params: ExportParams): Promise<void> {
     if (this._isExporting) {
       toast.warn(i18n.t('whiteboard.export-pdf-progress-warning'));
-      return null;
+      return;
     }
     if (!params.excalidrawAPI) {
       toast.error(i18n.t('whiteboard.export-pdf-api-not-ready'));
-      return null;
+      return;
     }
     if (params.pages.length === 0) {
       toast.warn(i18n.t('whiteboard.export-pdf-no-pages-selected'));
-      return null;
+      return;
     }
 
     this._isExporting = true;
@@ -160,7 +157,7 @@ class ExportPdfService {
           isLoading: false,
           autoClose: 3000,
         });
-        return null;
+        return;
       }
       setTimeout(() => toast.dismiss(toastId), 300);
 
@@ -191,7 +188,7 @@ class ExportPdfService {
           isLoading: false,
           autoClose: 5000,
         });
-        return null;
+        return;
       }
 
       const res = fromBinary(UploadedFileResSchema, new Uint8Array(mergeResponse));
@@ -203,7 +200,7 @@ class ExportPdfService {
           isLoading: false,
           autoClose: 5000,
         });
-        return buildUploadedFileDownloadUrl(this.serverUrl, res.filePath);
+        return;
       }
 
       const errorMessage = i18n.t(res.msg || 'notifications.file-merge-failed');
@@ -213,7 +210,7 @@ class ExportPdfService {
         isLoading: false,
         autoClose: 5000,
       });
-      return null;
+      return;
     } catch (error) {
       const message =
         error instanceof Error ? error.message : i18n.t('whiteboard.export-pdf-unknown-error');
@@ -224,7 +221,7 @@ class ExportPdfService {
         isLoading: false,
         autoClose: 5000,
       });
-      return null;
+      return;
     } finally {
       this._isExporting = false;
     }

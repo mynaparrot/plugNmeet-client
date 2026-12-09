@@ -5,8 +5,6 @@ import { toast } from 'react-toastify';
 
 import Modal from '../../../helpers/ui/modal';
 import { useAppSelector } from '../../../store';
-import { isAIAgentSessionExportParticipant } from '../../../helpers/aiAgentSession';
-import { deliverDownloadToTab, openPendingDownloadTab } from '../../../helpers/exportDownload';
 import { getWhiteboardController, listWhiteboardPages } from '../collab';
 import { exportPdfService } from './ExportPdfService';
 
@@ -28,14 +26,6 @@ const ExportPDFModal = ({ excalidrawAPI, onClose, isOpen }: ExportPDFModalProps)
   const currentPage = useAppSelector((state) => state.whiteboard.currentPage);
   const fileId = useAppSelector((state) => state.whiteboard.currentWhiteboardOfficeFileId);
   const officeFiles = useAppSelector((state) => state.whiteboard.whiteboardUploadedOfficeFiles);
-  // The agent is the presenter of its 1-on-1 session room, so its human
-  // participant downloads the PDF directly instead of through the room chat.
-  const isDirectDownloadParticipant = useAppSelector((state) =>
-    isAIAgentSessionExportParticipant(
-      state.session.currentRoom.metadata,
-      state.session.currentUser?.userId,
-    ),
-  );
 
   const fileName = useMemo(() => {
     const officeFile = officeFiles.find((f) => f.fileId === fileId);
@@ -78,8 +68,7 @@ const ExportPDFModal = ({ excalidrawAPI, onClose, isOpen }: ExportPDFModalProps)
   }, [isOpen, isExporting]);
 
   const handleExport = async () => {
-    // A rapid second click must not open another pending tab (or start a second
-    // export) while the first one is still running.
+    // A rapid second click must not start another export while the first one is still running.
     if (isExporting || exportPdfService.isExporting) {
       return;
     }
@@ -112,13 +101,10 @@ const ExportPDFModal = ({ excalidrawAPI, onClose, isOpen }: ExportPDFModalProps)
     }
 
     setIsExporting(true);
-    // Opened inside the click handler, so the browser still allows the later
-    // navigation. Normal rooms never open a tab: the server shares the link in
-    // the room chat for everyone.
-    const downloadTab = isDirectDownloadParticipant ? openPendingDownloadTab() : null;
-    let downloadUrl: string | null = null;
+    // No tab and no download: b-server sends the PDF link in the chat to the requesting
+    // user only and reports the outcome through its own toasts.
     try {
-      downloadUrl = await exportPdfService.export({
+      await exportPdfService.export({
         fileId,
         fileName,
         pages: pagesToExport,
@@ -129,11 +115,6 @@ const ExportPDFModal = ({ excalidrawAPI, onClose, isOpen }: ExportPDFModalProps)
       // handler from leaking an unhandled rejection.
       console.error('Whiteboard PDF export failed', error);
     } finally {
-      // Delivers on success, closes the tab on failure, and always restores the
-      // exporting state and the modal.
-      if (isDirectDownloadParticipant) {
-        deliverDownloadToTab(downloadTab, downloadUrl);
-      }
       setIsExporting(false);
       onClose();
     }
