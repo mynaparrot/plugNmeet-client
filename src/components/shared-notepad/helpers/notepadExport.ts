@@ -1,3 +1,5 @@
+import { COLORS_DEFAULT } from '@blocknote/core';
+
 import { UNKNOWN_ERROR_MSG_KEY } from '../../../helpers/api/apiError';
 import {
   isAIAgentSessionExportParticipant,
@@ -128,10 +130,286 @@ export const fetchNotepadImageAsDataUrl = async (
   }
 };
 
+/** Alignment values b-server accepts as `text-align`. */
+const NOTEPAD_ALIGNMENTS = new Set(['left', 'center', 'right', 'justify']);
+
+/** Editor-only attributes of BlockNote markup; none of them belongs in an export. */
+const NOTEPAD_EDITOR_ATTRIBUTES = new Set(['class', 'id', 'contenteditable', 'draggable']);
+
+/** A divider is ignored by the converter as `<hr>`, but not as a bordered empty paragraph. */
+const NOTEPAD_DIVIDER_STYLE = 'border-top: 1px solid #cccccc';
+
+/** Palette attributes of BlockNote's table cells. */
+const NOTEPAD_PALETTE_ATTRIBUTES: [string, string, 'text' | 'background'][] = [
+  ['data-text-color', 'color', 'text'],
+  ['data-background-color', 'background-color', 'background'],
+];
+
+/** Palette markers of BlockNote's inline spans, which carry the name in `data-value`. */
+const NOTEPAD_PALETTE_STYLE_TYPES: Record<string, [string, 'text' | 'background']> = {
+  textColor: ['color', 'text'],
+  backgroundColor: ['background-color', 'background'],
+};
+
+/** Palette name to the color of core's light theme; unknown names are dropped, never passed through. */
+const paletteColor = (
+  name: string | undefined,
+  kind: 'text' | 'background',
+): string | undefined => {
+  const color = name ? COLORS_DEFAULT[name]?.[kind] : undefined;
+  return typeof color === 'string' ? color : undefined;
+};
+
+/** Applies a palette name as a declaration; false when the name is not a known color. */
+const applyPaletteColor = (
+  element: HTMLElement,
+  property: string,
+  kind: 'text' | 'background',
+  name: string | null,
+): boolean => {
+  const color = paletteColor(name ?? undefined, kind);
+  if (!color) {
+    return false;
+  }
+  element.style.setProperty(property, color);
+  return true;
+};
+
+/** Re-serializes the inline declarations, so every DOM implementation writes them alike. */
+const writeInlineStyle = (element: HTMLElement): void => {
+  const declarations = element.style.cssText.replace(/;\s*$/, '');
+  if (declarations) {
+    element.setAttribute('style', declarations);
+  } else {
+    element.removeAttribute('style');
+  }
+};
+
+/** Moves the alignment and palette attributes of an element into inline declarations. */
+const normalizeElementStyle = (element: HTMLElement): boolean => {
+  let styled = false;
+  const alignment = (element.getAttribute('data-text-alignment') ?? '').toLowerCase();
+  if (NOTEPAD_ALIGNMENTS.has(alignment)) {
+    element.style.setProperty('text-align', alignment);
+    styled = true;
+  }
+
+  for (const [attribute, property, kind] of NOTEPAD_PALETTE_ATTRIBUTES) {
+    if (applyPaletteColor(element, property, kind, element.getAttribute(attribute))) {
+      styled = true;
+    }
+  }
+
+  const styleType = NOTEPAD_PALETTE_STYLE_TYPES[element.getAttribute('data-style-type') ?? ''];
+  if (element.tagName === 'SPAN' && styleType) {
+    const [property, kind] = styleType;
+    if (applyPaletteColor(element, property, kind, element.getAttribute('data-value'))) {
+      styled = true;
+    }
+  }
+  return styled;
+};
+
+/** Drops the editor-only attributes and every remaining `data-*` one. */
+const removeEditorAttributes = (element: Element): void => {
+  for (const { name } of Array.from(element.attributes)) {
+    const attribute = name.toLowerCase();
+    if (NOTEPAD_EDITOR_ATTRIBUTES.has(attribute) || attribute.startsWith('data-')) {
+      element.removeAttribute(name);
+    }
+  }
+};
+
+const toNotepadDivider = (doc: Document): HTMLElement => {
+  const paragraph = doc.createElement('p');
+  paragraph.setAttribute('style', NOTEPAD_DIVIDER_STYLE);
+  paragraph.innerHTML = '&nbsp;';
+  return paragraph;
+};
+
+const normalizeElement = (element: Element, doc: Document): void => {
+  if (element.tagName === 'HR') {
+    element.replaceWith(toNotepadDivider(doc));
+    return;
+  }
+  if (element instanceof HTMLElement && normalizeElementStyle(element)) {
+    writeInlineStyle(element);
+  }
+  removeEditorAttributes(element);
+};
+
+/**
+ * Turns BlockNote's semantic HTML into markup a converter can render: alignment and
+ * palette colors become inline declarations, editor attributes are removed, and a
+ * divider becomes the bordered paragraph LibreOffice keeps. The markup is parsed into
+ * a real document, so attribute values and quoting survive unchanged.
+ */
+export const normalizeNotepadExportHTML = (html: string): string => {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  for (const element of Array.from(doc.body.querySelectorAll('*'))) {
+    normalizeElement(element, doc);
+  }
+  return doc.body.innerHTML;
+};
+
+export interface NotepadImageSize {
+  width: number;
+  height: number;
+}
+
+/** Measures an embedded image; null when it cannot be read. */
+export type NotepadImageSizeLoader = (dataUrl: string) => Promise<NotepadImageSize | null>;
+
+/**
+ * The printable width of an A4 page inside the server's margins: a wider image
+ * would run past the page, so every exported image is scaled down to fit it.
+ */
+const NOTEPAD_IMAGE_MAX_WIDTH = 660;
+
+/** The height bound of the server policy: a taller image is not exported at all. */
+const NOTEPAD_IMAGE_MAX_HEIGHT = 9999;
+
+/** A plain decimal number, which is all an HTML width or height attribute may carry. */
+const NOTEPAD_POSITIVE_INTEGER = /^\d+$/;
+
+const toPositiveInteger = (value: string | number | null | undefined): number | undefined => {
+  const text = typeof value === 'number' ? String(value) : (value ?? '').trim();
+  if (!NOTEPAD_POSITIVE_INTEGER.test(text)) {
+    return undefined;
+  }
+  const parsed = Number(text);
+  return parsed > 0 ? parsed : undefined;
+};
+
+/**
+ * Both dimensions are exported, because LibreOffice ignores a width without a
+ * height: the requested width (BlockNote's `previewWidth`) or the natural one is
+ * clamped to the printable page width, and the height follows the natural aspect
+ * ratio. Null when the image has no measurable size or the height it would need
+ * exceeds the server's bound, so it becomes a placeholder instead of a broken or
+ * visibly distorted image.
+ */
+export const calculateNotepadImageSize = (image: {
+  naturalWidth?: string | number | null;
+  naturalHeight?: string | number | null;
+  requestedWidth?: string | number | null;
+}): NotepadImageSize | null => {
+  const naturalWidth = toPositiveInteger(image.naturalWidth);
+  const naturalHeight = toPositiveInteger(image.naturalHeight);
+  if (!naturalWidth || !naturalHeight) {
+    return null;
+  }
+
+  const width = Math.min(
+    toPositiveInteger(image.requestedWidth) ?? naturalWidth,
+    NOTEPAD_IMAGE_MAX_WIDTH,
+  );
+  const height = Math.round((naturalHeight * width) / naturalWidth);
+  if (height > NOTEPAD_IMAGE_MAX_HEIGHT) {
+    return null;
+  }
+  return { width, height: Math.max(height, 1) };
+};
+
+/** Measures an embedded image with the browser's decoder; null when it cannot be read. */
+const decodeNotepadImageSize: NotepadImageSizeLoader = async (dataUrl) => {
+  try {
+    const image = new Image();
+    image.src = dataUrl;
+    await image.decode();
+    return { width: image.naturalWidth, height: image.naturalHeight };
+  } catch {
+    return null;
+  }
+};
+
+const readNotepadAlignment = (element: Element | null): string | undefined => {
+  const alignment = element instanceof HTMLElement ? element.style.textAlign.toLowerCase() : '';
+  return NOTEPAD_ALIGNMENTS.has(alignment) ? alignment : undefined;
+};
+
+/** Drops an alignment the surrounding block carries instead of the element itself. */
+const clearNotepadAlignment = (element: Element | null): void => {
+  if (!(element instanceof HTMLElement)) {
+    return;
+  }
+  element.style.removeProperty('text-align');
+  writeInlineStyle(element);
+};
+
+/** A block the converter aligns through; without an alignment it carries no style at all. */
+const toNotepadBlock = (doc: Document, alignment?: string): HTMLElement => {
+  const block = doc.createElement('div');
+  if (alignment) {
+    block.setAttribute('style', `text-align: ${alignment}`);
+  }
+  return block;
+};
+
+/**
+ * Replaces the editor's `figure`/`figcaption` with markup the converter lays out
+ * reliably: an aligned div holding the image, followed by an aligned div holding
+ * the caption as emphasised text. The caption content moves as it is, so no
+ * caption is ever re-parsed from a string.
+ */
+const toNotepadFigureBlocks = (figure: Element, doc: Document): void => {
+  const caption = figure.querySelector('figcaption');
+  const alignment =
+    readNotepadAlignment(figure) ?? readNotepadAlignment(figure.querySelector('img'));
+
+  const imageBlock = toNotepadBlock(doc, alignment);
+  for (const child of Array.from(figure.childNodes)) {
+    if (child !== caption) {
+      imageBlock.append(child);
+    }
+  }
+  for (const image of Array.from(imageBlock.querySelectorAll('img'))) {
+    clearNotepadAlignment(image);
+  }
+
+  const blocks: HTMLElement[] = [];
+  if (imageBlock.hasChildNodes()) {
+    blocks.push(imageBlock);
+  }
+  if (caption?.textContent?.trim()) {
+    const captionBlock = toNotepadBlock(doc, alignment);
+    const text = doc.createElement('em');
+    text.append(...Array.from(caption.childNodes));
+    captionBlock.append(text);
+    blocks.push(captionBlock);
+  }
+  // The empty figure and its caption wrapper go with it.
+  figure.replaceWith(...blocks);
+};
+
+/**
+ * Applies the image layout LibreOffice needs: an alignment that the editor put on
+ * an image or its figure moves onto a block around it, because the converter
+ * aligns an image through its parent. A bare image without an alignment stays
+ * where it is.
+ */
+const normalizeNotepadImageLayout = (doc: Document): void => {
+  for (const figure of Array.from(doc.body.querySelectorAll('figure'))) {
+    toNotepadFigureBlocks(figure, doc);
+  }
+  for (const image of Array.from(doc.body.querySelectorAll('img'))) {
+    const alignment = readNotepadAlignment(image);
+    if (!alignment) {
+      continue;
+    }
+    clearNotepadAlignment(image);
+    const block = toNotepadBlock(doc, alignment);
+    image.replaceWith(block);
+    block.append(image);
+  }
+};
+
 export interface PrepareNotepadExportOptions extends NotepadImagePolicy {
   /** Text of the placeholder that replaces an image which cannot be embedded. */
   placeholderLabel: string;
   fetchImpl?: typeof fetch;
+  /** Measures an embedded image; defaults to the decoder of the browser. */
+  loadImageSize?: NotepadImageSizeLoader;
 }
 
 export interface NotepadExportHTML {
@@ -142,30 +420,22 @@ export interface NotepadExportHTML {
 
 /**
  * Rewrites the notepad HTML snapshot so the backend only ever sees embedded
- * images. Images that cannot be embedded are replaced by a visible placeholder
- * instead of being dropped silently or leaked to the server as a remote URL.
+ * images of a known size. Each image is then measured and exported with both
+ * dimensions, its alignment moves onto a block around it, and a caption becomes
+ * emphasised text. Images that cannot be embedded or measured are replaced by a
+ * visible placeholder instead of being dropped silently, leaked to the server as
+ * a remote URL, or rendered as a broken image.
  */
 export const prepareNotepadExportHTML = async (
   html: string,
   options: PrepareNotepadExportOptions,
 ): Promise<NotepadExportHTML> => {
-  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const doc = new DOMParser().parseFromString(normalizeNotepadExportHTML(html), 'text/html');
   const fetchImpl = options.fetchImpl ?? fetch;
+  const loadImageSize = options.loadImageSize ?? decodeNotepadImageSize;
   let unavailableImages = 0;
 
-  for (const image of Array.from(doc.body.querySelectorAll('img'))) {
-    const src = image.getAttribute('src') ?? '';
-    const kind = classifyNotepadImageSrc(src, options);
-    if (kind === 'embedded') {
-      continue;
-    }
-
-    const dataUrl = kind === 'fetchable' ? await fetchNotepadImageAsDataUrl(src, fetchImpl) : null;
-    if (dataUrl) {
-      image.setAttribute('src', dataUrl);
-      continue;
-    }
-
+  const replaceWithPlaceholder = (image: Element): void => {
     const placeholder = doc.createElement('span');
     placeholder.textContent = toNotepadImagePlaceholder(
       image.getAttribute('alt'),
@@ -173,7 +443,38 @@ export const prepareNotepadExportHTML = async (
     );
     image.replaceWith(placeholder);
     unavailableImages += 1;
+  };
+
+  for (const image of Array.from(doc.body.querySelectorAll('img'))) {
+    const src = image.getAttribute('src') ?? '';
+    const kind = classifyNotepadImageSrc(src, options);
+    if (kind !== 'embedded') {
+      const dataUrl =
+        kind === 'fetchable' ? await fetchNotepadImageAsDataUrl(src, fetchImpl) : null;
+      if (!dataUrl) {
+        replaceWithPlaceholder(image);
+        continue;
+      }
+      image.setAttribute('src', dataUrl);
+    }
+
+    // The width attribute of the editor image is the `previewWidth` of BlockNote.
+    const requestedWidth = image.getAttribute('width');
+    const measured = await loadImageSize(image.getAttribute('src') ?? '');
+    const size = calculateNotepadImageSize({
+      naturalWidth: measured?.width,
+      naturalHeight: measured?.height,
+      requestedWidth,
+    });
+    if (!size) {
+      replaceWithPlaceholder(image);
+      continue;
+    }
+    image.setAttribute('width', String(size.width));
+    image.setAttribute('height', String(size.height));
   }
+
+  normalizeNotepadImageLayout(doc);
 
   return { html: doc.body.innerHTML, unavailableImages };
 };

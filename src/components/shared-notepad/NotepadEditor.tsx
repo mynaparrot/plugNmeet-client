@@ -188,9 +188,10 @@ const NotepadEditor = forwardRef<NotepadEditorHandle, INotepadEditorProps>(
       URL.revokeObjectURL(url);
     }, [editor]);
 
+    // Lossy semantic HTML is what LibreOffice can read back; the full HTML of
+    // blocksToFullHTML carries editor attributes no converter understands.
     const getExportHTML = useCallback(() => {
-      const blocks = editor.document;
-      return editor.blocksToFullHTML(blocks);
+      return editor.blocksToHTMLLossy(editor.document);
     }, [editor]);
 
     useImperativeHandle(ref, () => ({ exportMarkdown, getExportHTML }), [

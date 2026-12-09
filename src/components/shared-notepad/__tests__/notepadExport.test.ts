@@ -1,16 +1,22 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AIAgentSessionMode } from 'plugnmeet-protocol-js';
 
 import type { ICurrentUser, IRoomMetadata } from '../../../store/slices/interfaces/session';
 import {
   buildNotepadExportFileName,
+  calculateNotepadImageSize,
   canHandoffNotepadToWhiteboard,
   classifyNotepadImageSrc,
   fetchNotepadImageAsDataUrl,
   getNotepadExportMode,
+  normalizeNotepadExportHTML,
+  prepareNotepadExportHTML,
   toNotepadExportResult,
   toNotepadHandoffResult,
   toNotepadImagePlaceholder,
+  type NotepadImageSizeLoader,
+  type PrepareNotepadExportOptions,
 } from '../helpers/notepadExport';
 
 const LABEL = 'image not included';
@@ -253,6 +259,362 @@ describe('toNotepadImagePlaceholder', () => {
   it('falls back to the bare label', () => {
     expect(toNotepadImagePlaceholder(null, LABEL)).toBe('[image not included]');
     expect(toNotepadImagePlaceholder('   ', LABEL)).toBe('[image not included]');
+  });
+});
+
+describe('calculateNotepadImageSize', () => {
+  it('keeps the natural size of an image that fits the page', () => {
+    expect(calculateNotepadImageSize({ naturalWidth: 400, naturalHeight: 300 })).toEqual({
+      width: 400,
+      height: 300,
+    });
+  });
+
+  it('scales a wide image down to the printable page width', () => {
+    expect(calculateNotepadImageSize({ naturalWidth: 2400, naturalHeight: 1200 })).toEqual({
+      width: 660,
+      height: 330,
+    });
+  });
+
+  it('uses the preview width of the editor and keeps the aspect ratio', () => {
+    expect(
+      calculateNotepadImageSize({
+        naturalWidth: 1200,
+        naturalHeight: 800,
+        requestedWidth: '320',
+      }),
+    ).toEqual({ width: 320, height: 213 });
+  });
+
+  it('clamps an oversized preview width to the page', () => {
+    expect(
+      calculateNotepadImageSize({
+        naturalWidth: 1200,
+        naturalHeight: 900,
+        requestedWidth: 1180,
+      }),
+    ).toEqual({ width: 660, height: 495 });
+  });
+
+  it('keeps a tall image at its own width', () => {
+    expect(calculateNotepadImageSize({ naturalWidth: 300, naturalHeight: 1500 })).toEqual({
+      width: 300,
+      height: 1500,
+    });
+  });
+
+  it('never rounds a wide extreme aspect ratio down to no height', () => {
+    expect(calculateNotepadImageSize({ naturalWidth: 100000, naturalHeight: 1 })).toEqual({
+      width: 660,
+      height: 1,
+    });
+  });
+
+  it('accepts an image of exactly the height bound', () => {
+    expect(calculateNotepadImageSize({ naturalWidth: 100, naturalHeight: 9999 })).toEqual({
+      width: 100,
+      height: 9999,
+    });
+  });
+
+  it('refuses an image taller than the height bound instead of distorting it', () => {
+    expect(calculateNotepadImageSize({ naturalWidth: 100, naturalHeight: 10000 })).toBeNull();
+    expect(calculateNotepadImageSize({ naturalWidth: 1, naturalHeight: 100000 })).toBeNull();
+  });
+
+  it('ignores a preview width the converter cannot use', () => {
+    const natural = { naturalWidth: 2400, naturalHeight: 1200 };
+    for (const requestedWidth of ['', '0', 'abc', '320.5', '320px', '-320']) {
+      expect(calculateNotepadImageSize({ ...natural, requestedWidth })).toEqual({
+        width: 660,
+        height: 330,
+      });
+    }
+  });
+
+  it('cannot size an image without positive natural dimensions', () => {
+    expect(calculateNotepadImageSize({})).toBeNull();
+    expect(calculateNotepadImageSize({ naturalWidth: 0, naturalHeight: 100 })).toBeNull();
+    expect(calculateNotepadImageSize({ naturalWidth: 100, naturalHeight: 'auto' })).toBeNull();
+    expect(calculateNotepadImageSize({ naturalWidth: null, naturalHeight: null })).toBeNull();
+  });
+});
+
+/** A 1200x800 image, i.e. the natural size of the fixture images of the DOM tests. */
+const EMBEDDED_IMAGE = 'data:image/png;base64,AA==';
+
+const measuringImage =
+  (width: number, height: number): NotepadImageSizeLoader =>
+  async () => ({
+    width,
+    height,
+  });
+
+const prepare = (
+  html: string,
+  options: Partial<PrepareNotepadExportOptions> = {},
+): Promise<{ html: string; unavailableImages: number }> =>
+  prepareNotepadExportHTML(html, {
+    pageOrigin: 'https://meet.example.com',
+    placeholderLabel: LABEL,
+    loadImageSize: measuringImage(1200, 800),
+    ...options,
+  });
+
+const blockedFetch = (async () => {
+  throw new TypeError('Failed to fetch');
+}) as unknown as typeof fetch;
+
+describe('prepareNotepadExportHTML', () => {
+  it('exports both dimensions and leaves a bare image unwrapped', async () => {
+    const prepared = await prepare(`<img src="${EMBEDDED_IMAGE}" alt="shot">`);
+
+    expect(prepared.html).toBe(`<img src="${EMBEDDED_IMAGE}" alt="shot" width="660" height="440">`);
+    expect(prepared.unavailableImages).toBe(0);
+  });
+
+  it('moves the centered alignment of an image onto a block around it', async () => {
+    const prepared = await prepare(
+      `<img data-text-alignment="center" src="${EMBEDDED_IMAGE}" alt="shot" width="320">`,
+    );
+
+    expect(prepared.html).toBe(
+      `<div style="text-align: center"><img src="${EMBEDDED_IMAGE}" alt="shot" width="320" height="213"></div>`,
+    );
+  });
+
+  it('turns a captioned figure into an image block and an emphasised caption', async () => {
+    const prepared = await prepare(
+      `<figure data-text-alignment="center"><img src="${EMBEDDED_IMAGE}" alt="chart" width="320"><figcaption>my caption</figcaption></figure>`,
+    );
+
+    expect(prepared.html).toBe(
+      `<div style="text-align: center"><img src="${EMBEDDED_IMAGE}" alt="chart" width="320" height="213"></div>` +
+        `<div style="text-align: center"><em>my caption</em></div>`,
+    );
+    expect(prepared.unavailableImages).toBe(0);
+  });
+
+  it('keeps the inline content of a caption intact', async () => {
+    const prepared = await prepare(
+      `<figure><img src="${EMBEDDED_IMAGE}" alt="chart"><figcaption>a <strong>bold</strong> note</figcaption></figure>`,
+    );
+
+    expect(prepared.html).toBe(
+      `<div><img src="${EMBEDDED_IMAGE}" alt="chart" width="660" height="440"></div>` +
+        `<div><em>a <strong>bold</strong> note</em></div>`,
+    );
+  });
+
+  it('drops a caption without text together with its figure', async () => {
+    const prepared = await prepare(
+      `<figure data-text-alignment="right"><img src="${EMBEDDED_IMAGE}" alt="chart"><figcaption>   </figcaption></figure>`,
+    );
+
+    expect(prepared.html).toBe(
+      `<div style="text-align: right"><img src="${EMBEDDED_IMAGE}" alt="chart" width="660" height="440"></div>`,
+    );
+  });
+
+  it('replaces an image the browser cannot decode with the placeholder', async () => {
+    const prepared = await prepare(`<img src="${EMBEDDED_IMAGE}" alt="chart">`, {
+      loadImageSize: async () => null,
+    });
+
+    expect(prepared.html).toBe(`<span>[${LABEL}: chart]</span>`);
+    expect(prepared.unavailableImages).toBe(1);
+  });
+
+  it('replaces an image taller than the height bound with the placeholder', async () => {
+    const prepared = await prepare(`<img src="${EMBEDDED_IMAGE}" alt="chart">`, {
+      loadImageSize: measuringImage(1, 100000),
+    });
+
+    expect(prepared.html).toBe(`<span>[${LABEL}: chart]</span>`);
+    expect(prepared.unavailableImages).toBe(1);
+  });
+
+  it('replaces an unfetchable remote image and counts it once', async () => {
+    const prepared = await prepare(
+      `<p>before</p><img src="https://cdn.example.net/a.png" alt="chart">`,
+      { fetchImpl: blockedFetch },
+    );
+
+    expect(prepared.html).toBe(`<p>before</p><span>[${LABEL}: chart]</span>`);
+    expect(prepared.unavailableImages).toBe(1);
+  });
+
+  it('keeps a caption of a figure whose image became a placeholder', async () => {
+    const prepared = await prepare(
+      `<figure data-text-alignment="center"><img src="https://cdn.example.net/a.png" alt="chart"><figcaption>my caption</figcaption></figure>`,
+      { fetchImpl: blockedFetch },
+    );
+
+    expect(prepared.html).toBe(
+      `<div style="text-align: center"><span>[${LABEL}: chart]</span></div>` +
+        `<div style="text-align: center"><em>my caption</em></div>`,
+    );
+    expect(prepared.unavailableImages).toBe(1);
+  });
+
+  it('sizes an image it had to fetch and embeds it as a data URL', async () => {
+    vi.stubGlobal('FileReader', FakeFileReader);
+    try {
+      const fetchImpl = (async () => ({
+        ok: true,
+        blob: async () => new Blob([new Uint8Array([1])], { type: 'image/png' }),
+      })) as unknown as typeof fetch;
+
+      const prepared = await prepare(`<img src="https://cdn.example.net/a.png" alt="chart">`, {
+        fetchImpl,
+      });
+
+      expect(prepared.html).toBe(
+        `<img src="${EMBEDDED_IMAGE}" alt="chart" width="660" height="440">`,
+      );
+      expect(prepared.unavailableImages).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+/** The lossy export of a notepad with a centered heading, brown/red spans, a table and a divider. */
+const NOTEPAD_FIXTURE = [
+  `<h2 class="bn-block-content" data-content-type="heading" data-text-alignment="center">Report</h2>`,
+  `<p data-text-alignment="center"><span data-style-type="textColor" data-value="brown">brown</span> and <span data-style-type="textColor" data-value="red">red</span></p>`,
+  `<ul><li data-text-alignment="right"><p>item</p><ul><li><p>nested</p></li></ul></li></ul>`,
+  `<table><tbody><tr><td colspan="2" data-text-color="blue" data-background-color="yellow"><p>cell</p></td></tr></tbody></table>`,
+  `<hr>`,
+].join('');
+
+describe('normalizeNotepadExportHTML', () => {
+  it('turns the alignment attribute into a text-align declaration', () => {
+    for (const alignment of ['left', 'center', 'right', 'justify']) {
+      expect(normalizeNotepadExportHTML(`<p data-text-alignment="${alignment}">x</p>`)).toBe(
+        `<p style="text-align: ${alignment}">x</p>`,
+      );
+    }
+  });
+
+  it('aligns a table cell through the same attribute', () => {
+    expect(
+      normalizeNotepadExportHTML(
+        '<table><tbody><tr><td data-text-alignment="center">x</td></tr></tbody></table>',
+      ),
+    ).toBe('<table><tbody><tr><td style="text-align: center">x</td></tr></tbody></table>');
+  });
+
+  it('ignores an alignment the converter cannot use', () => {
+    expect(normalizeNotepadExportHTML('<p data-text-alignment="baseline">x</p>')).toBe('<p>x</p>');
+  });
+
+  it('keeps the declarations that are already inline', () => {
+    expect(
+      normalizeNotepadExportHTML(
+        '<p style="color: rgb(230, 0, 0)" data-text-alignment="center">x</p>',
+      ),
+    ).toBe('<p style="color: rgb(230, 0, 0); text-align: center">x</p>');
+  });
+
+  it('maps the palette names of a table cell to plain colors', () => {
+    expect(
+      normalizeNotepadExportHTML(
+        '<table><tbody><tr><td data-text-color="blue" data-background-color="yellow">x</td></tr></tbody></table>',
+      ),
+    ).toBe(
+      '<table><tbody><tr><td style="color: #0b6e99; background-color: #fbf3db">x</td></tr></tbody></table>',
+    );
+  });
+
+  it('maps the palette styles of a span to plain colors', () => {
+    expect(
+      normalizeNotepadExportHTML(
+        '<span data-style-type="textColor" data-value="brown">brown</span><span data-style-type="backgroundColor" data-value="red">red</span>',
+      ),
+    ).toBe(
+      '<span style="color: #64473a">brown</span><span style="background-color: #fbe4e4">red</span>',
+    );
+  });
+
+  it('ignores palette names core does not know instead of passing them through', () => {
+    expect(
+      normalizeNotepadExportHTML(
+        '<table><tbody><tr><td data-text-color="url(https://x.test/a.png)">x</td></tr></tbody></table>',
+      ),
+    ).toBe('<table><tbody><tr><td>x</td></tr></tbody></table>');
+    expect(
+      normalizeNotepadExportHTML(
+        '<span data-style-type="textColor" data-value="rgb(1, 2, 3)">x</span>',
+      ),
+    ).toBe('<span>x</span>');
+    expect(
+      normalizeNotepadExportHTML('<p data-text-alignment="center; position: fixed">x</p>'),
+    ).toBe('<p>x</p>');
+  });
+
+  it('removes editor attributes and keeps export attributes', () => {
+    expect(
+      normalizeNotepadExportHTML(
+        '<div id="block-1" class="bn-block-content" contenteditable="false" draggable="true" data-content-type="paragraph"><p>text</p><img src="data:image/png;base64,AA==" alt="shot" width="320"></div>',
+      ),
+    ).toBe('<div><p>text</p><img src="data:image/png;base64,AA==" alt="shot" width="320"></div>');
+    expect(
+      normalizeNotepadExportHTML(
+        '<table><tbody><tr><td colspan="2" rowspan="3">x</td></tr></tbody></table>',
+      ),
+    ).toBe('<table><tbody><tr><td colspan="2" rowspan="3">x</td></tr></tbody></table>');
+    expect(normalizeNotepadExportHTML('<input type="checkbox" checked="">')).toBe(
+      '<input type="checkbox" checked="">',
+    );
+  });
+
+  it('keeps an attribute that mixes quotes and entities intact', () => {
+    const normalized = normalizeNotepadExportHTML(
+      `<img src="data:image/png;base64,AA==" alt='he said "hi" &amp; left' title="it's a &quot;quote&quot;">`,
+    );
+    const image = new DOMParser()
+      .parseFromString(normalized, 'text/html')
+      .body.querySelector('img');
+
+    expect(image?.getAttribute('alt')).toBe('he said "hi" & left');
+    expect(image?.getAttribute('title')).toBe(`it's a "quote"`);
+    expect(image?.getAttribute('src')).toBe('data:image/png;base64,AA==');
+  });
+
+  it('keeps the semantic nesting of lists and marks', () => {
+    expect(
+      normalizeNotepadExportHTML(
+        '<ul><li><p>a</p><ul><li><p>b</p></li></ul></li></ul><p><strong>bold</strong></p>',
+      ),
+    ).toBe('<ul><li><p>a</p><ul><li><p>b</p></li></ul></li></ul><p><strong>bold</strong></p>');
+  });
+
+  it('turns a divider into the bordered paragraph the converter renders', () => {
+    expect(normalizeNotepadExportHTML('<hr>')).toBe(
+      '<p style="border-top: 1px solid #cccccc">&nbsp;</p>',
+    );
+    expect(normalizeNotepadExportHTML('<p>a</p><hr />')).toBe(
+      '<p>a</p><p style="border-top: 1px solid #cccccc">&nbsp;</p>',
+    );
+  });
+
+  it('normalizes the reported centered brown and red example', () => {
+    const normalized = normalizeNotepadExportHTML(NOTEPAD_FIXTURE);
+
+    expect(normalized).toContain('<h2 style="text-align: center">Report</h2>');
+    expect(normalized).toContain(
+      '<span style="color: #64473a">brown</span> and <span style="color: #e03e3e">red</span>',
+    );
+    expect(normalized).toContain(
+      '<li style="text-align: right"><p>item</p><ul><li><p>nested</p></li></ul></li>',
+    );
+    expect(normalized).toContain(
+      '<td colspan="2" style="color: #0b6e99; background-color: #fbf3db"><p>cell</p></td>',
+    );
+    expect(normalized).toContain('<p style="border-top: 1px solid #cccccc">&nbsp;</p>');
+    expect(normalized).not.toMatch(/data-|class=|contenteditable|draggable/);
   });
 });
 

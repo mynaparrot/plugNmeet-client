@@ -5,7 +5,8 @@ import { defineConfig } from 'vitest/config';
  *
  * Tests only come from dedicated `__tests__` directories, so one-off scratch
  * files created during development can never be picked up by the normal test
- * script.
+ * script. The few files that need a DOM opt in per file with
+ * `// @vitest-environment happy-dom`.
  */
 export default defineConfig({
   root: import.meta.dirname,
