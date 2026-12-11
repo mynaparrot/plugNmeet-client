@@ -37,6 +37,18 @@ export const maxA4ContentWidth = (frame: BBox): number =>
 const maxA4ContentHeight = (frame: BBox): number => maxFrameY(frame) - minFrameY(frame);
 
 /**
+ * The printable content box the tools place into and report back: one A4 width
+ * and three A4 pages, inset from the guide. A position clamped into it is the
+ * position a committed element is allowed to occupy.
+ */
+export const a4ContentBounds = (frame: BBox): BBox => ({
+  x: round(frame.x + FRAME_PADDING),
+  y: round(frame.y + FRAME_PADDING),
+  width: maxA4ContentWidth(frame),
+  height: maxA4ContentHeight(frame),
+});
+
+/**
  * Shrinks an oversized block to the A4 content extents, keeping its ratio. A
  * signed delta keeps its sign, so a line still points the way it was asked to,
  * and a zero dimension stays zero: a flat line cannot grow a height.
@@ -376,7 +388,7 @@ export const sameCallAnchorBox = (
   previous: BBox | null,
 ): BBox | null => (previous && wantsLastAnchor(layout, rawId) ? previous : null);
 
-const overlaps = (a: BBox, b: BBox, gap = BLOCK_GAP) =>
+export const overlaps = (a: BBox, b: BBox, gap = BLOCK_GAP) =>
   a.x < b.x + b.width + gap &&
   a.x + a.width + gap > b.x &&
   a.y < b.y + b.height + gap &&
@@ -585,6 +597,14 @@ export type PlacementOptions = {
    * automatic placement still sees them as separate blocks.
    */
   explicitBoxes?: readonly BBox[];
+  /**
+   * Whether an explicit `x`/`y` whose centre falls inside a bigger element may
+   * overlap that element and everything else on the page. Drawings want this (a
+   * sun drawn in a circle belongs there); structured content does not, because
+   * a block that lands inside a group's box also covers its smaller occupants.
+   * Defaults to `true`.
+   */
+  allowContainerOverlap?: boolean;
 };
 
 /**
@@ -676,7 +696,8 @@ const isInsideContainer = (box: BBox, size: Size, pos: { x: number; y: number })
 /**
  * Honours model-supplied coordinates only when they are plausible for this
  * board, and never lets them overwrite existing elements — except inside a
- * bigger element, where that overlap is exactly what was asked for.
+ * bigger element, where that overlap is exactly what was asked for. Callers
+ * that cannot accept such an overlap pass `allowContainerOverlap: false`.
  */
 export const resolveExplicitOrFreePlacement = (
   boxes: readonly BBox[],
@@ -702,7 +723,8 @@ export const resolveExplicitOrFreePlacement = (
   }
   if (Number.isFinite(x) && Number.isFinite(y) && inFrameNeighbourhood(frame, x, y)) {
     const topLeft = { x: round(x), y: round(y) };
-    if (boxes.some((box) => isInsideContainer(box, size, topLeft))) {
+    const containerOverlapAllowed = options.allowContainerOverlap !== false;
+    if (containerOverlapAllowed && boxes.some((box) => isInsideContainer(box, size, topLeft))) {
       return clampToA4Bounds(topLeft, size, frame);
     }
     const collisions = options.explicitBoxes ?? boxes;

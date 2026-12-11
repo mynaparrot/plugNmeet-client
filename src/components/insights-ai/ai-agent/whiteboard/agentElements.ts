@@ -12,11 +12,10 @@ import { ensureWhiteboardSurface, whiteboardEnabled } from './boardSession';
 import {
   BLOCK_GAP,
   FRAME_PADDING,
-  MAX_A4_PAGES,
+  a4ContentBounds,
   batchIdOf,
   findComponentElements,
   getBoardFrame,
-  maxA4ContentWidth,
   sameBox,
   sceneBoxes,
   toBBox,
@@ -838,12 +837,7 @@ export const drawnResult = (elements: readonly ExcalidrawElement[], frame?: BBox
     elementIds: elements.map((element) => element.id),
     bbox:
       elements.length > 0 ? unionBBox(elements.map(toBBox)) : { x: 0, y: 0, width: 0, height: 0 },
-    pageBounds: {
-      x: page.x + FRAME_PADDING,
-      y: page.y + FRAME_PADDING,
-      width: maxA4ContentWidth(page),
-      height: page.height * MAX_A4_PAGES - FRAME_PADDING * 2,
-    },
+    pageBounds: a4ContentBounds(page),
   };
 };
 

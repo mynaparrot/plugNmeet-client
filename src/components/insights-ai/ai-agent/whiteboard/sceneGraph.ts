@@ -1,7 +1,14 @@
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 
 import { A4_BOUNDARY_GUIDE_ID } from '../../../whiteboard/helpers/constants';
-import { batchIdOf, getBoardFrame, sceneGroups, toBBox, type BBox } from './layoutEngine';
+import {
+  a4ContentBounds,
+  batchIdOf,
+  getBoardFrame,
+  sceneGroups,
+  toBBox,
+  type BBox,
+} from './layoutEngine';
 
 /** Hard cap on the number of elements one scene graph may describe. */
 export const MAX_SCENE_GRAPH_ELEMENTS = 200;
@@ -465,7 +472,9 @@ export const buildWhiteboardSceneGraph = (
     board: { file_id: fileId, page },
     ...(viewport ? { viewport } : {}),
     scope,
-    page_bounds: getBoardFrame(elements),
+    // The printable content box the tools also place into, so the model reads
+    // the same width and height it can actually use.
+    page_bounds: a4ContentBounds(getBoardFrame(elements)),
     counts: {
       total: summaries.length,
       participant: participantElementIds.length,

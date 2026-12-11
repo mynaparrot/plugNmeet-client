@@ -24,14 +24,20 @@ import {
   BLOCK_GAP,
   FRAME_PADDING,
   MIN_SIDE_STRIP,
+  a4ContentBounds,
   anchoredElementId,
   findAnchorBox,
   findComponentElements,
   maxA4ContentWidth,
+  overlaps,
   readLayout,
   resolveAnchoredLayout,
   resolveExplicitOrFreePlacement,
+  sameBox,
   sceneBoxes,
+  toBBox,
+  unionBBox,
+  type BBox,
   type LayoutMode,
   type Size,
 } from '../layoutEngine';
@@ -73,10 +79,23 @@ const BLOCK_SPACING = 12;
 const CARD_PADDING = 22;
 /** A card stays readable: a longer paragraph wraps inside the note. */
 const MAX_CARD_TEXT_WIDTH = 640;
+/** Cards per row is model-chosen, up to as many blocks as one call may carry. */
+const MAX_CARDS_PER_ROW = 16;
+const DEFAULT_CARDS_PER_ROW = 1;
 /** Extent of a highlight or underline beyond the text it marks. */
 const HIGHLIGHT_PAD_X = 6;
 const HIGHLIGHT_PAD_Y = 4;
 const UNDERLINE_GAP = 4;
+/**
+ * A highlight or an underline reaches a few pixels past the text box it marks,
+ * so the printable box is checked with that tolerance instead of failing a
+ * write over its own decoration.
+ */
+const DECORATION_SLACK = 8;
+/** What the model is told when the content cannot be placed without damage. */
+const NO_ROOM =
+  'There is no safe space left for this content: it would overlap existing work or cross the ' +
+  'third printable page. Clear space, write fewer or shorter blocks, or use a new page.';
 
 const asString = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
@@ -193,6 +212,15 @@ const textWidth = (block: Block, fontSize: number): number =>
 const isCardStyle = (style: string): boolean =>
   style === 'sticky_note' || style === 'vocabulary_card';
 
+/** Model-chosen cards per row; anything unusable falls back to a vertical stack. */
+const readCardsPerRow = (value: unknown): number => {
+  const requested = Math.round(Number(value));
+  if (!Number.isFinite(requested)) {
+    return DEFAULT_CARDS_PER_ROW;
+  }
+  return Math.min(MAX_CARDS_PER_ROW, Math.max(1, requested));
+};
+
 const bodyFontSizeOf = (block: Block, fontSize: number): number =>
   block.emphasis === 'bold' ? Math.round(fontSize * 1.15) : fontSize;
 
@@ -232,34 +260,46 @@ const cardSize = (block: Block, fontSize: number): CardSize => {
 
 type CardSlot = CardSize & { x: number; y: number };
 
+type CardFlow = { slots: CardSlot[]; width: number; height: number; rowCounts: number[] };
+
 /**
- * Cards read left to right and wrap onto a new row when the next one would
- * cross the available width, instead of forming one tall column.
+ * Cards read left to right and wrap onto a new row at `maxPerRow` cards, or
+ * when the next one would cross the available width, so no row overflows.
  */
 const flowCards = (
   sizes: readonly CardSize[],
   availableWidth: number,
-): { slots: CardSlot[]; width: number; height: number } => {
-  const limit = Math.max(availableWidth, ...sizes.map((size) => size.width));
+  maxPerRow: number,
+): CardFlow => {
+  const limit = Math.max(120, availableWidth);
+  const perRow = Math.max(1, maxPerRow);
   const slots: CardSlot[] = [];
+  const rowCounts: number[] = [];
   let x = 0;
   let y = 0;
   let rowHeight = 0;
   let width = 0;
+  let count = 0;
 
   for (const size of sizes) {
-    if (x > 0 && x + size.width > limit) {
+    if (count >= perRow || (x > 0 && x + size.width > limit)) {
+      rowCounts.push(count);
       y += rowHeight + BLOCK_SPACING;
       x = 0;
       rowHeight = 0;
+      count = 0;
     }
     slots.push({ x, y, width: size.width, height: size.height });
     x += size.width + BLOCK_SPACING;
     width = Math.max(width, x - BLOCK_SPACING);
     rowHeight = Math.max(rowHeight, size.height);
+    count++;
+  }
+  if (count > 0) {
+    rowCounts.push(count);
   }
 
-  return { slots, width, height: y + rowHeight };
+  return { slots, width, height: y + rowHeight, rowCounts };
 };
 
 type TableLayout = { columnWidths: number[]; rowHeights: number[]; width: number };
@@ -579,6 +619,93 @@ export const reconcileConvertedBlocks = (
   return elements.map((element) => byId.get(element.id) ?? element);
 };
 
+const translateElements = (
+  elements: readonly ExcalidrawElement[],
+  dx: number,
+  dy: number,
+): ExcalidrawElement[] =>
+  dx === 0 && dy === 0
+    ? [...elements]
+    : elements.map(
+        (element) => ({ ...element, x: element.x + dx, y: element.y + dy }) as ExcalidrawElement,
+      );
+
+/**
+ * Excalidraw measures a card from its real label, so a card can come back wider
+ * or taller than planned. The rows are laid out again at those sizes and every
+ * card moves with its label into its new slot, so two grown cards never overlap.
+ */
+const refitCards = (
+  elements: readonly ExcalidrawElement[],
+  ids: readonly string[],
+  planned: readonly CardSize[],
+  flowWidth: number,
+  cardsPerRow: number,
+  origin: { x: number; y: number },
+): { elements: ExcalidrawElement[]; flow: CardFlow } => {
+  const byId = new Map(elements.map((element) => [element.id, element]));
+  const labels = new Map<string, ExcalidrawElement>();
+  for (const element of elements) {
+    const containerId = containerIdOf(element);
+    if (containerId) {
+      labels.set(containerId, element);
+    }
+  }
+
+  const measured = ids.map((id, index) => {
+    const card = byId.get(id);
+    return card
+      ? { width: Math.round(card.width), height: Math.round(card.height) }
+      : (planned[index] ?? { width: 0, height: 0 });
+  });
+  const flow = flowCards(measured, flowWidth, cardsPerRow);
+
+  ids.forEach((id, index) => {
+    const card = byId.get(id);
+    const slot = flow.slots[index];
+    if (!card || !slot) {
+      return;
+    }
+    const dx = origin.x + slot.x - Math.round(card.x);
+    const dy = origin.y + slot.y - Math.round(card.y);
+    if (dx === 0 && dy === 0) {
+      return;
+    }
+    byId.set(id, { ...card, x: card.x + dx, y: card.y + dy } as ExcalidrawElement);
+    const label = labels.get(id);
+    if (label) {
+      byId.set(label.id, { ...label, x: label.x + dx, y: label.y + dy } as ExcalidrawElement);
+    }
+  });
+
+  return { elements: elements.map((element) => byId.get(element.id) ?? element), flow };
+};
+
+const withinPrintableBounds = (box: BBox, frame: BBox): boolean => {
+  const bounds = a4ContentBounds(frame);
+  return (
+    box.x >= bounds.x - DECORATION_SLACK &&
+    box.y >= bounds.y - DECORATION_SLACK &&
+    box.x + box.width <= bounds.x + bounds.width + DECORATION_SLACK &&
+    box.y + box.height <= bounds.y + bounds.height + DECORATION_SLACK
+  );
+};
+
+/**
+ * Overlap with what was already on the page. Only an explicit `inside_element`
+ * may cover the anchor it was asked to fill; every other box — including a small
+ * element sitting inside a bigger group's footprint — has to stay clear.
+ */
+const hitsScene = (
+  box: BBox,
+  boxes: readonly BBox[],
+  layout: LayoutMode,
+  anchor: BBox | null,
+): boolean => {
+  const allowed = layout === 'inside_element' ? anchor : null;
+  return boxes.some((other) => overlaps(box, other, 0) && !(allowed && sameBox(other, allowed)));
+};
+
 /**
  * `whiteboard_write_content`: structured teaching content with automatic
  * layout, so the model never has to compute pixel coordinates.
@@ -605,6 +732,11 @@ export const executeWhiteboardWriteContentTool = async (
     Number.isFinite(requestedFont) && requestedFont >= 12 && requestedFont <= 48
       ? Math.round(requestedFont)
       : (DEFAULT_FONT_SIZE[style] ?? DEFAULT_FONT_SIZE.body);
+  // The model decides how many cards share a row; a missing value keeps cards
+  // in one readable column.
+  const cardsPerRow = isCardStyle(style)
+    ? readCardsPerRow(args.cards_per_row)
+    : DEFAULT_CARDS_PER_ROW;
 
   const lookup = await ensureBoardOpen();
   if ('error' in lookup) {
@@ -695,10 +827,15 @@ export const executeWhiteboardWriteContentTool = async (
   const existingBoxes = sceneBoxes(scene, anchoredElementId(layout, anchorId));
 
   // Drawings start from the middle of the board; prose fills it from the left.
-  const placement = { centered: !anchored && !isProse(style) };
-  const place = (size: Size, rawX?: unknown, rawY?: unknown) =>
+  // Structured content never takes the "a big element contains it" shortcut: an
+  // explicit x/y that lands inside a group's box would cover its smaller parts.
+  const placement = {
+    centered: !anchored && !isProse(style),
+    allowContainerOverlap: false,
+  };
+  const place = (size: Size, boxes: readonly BBox[], rawX?: unknown, rawY?: unknown) =>
     resolveExplicitOrFreePlacement(
-      existingBoxes,
+      boxes,
       context.frame,
       size,
       rawX,
@@ -707,6 +844,23 @@ export const executeWhiteboardWriteContentTool = async (
       anchor,
       placement,
     );
+
+  /**
+   * The scene as it is right before the write, in case a peer added something
+   * while the content was being measured. A group moved by a side-by-side
+   * placement is reported where it will be, never at its stale position.
+   */
+  const latestSceneBoxes = (): readonly BBox[] => {
+    const live = context.api?.getSceneElements();
+    if (!live || live === context.elements) {
+      return existingBoxes;
+    }
+    const moved = new Map((shift?.changes ?? []).map((element) => [element.id, element]));
+    return sceneBoxes(
+      live.map((element) => moved.get(element.id) ?? element),
+      anchoredElementId(layout, anchorId),
+    );
+  };
 
   let rowIndex = 0;
   const heights = blocks.map((block) =>
@@ -727,7 +881,7 @@ export const executeWhiteboardWriteContentTool = async (
 
   // Cards wrap inside the strip beside the anchor, so their first row shares the
   // anchor's top instead of being pushed under it.
-  const cardFlow = isCardStyle(style) ? flowCards(cardSizes, flowWidth) : null;
+  const cardFlow = isCardStyle(style) ? flowCards(cardSizes, flowWidth, cardsPerRow) : null;
 
   const contentWidth =
     cardFlow?.width ??
@@ -739,7 +893,12 @@ export const executeWhiteboardWriteContentTool = async (
   const contentHeight =
     cardFlow?.height ?? heights.reduce((sum, height, index) => sum + height + gapAfter(index), 0);
 
-  const origin = place({ width: contentWidth, height: contentHeight }, args.x, args.y);
+  const origin = place(
+    { width: contentWidth, height: contentHeight },
+    existingBoxes,
+    args.x,
+    args.y,
+  );
 
   // Text that has to share the page with existing content wraps again inside
   // the width the origin actually leaves.
@@ -753,6 +912,7 @@ export const executeWhiteboardWriteContentTool = async (
   const data = asCustomData(agentCustomData(TOOL_NAME));
   const skeletons: unknown[] = [];
   const plans: BlockPlan[] = [];
+  const cardIds: string[] = [];
   let cursorY = origin.y;
   rowIndex = 0;
 
@@ -769,18 +929,21 @@ export const executeWhiteboardWriteContentTool = async (
 
     if (cardFlow) {
       const slot = cardFlow.slots[index];
-      // A card sizes itself with padding, so it needs no reconciliation.
-      skeletons.push(
-        ...renderBlock(
-          block,
-          origin.x + slot.x,
-          origin.y + slot.y,
-          style,
-          fontSize,
-          strokeColor,
-          data,
-        ).skeletons,
+      // A card is one rectangle sized by its own label, so its rows are re-flowed
+      // after conversion instead of being reconciled block by block here.
+      const rendered = renderBlock(
+        block,
+        origin.x + slot.x,
+        origin.y + slot.y,
+        style,
+        fontSize,
+        strokeColor,
+        data,
       );
+      for (const skeleton of rendered.skeletons) {
+        cardIds.push(skeletonId(skeleton));
+        skeletons.push(skeleton);
+      }
       continue;
     }
 
@@ -813,7 +976,38 @@ export const executeWhiteboardWriteContentTool = async (
   }
 
   const converted: ExcalidrawElement[] = await toExcalidrawElements(skeletons, TOOL_NAME);
-  const elements = reconcileConvertedBlocks(converted, plans);
+  let elements = reconcileConvertedBlocks(converted, plans);
+  let rows = cardFlow?.rowCounts;
+  if (cardFlow && cardIds.length > 0) {
+    const refit = refitCards(elements, cardIds, cardSizes, flowWidth, cardsPerRow, origin);
+    elements = refit.elements;
+    rows = refit.flow.rowCounts;
+  }
+
+  // Placement was resolved from estimates, so it is resolved once more with the
+  // measured size, against the scene as it is now. A group that grew, or a board
+  // that changed while it was measured, moves as a whole instead of covering
+  // what sits beside or below it.
+  const measured = unionBBox(elements.map(toBBox));
+  const size = {
+    width: Math.max(contentWidth, measured.x + measured.width - origin.x),
+    height: Math.max(contentHeight, measured.y + measured.height - origin.y),
+  };
+  const boxes = latestSceneBoxes();
+  const slot = place(size, boxes, args.x, args.y);
+  elements = translateElements(elements, slot.x - origin.x, slot.y - origin.y);
+
+  // Last gate: the geometry that is about to be committed, not the plan, has to
+  // sit inside the printable pages and clear of everything already on them.
+  // Nothing is written when it cannot, because a clamped write lands on content.
+  const committed = unionBBox(elements.map(toBBox));
+  if (
+    !withinPrintableBounds(committed, context.frame) ||
+    hitsScene(committed, boxes, layout, anchor)
+  ) {
+    return invalid(NO_ROOM);
+  }
+
   // A moved anchor group is committed with the new content: both groups land in
   // one write, so the pair never shows a half-finished layout on a peer.
   const changed = [...elements, ...(shift?.changes ?? [])];
@@ -822,5 +1016,8 @@ export const executeWhiteboardWriteContentTool = async (
     return invalid('The whiteboard refused the write.');
   }
 
-  return drawnResult(elements, context.frame);
+  const result = drawnResult(elements, context.frame);
+  // Cards report how many actually landed on each row, which can be fewer than
+  // requested once a wide card has to start a row of its own.
+  return rows ? { ...result, card_rows: rows } : result;
 };

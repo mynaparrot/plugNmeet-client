@@ -55,6 +55,12 @@ const hoisted = vi.hoisted(() => {
     // conversion does before the hand-drawn webfont is ready.
     order: [] as string[],
     shrinkText: { value: false },
+    // Runs while the skeletons are converted, so a test can let the board change
+    // between the plan and the write.
+    onConvert: { fn: null as (() => void) | null },
+    // What a container does when Excalidraw measures its hand-drawn label wider
+    // or taller than the tool estimated it.
+    cardGrowth: { width: 0, height: 0 },
     roomState: { current: {} as Record<string, unknown> },
     parseMermaid: vi.fn(
       async (
@@ -67,7 +73,7 @@ const hoisted = vi.hoisted(() => {
   };
 });
 
-const { board, conn, dispatch, order, roomState, shrinkText } = hoisted;
+const { board, conn, dispatch, order, roomState, shrinkText, cardGrowth } = hoisted;
 
 const buildRoomState = () => ({
   session: {
@@ -129,6 +135,12 @@ vi.mock('../../../whiteboard/helpers/liveScene', () => ({
 vi.mock('@excalidraw/excalidraw', () => ({
   convertToExcalidrawElements: (skeletons: Record<string, unknown>[]) => {
     hoisted.order.push('convert');
+    // The board's readiness probe converts a skeleton of its own, so only a real
+    // write lets a test change the board mid-call.
+    const probe = skeletons.some((skeleton) => skeleton.id === '__pnm_wb_ready_probe__');
+    if (!probe) {
+      hoisted.onConvert.fn?.();
+    }
     return skeletons.flatMap((skeleton) => {
       if (skeleton.type === 'text' && hoisted.shrinkText.value) {
         // What `newTextElement` bakes in when `ctx.measureText` runs against
@@ -143,9 +155,17 @@ vi.mock('@excalidraw/excalidraw', () => ({
           },
         ];
       }
+      if (skeleton.type === 'text' && hoisted.cardGrowth.height > 0) {
+        // Text measured with the hand-drawn font can wrap onto an extra line.
+        skeleton.height = Math.round(Number(skeleton.height) + hoisted.cardGrowth.height);
+      }
       const label = skeleton.label as { text?: string } | undefined;
       if (!label?.text) {
         return [skeleton];
+      }
+      if (hoisted.cardGrowth.width > 0 || hoisted.cardGrowth.height > 0) {
+        skeleton.width = Math.round(Number(skeleton.width) + hoisted.cardGrowth.width);
+        skeleton.height = Math.round(Number(skeleton.height) + hoisted.cardGrowth.height);
       }
       const labelId = `text_${String(skeleton.id)}`;
       skeleton.boundElements = [{ type: 'text', id: labelId }];
@@ -359,6 +379,9 @@ beforeEach(() => {
   // must not change how the next one converts.
   order.length = 0;
   shrinkText.value = false;
+  hoisted.onConvert.fn = null;
+  cardGrowth.width = 0;
+  cardGrowth.height = 0;
   clearAgentHistory();
   roomState.current = buildRoomState();
   board.scene = [];
@@ -412,6 +435,19 @@ describe('buildWhiteboardSceneGraph', () => {
       author: 'participant',
       trust: 'untrusted_canvas_content',
       text: 'I goed to school',
+    });
+  });
+
+  it('reports the same printable content box a write returns', () => {
+    const frame = getBoardFrame([]);
+
+    const result = buildWhiteboardSceneGraph([element({ id: 'ai_note' })], 'file-1', 1);
+
+    expect(result.graph.page_bounds).toEqual({
+      x: frame.x + FRAME_PADDING,
+      y: frame.y + FRAME_PADDING,
+      width: maxA4ContentWidth(frame),
+      height: frame.height * MAX_A4_PAGES - FRAME_PADDING * 2,
     });
   });
 
@@ -1003,6 +1039,7 @@ describe('whiteboard_write_content', () => {
       // Request 2 names no group: "right of" means the one just drawn.
       const result = await executeWhiteboardWriteContentTool({
         style: 'sticky_note',
+        cards_per_row: 2,
         layout: 'right_of_element',
         ...(anchor ? { anchor_element_id: anchor } : {}),
         blocks: [{ text: 'Plan' }, { text: 'Draft' }],
@@ -1232,13 +1269,25 @@ describe('whiteboard_write_content', () => {
 
   const cardElements = (): FakeElement[] => lastWritten().filter((el) => el.type === 'rectangle');
 
-  it('lays vocabulary cards out horizontally instead of in a column', async () => {
+  /** How many cards share each row, top row first. */
+  const rowSizes = (cards: readonly FakeElement[]): number[] => {
+    const rows = new Map<number, number>();
+    for (const card of cards) {
+      rows.set(Number(card.y), (rows.get(Number(card.y)) ?? 0) + 1);
+    }
+    return [...rows.values()];
+  };
+
+  it('lays vocabulary cards out horizontally when the model asks for three per row', async () => {
     const frame = getBoardFrame([]);
 
-    await executeWhiteboardWriteContentTool({
+    const result = await executeWhiteboardWriteContentTool({
       style: 'vocabulary_card',
+      cards_per_row: 3,
       blocks: [{ text: 'go' }, { text: 'went' }, { text: 'gone' }],
     });
+
+    expect(result.card_rows).toEqual([3]);
 
     const cards = cardElements();
     expect(cards).toHaveLength(3);
@@ -1258,10 +1307,14 @@ describe('whiteboard_write_content', () => {
     const text = 'x'.repeat(40);
     const padding = 44;
 
-    await executeWhiteboardWriteContentTool({
+    const result = await executeWhiteboardWriteContentTool({
       style: 'sticky_note',
+      cards_per_row: 4,
       blocks: [{ text }, { text }, { text }],
     });
+
+    // Four were allowed, but only two of these wide cards fit the page width.
+    expect(result.card_rows).toEqual([2, 1]);
 
     const cards = cardElements();
     const measured = measureText(text, 20);
@@ -1287,6 +1340,7 @@ describe('whiteboard_write_content', () => {
     const text = 'x'.repeat(18);
     await executeWhiteboardWriteContentTool({
       style: 'sticky_note',
+      cards_per_row: 4,
       blocks: [{ text }, { text }, { text }, { text }],
     });
 
@@ -1306,6 +1360,167 @@ describe('whiteboard_write_content', () => {
     }
   });
 
+  it('stacks cards in one column when cards_per_row is omitted, for either card style', async () => {
+    for (const style of ['sticky_note', 'vocabulary_card']) {
+      board.controller.applyExternalElements.mockClear();
+
+      const result = await executeWhiteboardWriteContentTool({
+        style,
+        blocks: [{ text: 'Plan' }, { text: 'Draft' }, { text: 'Review' }],
+      });
+
+      expect(result.card_rows).toEqual([1, 1, 1]);
+      const cards = cardElements();
+      expect(cards).toHaveLength(3);
+      expect(new Set(cards.map((card) => Number(card.x))).size).toBe(1);
+      for (let index = 1; index < cards.length; index++) {
+        expect(Number(cards[index].y)).toBeGreaterThan(Number(cards[index - 1].y));
+      }
+    }
+  });
+
+  it('keeps one card per row when cards_per_row is explicitly one', async () => {
+    const result = await executeWhiteboardWriteContentTool({
+      style: 'vocabulary_card',
+      cards_per_row: 1,
+      blocks: [{ text: 'present' }, { text: 'past' }],
+    });
+
+    expect(result.card_rows).toEqual([1, 1]);
+    expect(rowSizes(cardElements())).toEqual([1, 1]);
+  });
+
+  it('arranges both card styles the same way for two, three and four per row', async () => {
+    const blocks = [{ text: 'one' }, { text: 'two' }, { text: 'three' }, { text: 'four' }];
+    const expected: Record<number, number[]> = { 2: [2, 2], 3: [3, 1], 4: [4] };
+
+    for (const perRow of [2, 3, 4]) {
+      for (const style of ['sticky_note', 'vocabulary_card']) {
+        board.controller.applyExternalElements.mockClear();
+
+        const result = await executeWhiteboardWriteContentTool({
+          style,
+          cards_per_row: perRow,
+          blocks,
+        });
+
+        // The arrangement follows the request, never the card style.
+        expect(result.card_rows).toEqual(expected[perRow]);
+        expect(rowSizes(cardElements())).toEqual(expected[perRow]);
+      }
+    }
+  });
+
+  it('puts four feature cards on two rows when two per row are requested', async () => {
+    const result = await executeWhiteboardWriteContentTool({
+      style: 'sticky_note',
+      cards_per_row: 2,
+      blocks: [
+        { text: 'Fast setup' },
+        { text: 'Live captions' },
+        { text: 'Shared notes' },
+        { text: 'Recording' },
+      ],
+    });
+
+    expect(result.card_rows).toEqual([2, 2]);
+    const cards = cardElements();
+    expect(rowSizes(cards)).toEqual([2, 2]);
+    const [first, second, third] = cards;
+    // The third card starts a new row under the first, aligned with it.
+    expect(third.y).toBeGreaterThan(Number(first.y) + Number(first.height));
+    expect(third.x).toBe(first.x);
+    expect(second.y).toBe(first.y);
+  });
+
+  it('reports five cards as four plus one when four per row are requested', async () => {
+    const result = await executeWhiteboardWriteContentTool({
+      style: 'sticky_note',
+      cards_per_row: 4,
+      blocks: [{ text: 'a' }, { text: 'b' }, { text: 'c' }, { text: 'd' }, { text: 'e' }],
+    });
+
+    expect(result.card_rows).toEqual([4, 1]);
+    expect(rowSizes(cardElements())).toEqual([4, 1]);
+  });
+
+  it('fits fewer long cards per row instead of crossing the page width', async () => {
+    const frame = getBoardFrame([]);
+    const text = 'x'.repeat(40);
+
+    const result = await executeWhiteboardWriteContentTool({
+      style: 'sticky_note',
+      cards_per_row: 4,
+      blocks: [{ text }, { text }, { text }, { text }],
+    });
+
+    // Four were asked for, but two of these cards use up the available width.
+    expect(result.card_rows).toEqual([2, 2]);
+    expect(rowSizes(cardElements())).toEqual([2, 2]);
+    for (const card of cardElements()) {
+      expect(Number(card.x) + Number(card.width)).toBeLessThanOrEqual(
+        frame.x + frame.width - FRAME_PADDING,
+      );
+    }
+  });
+
+  it('defaults unusable cards_per_row values to a vertical column', async () => {
+    const blocks = [{ text: 'one' }, { text: 'two' }];
+
+    for (const value of [0, -4, 'many', null]) {
+      board.controller.applyExternalElements.mockClear();
+
+      const result = await executeWhiteboardWriteContentTool({
+        style: 'sticky_note',
+        cards_per_row: value,
+        blocks,
+      });
+
+      expect(result.card_rows).toEqual([1, 1]);
+    }
+  });
+
+  it('clamps an oversized or fractional cards_per_row into one to sixteen', async () => {
+    const blocks = [{ text: 'one' }, { text: 'two' }, { text: 'three' }];
+
+    const oversize = await executeWhiteboardWriteContentTool({
+      style: 'sticky_note',
+      cards_per_row: 99,
+      blocks,
+    });
+    expect(oversize.card_rows).toEqual([3]);
+
+    board.controller.applyExternalElements.mockClear();
+    const fractional = await executeWhiteboardWriteContentTool({
+      style: 'vocabulary_card',
+      cards_per_row: 2.6,
+      blocks,
+    });
+    expect(fractional.card_rows).toEqual([3]);
+  });
+
+  it('ignores cards_per_row for prose and tables', async () => {
+    const prose = await executeWhiteboardWriteContentTool({
+      style: 'body',
+      cards_per_row: 3,
+      blocks: [{ text: 'First line' }, { text: 'Second line' }],
+    });
+    expect(prose.card_rows).toBeUndefined();
+    const texts = lastWritten().filter((el) => el.type === 'text');
+    expect(texts).toHaveLength(2);
+    expect(new Set(texts.map((el) => Number(el.x))).size).toBe(1);
+    expect(Number(texts[1].y)).toBeGreaterThan(Number(texts[0].y));
+
+    board.controller.applyExternalElements.mockClear();
+    const table = await executeWhiteboardWriteContentTool({
+      style: 'comparison_table',
+      cards_per_row: 4,
+      blocks: [{ columns: ['Tense', 'Form'] }, { columns: ['go', 'went'] }],
+    });
+    expect(table.card_rows).toBeUndefined();
+    expect(lastWritten().filter((el) => el.type === 'rectangle')).toHaveLength(4);
+  });
+
   it('places sticky notes beside the whole diagram, top-aligned and never below it', async () => {
     const frame = getBoardFrame([]);
     const diagram = await executeWhiteboardDrawDiagramTool({
@@ -1323,6 +1538,7 @@ describe('whiteboard_write_content', () => {
     );
     const result = await executeWhiteboardWriteContentTool({
       style: 'sticky_note',
+      cards_per_row: 2,
       layout: 'right_of_element',
       anchor_element_id: hub?.id,
       blocks: [{ text: 'Plan' }, { text: 'Draft' }],
@@ -1550,6 +1766,270 @@ describe('whiteboard_write_content', () => {
     for (const text of texts) {
       expect(text).not.toMatch(/[$\\{}]/);
     }
+  });
+
+  /** The scene the placement-safety tests start from: an earlier diagram group. */
+  const diagramScene = () => {
+    const frame = getBoardFrame([]);
+    const x = frame.x + FRAME_PADDING;
+    const y = frame.y + FRAME_PADDING;
+    const diagram = element({
+      id: 'diagram_box',
+      x,
+      y,
+      width: 900,
+      height: 700,
+      customData: {
+        ai_agent: {
+          sessionId: 'session-1',
+          toolName: 'whiteboard_draw_diagram',
+          batchId: 'b-1',
+          createdAt: 1,
+        },
+      },
+    }) as unknown as FakeElement;
+    // A participant's own note, sitting inside the diagram's footprint.
+    const note = element({
+      id: 'pink_note',
+      x: x + 300,
+      y: y + 260,
+      width: 90,
+      height: 60,
+      backgroundColor: '#ffc9c9',
+      strokeColor: '#e03131',
+      updated: 2,
+    }) as unknown as FakeElement;
+    board.scene = [diagram, note] as unknown as ExcalidrawElement[];
+    return { frame, x, y, diagram, note };
+  };
+
+  it('never writes cards into an earlier group box and over its small occupant', async () => {
+    const { frame, x, note, diagram } = diagramScene();
+
+    const result = await executeWhiteboardWriteContentTool({
+      style: 'sticky_note',
+      cards_per_row: 2,
+      // The coordinates point at the small note inside the big diagram box.
+      x: Number(note.x),
+      y: Number(note.y),
+      blocks: [{ text: 'Plan' }, { text: 'Draft' }],
+    });
+
+    expect(result.ok).toBe(true);
+    const cards = cardElements();
+    expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      expect(overlaps(card, note)).toBe(false);
+      expect(overlaps(card, diagram)).toBe(false);
+      expect(Number(card.x)).toBeGreaterThanOrEqual(x);
+      expect(Number(card.x) + Number(card.width)).toBeLessThanOrEqual(
+        frame.x + frame.width - FRAME_PADDING,
+      );
+      expect(Number(card.y) + Number(card.height)).toBeLessThanOrEqual(
+        frame.y + frame.height * MAX_A4_PAGES - FRAME_PADDING,
+      );
+    }
+  });
+
+  it('still starts an ordinary free-space write below that earlier diagram', async () => {
+    const { x, diagram } = diagramScene();
+
+    const result = await executeWhiteboardWriteContentTool({
+      style: 'body',
+      blocks: [{ text: 'Next topic' }],
+    });
+
+    expect(result.ok).toBe(true);
+    const [text] = lastWritten();
+    expect(Number(text.x)).toBe(x);
+    expect(Number(text.y)).toBe(Number(diagram.y) + Number(diagram.height) + BLOCK_GAP);
+  });
+
+  it('keeps a right_of_element write clear of a detached label and arrow', async () => {
+    const frame = getBoardFrame([]);
+    const x = frame.x + FRAME_PADDING;
+    const y = frame.y + FRAME_PADDING;
+    const diagram = element({
+      id: 'diagram',
+      x,
+      y,
+      width: 400,
+      height: 300,
+      customData: {
+        ai_agent: {
+          sessionId: 'session-1',
+          toolName: 'whiteboard_draw_diagram',
+          batchId: 'b-2',
+          createdAt: 1,
+        },
+      },
+    }) as unknown as FakeElement;
+    const label = element({
+      id: 'detached_label',
+      type: 'text',
+      text: 'Figure 1',
+      x: x + 460,
+      y,
+      width: 200,
+      height: 25,
+      updated: 2,
+    }) as unknown as FakeElement;
+    const arrow = element({
+      id: 'detached_arrow',
+      type: 'line',
+      x: x + 460,
+      y: y + 140,
+      width: 200,
+      height: 0,
+      updated: 3,
+    }) as unknown as FakeElement;
+    board.scene = [diagram, label, arrow] as unknown as ExcalidrawElement[];
+
+    const result = await executeWhiteboardWriteContentTool({
+      style: 'body',
+      layout: 'right_of_element',
+      anchor_element_id: 'diagram',
+      blocks: [{ text: 'Note it down' }],
+    });
+
+    expect(result.ok).toBe(true);
+    const written = lastWritten();
+    expect(written.length).toBeGreaterThan(0);
+    for (const el of written) {
+      expect(overlaps(el, diagram)).toBe(false);
+      expect(overlaps(el, label)).toBe(false);
+      expect(overlaps(el, arrow)).toBe(false);
+    }
+    const box = unionOf(written);
+    // Beside the whole diagram, sharing its top edge rather than dropping below.
+    expect(box.x).toBeGreaterThanOrEqual(Number(label.x) + Number(label.width) + BLOCK_GAP);
+    expect(box.y).toBe(Number(diagram.y));
+  });
+
+  it('re-resolves against a block a peer added while the content was measured', async () => {
+    const frame = getBoardFrame([]);
+    const peer = element({
+      id: 'peer',
+      x: frame.x + FRAME_PADDING,
+      y: frame.y + FRAME_PADDING,
+      width: 700,
+      height: 300,
+    }) as unknown as FakeElement;
+    // Empty while the plan is made, the peer's block by the time it is written.
+    hoisted.onConvert.fn = () => {
+      board.scene = [peer] as unknown as ExcalidrawElement[];
+    };
+
+    const result = await executeWhiteboardWriteContentTool({
+      style: 'body',
+      blocks: [{ text: 'Peer aware' }],
+    });
+
+    expect(result.ok).toBe(true);
+    const [text] = lastWritten();
+    expect(overlaps(text, peer)).toBe(false);
+    expect(Number(text.y)).toBeGreaterThanOrEqual(Number(peer.y) + Number(peer.height) + BLOCK_GAP);
+  });
+
+  it('refuses the write when the printable pages are full, instead of clamping over work', async () => {
+    const frame = getBoardFrame([]);
+    board.scene = [
+      element({
+        id: 'wall',
+        x: frame.x + FRAME_PADDING,
+        y: frame.y + FRAME_PADDING,
+        width: maxA4ContentWidth(frame),
+        height: frame.height * MAX_A4_PAGES - FRAME_PADDING * 2,
+      }),
+    ];
+
+    const result = await executeWhiteboardWriteContentTool({
+      style: 'sticky_note',
+      cards_per_row: 2,
+      blocks: [{ text: 'Plan' }, { text: 'Draft' }],
+    });
+
+    expect(result.ok).toBe(false);
+    expect(String(result.error)).toContain('no safe space');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+  });
+
+  it('re-flows and re-places cards that Excalidraw measured bigger', async () => {
+    const frame = getBoardFrame([]);
+    const lead = element({
+      id: 'lead',
+      x: frame.x + FRAME_PADDING,
+      y: frame.y + FRAME_PADDING,
+      width: 600,
+      height: 200,
+    }) as unknown as FakeElement;
+    board.scene = [lead] as unknown as ExcalidrawElement[];
+    // The hand-drawn label measures wider and taller than the estimate.
+    cardGrowth.width = 300;
+    cardGrowth.height = 60;
+
+    const result = await executeWhiteboardWriteContentTool({
+      style: 'sticky_note',
+      cards_per_row: 4,
+      blocks: [{ text: 'a' }, { text: 'b' }, { text: 'c' }, { text: 'd' }],
+    });
+
+    expect(result.ok).toBe(true);
+    const cards = cardElements();
+    expect(cards).toHaveLength(4);
+    // Four were asked for, but the measured cards only fit two per row.
+    expect(result.card_rows).toEqual([2, 2]);
+    expect(rowSizes(cards)).toEqual([2, 2]);
+    expect(Number(cards[0].width)).toBe(measureText('a', 20).width + 44 + 300);
+    for (const card of cards) {
+      expect(overlaps(card, lead)).toBe(false);
+      for (const other of cards) {
+        if (other !== card) {
+          expect(overlaps(card, other)).toBe(false);
+        }
+      }
+    }
+    // The reported box is the union that was actually committed.
+    const box = unionOf(cards);
+    expect(result.bbox).toMatchObject({
+      x: box.x,
+      y: box.y,
+      width: box.right - box.x,
+      height: box.bottom - box.y,
+    });
+  });
+
+  it('moves prose that Excalidraw measured taller below the occupant it would cover', async () => {
+    const frame = getBoardFrame([]);
+    const top = frame.y + FRAME_PADDING;
+    const occupant = element({
+      id: 'occupant',
+      x: frame.x + FRAME_PADDING,
+      y: top + 75,
+      width: 700,
+      height: 120,
+    }) as unknown as FakeElement;
+    board.scene = [occupant] as unknown as ExcalidrawElement[];
+    // The line comes back taller than the estimate reserved for it.
+    cardGrowth.height = 60;
+
+    const result = await executeWhiteboardWriteContentTool({
+      style: 'body',
+      x: frame.x + FRAME_PADDING,
+      y: top,
+      blocks: [{ text: 'Present perfect continuous describes an action that started before' }],
+    });
+
+    expect(result.ok).toBe(true);
+    const text = lastWritten().find((el) => el.type === 'text');
+    expect(text).toBeDefined();
+    expect(overlaps(text as FakeElement, occupant)).toBe(false);
+    expect(Number(text?.y)).toBeGreaterThanOrEqual(
+      Number(occupant.y) + Number(occupant.height) + BLOCK_GAP,
+    );
+    expect(Number(text?.y) + Number(text?.height)).toBeLessThanOrEqual(
+      frame.y + frame.height * MAX_A4_PAGES - FRAME_PADDING,
+    );
   });
 });
 
@@ -1957,6 +2437,30 @@ describe('layoutEngine placement', () => {
 
     expect(placed.x).toBe(2122 + 40);
     expect(placed.y).toBe(40);
+  });
+
+  it('keeps the implicit inside-a-bigger-element overlap only for callers that want it', () => {
+    const big = { x: 100, y: 100, width: 600, height: 600 };
+    const wide = { width: 500, height: 80 };
+    const option = { allowContainerOverlap: false };
+
+    // A drawing (a sun in a circle) still lands exactly where it was pointed.
+    expect(resolveExplicitOrFreePlacement([big], frame, wide, 200, 250)).toEqual({
+      x: 200,
+      y: 250,
+    });
+    // Structured content refuses that shortcut and moves clear of the box.
+    const moved = resolveExplicitOrFreePlacement(
+      [big],
+      frame,
+      wide,
+      200,
+      250,
+      'free_space',
+      null,
+      option,
+    );
+    expect(moved).toEqual({ x: 200, y: 100 + 600 + BLOCK_GAP });
   });
 
   it('keeps a plausible coordinate that lands inside a larger element', () => {
@@ -6974,16 +7478,22 @@ describe('whiteboard_capture_snapshot', () => {
     expect(conn.sendMessageToSystemWorker).toHaveBeenCalledTimes(1);
   });
 
-  it('defaults to metadata only and reports the A4 bounds', async () => {
+  it('defaults to metadata only and reports the same printable bounds a write returns', async () => {
     board.scene = [element({ id: 'note', type: 'text', text: 'hello' })];
 
     const result = await executeWhiteboardCaptureSnapshotTool({});
+    const frame = getBoardFrame([]);
 
     expect(result).toMatchObject({
       ok: true,
       include_image: false,
       scope: 'viewport',
-      page_bounds: getBoardFrame([]),
+      page_bounds: {
+        x: frame.x + FRAME_PADDING,
+        y: frame.y + FRAME_PADDING,
+        width: maxA4ContentWidth(frame),
+        height: frame.height * MAX_A4_PAGES - FRAME_PADDING * 2,
+      },
     });
   });
 
