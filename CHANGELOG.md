@@ -1,5 +1,67 @@
 # Changelog
 
+## [2.6.0](https://github.com/mynaparrot/plugNmeet-client/compare/v2.5.5...v2.6.0) (2026-12-11)
+
+
+### Features
+
+* 1-on-1 AI agent ([#1179](https://github.com/mynaparrot/plugNmeet-client/issues/1179)) ([b195bb5](https://github.com/mynaparrot/plugNmeet-client/commit/b195bb5344659b20cc812a77cab18c0ff9e045c9))
+* **AI Agent:** added new `whiteboard_draw_chart` tool ([3f5d181](https://github.com/mynaparrot/plugNmeet-client/commit/3f5d181727cdb41915777ce3edf9b36635be2c1a))
+* **AI Agent:** added new `whiteboard_draw_graph` tool ([a54b584](https://github.com/mynaparrot/plugNmeet-client/commit/a54b584b5524fa66280fa0dbb709dacf67fff471))
+* **countdown-timer:** host-controlled meeting countdown timer ([#1152](https://github.com/mynaparrot/plugNmeet-client/issues/1152)) ([0be5ba5](https://github.com/mynaparrot/plugNmeet-client/commit/0be5ba56f9bb76157fe38b9a714df6a496cc656a))
+* export whiteboard/notepad enhancement ([#1182](https://github.com/mynaparrot/plugNmeet-client/issues/1182)) ([13cd1b8](https://github.com/mynaparrot/plugNmeet-client/commit/13cd1b8353e03cba2a133f061fb01fb4e7a7a683))
+* **pip:** Add activity indicators to chat PiP ([89ab4f2](https://github.com/mynaparrot/plugNmeet-client/commit/89ab4f27dc157fafc2d33e358a55107824d8dad4))
+* **pip:** Add activity indicators to webcam PiP ([c583313](https://github.com/mynaparrot/plugNmeet-client/commit/c58331367ec2bbfe7e357d8a6a5c9c0bcd376ab6))
+* **pip:** added simple switcher between webcam and chat ([12a19bb](https://github.com/mynaparrot/plugNmeet-client/commit/12a19bbfcf6ce56b5300533fd2117441e0a5af31))
+* **pip:** added single user talking indicator ([eaf8936](https://github.com/mynaparrot/plugNmeet-client/commit/eaf893651fd722c362974d0a2dd983b08744a706))
+* **polls:** add text-answer polls UI, AI answer review, chat cards, and TXT export ([#1154](https://github.com/mynaparrot/plugNmeet-client/issues/1154)) ([172100c](https://github.com/mynaparrot/plugNmeet-client/commit/172100c189a4d8a2c297e8bc07a5d069deefb071))
+* smoother reconnect UX for short NATS drops ([e43307c](https://github.com/mynaparrot/plugNmeet-client/commit/e43307c8be260aeafb8bf3afcb22e69335477b7e))
+* standardize client and integration responses and prevent internal error leaks ([#1160](https://github.com/mynaparrot/plugNmeet-client/issues/1160)) ([ed7e801](https://github.com/mynaparrot/plugNmeet-client/commit/ed7e8016ed472c0e6f862b4882cb7ad802ce6914))
+* strip sensitive room metadata for waiting users and defer media init until join ([29115c6](https://github.com/mynaparrot/plugNmeet-client/commit/29115c6ab8505cc1adbc7cd1686ada0eb99ff501))
+* **whiteboard:** add snapshot-buffered page transition animation and invalidate stale viewport zoom on resize ([85c94b9](https://github.com/mynaparrot/plugNmeet-client/commit/85c94b90cca6edd3155c9f47671a908e7fd98d7f))
+
+
+### Bug Fixes
+
+* added `allowMobileScroll` to allow click from mobile ([21fa7ae](https://github.com/mynaparrot/plugNmeet-client/commit/21fa7ae0d4804b2abed4cf247e924620a28607fc))
+* added few more error messages ([b694c77](https://github.com/mynaparrot/plugNmeet-client/commit/b694c77761df0f2bae90d87427c57edfd91ae0f0))
+* added few translation for pulling ([304ce5c](https://github.com/mynaparrot/plugNmeet-client/commit/304ce5c6842b517400632636cba272191d5d0c5d))
+* added few translation for pulling ([f1a6f50](https://github.com/mynaparrot/plugNmeet-client/commit/f1a6f504e46f64ecf789396d69045bf6e7392960))
+* added test ([fc4e30b](https://github.com/mynaparrot/plugNmeet-client/commit/fc4e30b2bbba631664c40feb7933daba3baa8e2b))
+* always share download link not open new tab ([361bd87](https://github.com/mynaparrot/plugNmeet-client/commit/361bd8738d2200d596bcdbb2fa1bbaa4b6516b84))
+* css of the button ([b9658ae](https://github.com/mynaparrot/plugNmeet-client/commit/b9658ae13af0246450600854b356fea1de6ad392))
+* ensure `isUserGesture` value false when auto-detect deviceId from cache ([23790c7](https://github.com/mynaparrot/plugNmeet-client/commit/23790c7046505e5a0fc715b3f806f13ae7034984))
+* **external-media-player:** ensure reliable playback state and time synchronization ([8952d07](https://github.com/mynaparrot/plugNmeet-client/commit/8952d07a4bb3994ae40cf4bb64d2e44b9146c5e9))
+* follow `cards_per_row` param specially for sticky note type ([79f4b96](https://github.com/mynaparrot/plugNmeet-client/commit/79f4b96146b097971c3c28bb7d13f5d1f02b758e))
+* geometry labels placement ([074c48e](https://github.com/mynaparrot/plugNmeet-client/commit/074c48e1006587763c99ee759fb03f566b85371a))
+* harden path validation, nil safety, and input sanitization ([6791dde](https://github.com/mynaparrot/plugNmeet-client/commit/6791dde3ac5da1ddaf4e7e516dd0baeaec1b6e91))
+* improve pre-join media and mobile timer UX ([2676fcc](https://github.com/mynaparrot/plugNmeet-client/commit/2676fcc68ea60a04070d9ae13840cf84e0c1c69d))
+* keep room title centered and reset timer draft ([606bc48](https://github.com/mynaparrot/plugNmeet-client/commit/606bc48163ceba52b3590d1c7c3f2799fdb2e70d))
+* make poll AI check-in instructions meeting-agnostic ([f1a61ee](https://github.com/mynaparrot/plugNmeet-client/commit/f1a61ee4cf7660856ade475beefad77b128b6955))
+* moved agentic under insights router ([2555f11](https://github.com/mynaparrot/plugNmeet-client/commit/2555f117365ce85d675c862b681a3cd3dd8ceab1))
+* **nats:** add 3s grace period before pausing media or showing reconnect toast ([f0bdf22](https://github.com/mynaparrot/plugNmeet-client/commit/f0bdf22ed38c203622aa5d409b6efbcb631aa912))
+* **nats:** add initial connect retries ([96b75db](https://github.com/mynaparrot/plugNmeet-client/commit/96b75dbc815790e5b2eb16b16d13d0b786b76674))
+* **nats:** scope client inboxPrefix and ACL by roomId and userId ([ba3c8eb](https://github.com/mynaparrot/plugNmeet-client/commit/ba3c8eb95b721a54725f5039a5507fcac7f0c374))
+* **nats:** set `ignoreClusterUpdates` true to ensure it use supplied servers only ([f11c2c8](https://github.com/mynaparrot/plugNmeet-client/commit/f11c2c8246d49299e7dc16ad7a0a9ca596829538))
+* **nats:** two-phase waiting-room permissions and hard-kick of removed users ([#1156](https://github.com/mynaparrot/plugNmeet-client/issues/1156)) ([e010780](https://github.com/mynaparrot/plugNmeet-client/commit/e010780fdf77120cebe0d14601362aa7a275c089))
+* **notepad:** improved PDF/DOCX exports ([ac91fc6](https://github.com/mynaparrot/plugNmeet-client/commit/ac91fc66ed7ca0ee2ba14bc3eceddf7965c81fbf))
+* **perf:** split the whiteboard controller, share sync code, sync with peers one at a time ([#1161](https://github.com/mynaparrot/plugNmeet-client/issues/1161)) ([7c1e14a](https://github.com/mynaparrot/plugNmeet-client/commit/7c1e14ad5d3c4e5b197e33e04d54c081589d1b48))
+* **pip:** added `preferInitialWindowPlacement: true` to the Document PiP open request so the browser uses the configured initial size when reopening ([0187ef6](https://github.com/mynaparrot/plugNmeet-client/commit/0187ef6f36545720522f106ba80942d5bd2b14b6))
+* replaced with `screenWidth` ([7f700d2](https://github.com/mynaparrot/plugNmeet-client/commit/7f700d20650ec0e3798ab73ed3c01b38ba5e9d99))
+* set `DISCONNECT_GRACE_PERIOD` to 5s matching with backend. ([cf77f91](https://github.com/mynaparrot/plugNmeet-client/commit/cf77f918fde08b85b06c4b974a50eee1cdfd3630))
+* share download link of exported file same as whiteboard ([e8d4bf6](https://github.com/mynaparrot/plugNmeet-client/commit/e8d4bf648486539f97a2937e232a2bdc08a86bdd))
+* Speech to text/translation wasn't configure correctly ([7094709](https://github.com/mynaparrot/plugNmeet-client/commit/7094709bea7a0cd1792727db7247346ae8f08eb1))
+* stale state after reconnects and prevent white-screen crashes ([7800980](https://github.com/mynaparrot/plugNmeet-client/commit/7800980cf8c8dc0b03a93b8c33bb209b0b763759))
+* **ui:** add missing dark mode variants ([3c8997a](https://github.com/mynaparrot/plugNmeet-client/commit/3c8997a7cfa4681761bcc8ea39416dec0f0085c4))
+* **ui:** add missing dark mode variants ([64d2194](https://github.com/mynaparrot/plugNmeet-client/commit/64d2194bd61e43688c9abd4ffc3bbe019660618e))
+* **UI:** cursor pointer for `notepad-toolbar-bar` ([c80acd6](https://github.com/mynaparrot/plugNmeet-client/commit/c80acd6a7a32f5b8883a558ee6a4779ba60d0dbe))
+* **ui:** draw checkbox check mark as SVG mask ([f349374](https://github.com/mynaparrot/plugNmeet-client/commit/f3493742e1ddb3e780bf10144d5ba1f0c2dda745))
+* **ui:** draw checkbox check mark as SVG mask ([b9ab75f](https://github.com/mynaparrot/plugNmeet-client/commit/b9ab75fd7b7e6ac35cba130f64cf0ef9350028c3))
+* **UI:** remove extra space in whiteboard while accessing from mobile ([e9607c0](https://github.com/mynaparrot/plugNmeet-client/commit/e9607c068b0b45580e891653d275788c1f78d1a3))
+* **whiteboard:** disable undo office file image ([f1d3bee](https://github.com/mynaparrot/plugNmeet-client/commit/f1d3bee1e3e52fb84d1da6f5fce74678c7c2269a))
+* **whiteboard:** render page navigation button on top right side in mobile ([707e00e](https://github.com/mynaparrot/plugNmeet-client/commit/707e00ecc8b915918a57d14572023b4f1a3152cd))
+* **whiteboard:** sanitize library before use ([80f1994](https://github.com/mynaparrot/plugNmeet-client/commit/80f1994aeee65923a3dc2aac0f09aa1a468f4c19))
+
 ## [2.5.5](https://github.com/mynaparrot/plugNmeet-client/compare/v2.5.4...v2.5.5) (2026-10-30)
 
 
