@@ -12,6 +12,7 @@ import {
 
 /** Hard cap on the number of elements one scene graph may describe. */
 export const MAX_SCENE_GRAPH_ELEMENTS = 200;
+const FULL_TURN = Math.PI * 2;
 const MAX_TEXT_LENGTH = 200;
 /** Word spans per element: enough to point at a mistake, small enough to ship. */
 const MAX_WORD_SPANS = 24;
@@ -61,6 +62,8 @@ export type SceneGraphElement = {
   background_color?: string;
   words?: SceneWordSpan[];
   bound?: { start?: string; end?: string };
+  /** Partial ellipse arcs only: the wedge's start and sweep, in radians. */
+  arc?: { start: number; sweep: number };
 };
 
 /**
@@ -185,6 +188,31 @@ type TextGeometry = BBox & { fontSize: number };
 
 const fontSizeOf = (element: ExcalidrawElement): number =>
   (element as { fontSize?: number }).fontSize ?? DEFAULT_FONT_SIZE;
+
+/**
+ * The arc of a partial ellipse, so wedges that share identical bounds can still
+ * be told apart. Angles are radians, clockwise from 3 o'clock; a whole ellipse
+ * needs none, and a missing or unreadable arc is simply not reported.
+ */
+const partialArcOf = (element: ExcalidrawElement): SceneGraphElement['arc'] => {
+  const arc = (element as { arc?: { start?: unknown; sweep?: unknown } | null }).arc;
+  if (element.type !== 'ellipse' || !arc) {
+    return undefined;
+  }
+  const { start, sweep } = arc;
+  if (
+    typeof start !== 'number' ||
+    typeof sweep !== 'number' ||
+    !Number.isFinite(start) ||
+    !Number.isFinite(sweep) ||
+    sweep <= 0 ||
+    sweep >= FULL_TURN
+  ) {
+    return undefined;
+  }
+  // Kept as-is: rounding could turn a thin wedge into sweep 0 or a near-full turn into a full one.
+  return { start, sweep };
+};
 
 /** Rough text box, used only when Excalidraw has not measured the label yet. */
 const estimateTextSize = (text: string, fontSize: number): { width: number; height: number } => {
@@ -363,6 +391,11 @@ const summarize = (
   const backgroundColor = (element as { backgroundColor?: string }).backgroundColor;
   if (backgroundColor && backgroundColor !== 'transparent') {
     summary.background_color = backgroundColor;
+  }
+
+  const arc = partialArcOf(element);
+  if (arc) {
+    summary.arc = arc;
   }
 
   if (text) {

@@ -215,6 +215,7 @@ const sceneSummary = (element: SceneGraphElement) => ({
   ...(element.stroke_color ? { stroke_color: element.stroke_color } : {}),
   ...(element.words && element.words.length > 0 ? { words: element.words } : {}),
   ...(element.bound ? { bound: element.bound } : {}),
+  ...(element.arc ? { arc: element.arc } : {}),
 });
 
 /**

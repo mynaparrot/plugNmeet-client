@@ -38,17 +38,15 @@ const MIN_PIE = 140;
 const LABEL_COLUMN_RATIO = 0.32;
 const MIN_LABEL_COLUMN = 80;
 const MAX_LABEL_COLUMN = 220;
-/** One arc point every 8 degrees: enough for a smooth edge, bounded in count. */
-const ARC_SEGMENT_DEGREES = 8;
-const MIN_ARC_STEPS = 4;
-const MAX_ARC_STEPS = 48;
 const TEXT_COLOR = '#1e1e1e';
 const DETAIL_COLOR = '#495057';
-/** 12 o'clock; sectors sweep clockwise in screen coordinates. */
-const START_ANGLE = -Math.PI / 2;
+/** 12 o'clock in Excalidraw's arc angles: clockwise parametric radians from 3 o'clock. */
+const START_ANGLE = (Math.PI * 3) / 2;
+const TWO_PI = Math.PI * 2;
 
 type Entry = { label: string; value: number };
 type Point = { x: number; y: number };
+type SliceArc = { start: number; sweep: number };
 type Metrics = { width: number; height: number };
 
 export type PieOptions = {
@@ -234,53 +232,31 @@ export const fitPieToContent = (
   return { size };
 };
 
-/** A closed wedge: the centre, the sampled arc, and back to the centre. */
-const sectorPoints = (
-  centre: Point,
-  radius: number,
-  startFraction: number,
-  sweepFraction: number,
-): Point[] => {
-  const steps = clamp(
-    Math.ceil(sweepFraction * (360 / ARC_SEGMENT_DEGREES)),
-    MIN_ARC_STEPS,
-    MAX_ARC_STEPS,
-  );
-  const at = (fraction: number): Point => {
-    const angle = START_ANGLE + fraction * Math.PI * 2;
-    return { x: centre.x + radius * Math.cos(angle), y: centre.y + radius * Math.sin(angle) };
-  };
+/** A slice's arc: where it opens in the sweep, and how far it turns clockwise. */
+const arcOf = (startFraction: number, sweepFraction: number): SliceArc => ({
+  start: (START_ANGLE + startFraction * TWO_PI) % TWO_PI,
+  sweep: sweepFraction * TWO_PI,
+});
 
-  const points: Point[] = [centre];
-  for (let step = 0; step <= steps; step++) {
-    points.push(at(startFraction + (sweepFraction * step) / steps));
-  }
-  points.push(centre);
-  return points;
-};
-
-/** One filled native polygon, no stroke of its own colour showing between slices. */
-const sectorSkeleton = (points: readonly Point[], color: string, data: unknown) => {
-  const xs = points.map((point) => point.x);
-  const ys = points.map((point) => point.y);
-  const x = Math.round(Math.min(...xs));
-  const y = Math.round(Math.min(...ys));
-  return {
-    id: agentElementId(),
-    type: 'line',
-    x,
-    y,
-    width: Math.round(Math.max(...xs) - x),
-    height: Math.round(Math.max(...ys) - y),
-    points: points.map((point) => [point.x - x, point.y - y]),
-    strokeColor: color,
-    backgroundColor: color,
-    fillStyle: 'solid',
-    strokeWidth: 1,
-    polygon: true,
-    customData: data,
-  };
-};
+/**
+ * One filled native slice: the pie's whole-ellipse bounds, cut by its arc. Every
+ * slice of one pie shares those bounds, so a wedge stays an editable ellipse.
+ */
+const sliceSkeleton = (bounds: BBox, color: string, data: unknown, arc?: SliceArc) => ({
+  id: agentElementId(),
+  type: 'ellipse',
+  x: bounds.x,
+  y: bounds.y,
+  width: bounds.width,
+  height: bounds.height,
+  ...(arc ? { arc } : {}),
+  strokeColor: color,
+  backgroundColor: color,
+  fillStyle: 'solid',
+  strokeWidth: 1,
+  roughness: 0,
+  customData: data,
+});
 
 const swatchSkeleton = (at: Point, color: string, data: unknown) => ({
   id: agentElementId(),
@@ -348,42 +324,33 @@ export const pieSkeletons = (
   const bodyTop = box.y + headerHeight;
   const pieLeft = box.x + PAD;
   const pieTop = bodyTop + (bodyHeight - diameter) / 2;
-  const centre = { x: pieLeft + diameter / 2, y: pieTop + diameter / 2 };
-  const radius = diameter / 2;
   const total = entries.reduce((sum, entry) => sum + entry.value, 0);
   const colorOf = (index: number) => PIE_PALETTE[index % PIE_PALETTE.length];
+  const circle: BBox = {
+    x: Math.round(pieLeft),
+    y: Math.round(pieTop),
+    width: Math.round(diameter),
+    height: Math.round(diameter),
+  };
 
   const slices: unknown[] = [];
   const positive = entries.reduce((count, entry) => count + (entry.value > 0 ? 1 : 0), 0);
   if (positive === 1) {
-    // One category holds the whole circle: a native ellipse reads better than a
-    // sampled polygon that has to close on itself.
+    // One category holds the whole circle, so the slice needs no arc at all.
     const index = entries.findIndex((entry) => entry.value > 0);
-    const color = colorOf(index);
-    slices.push({
-      id: agentElementId(),
-      type: 'ellipse',
-      x: Math.round(pieLeft),
-      y: Math.round(pieTop),
-      width: Math.round(diameter),
-      height: Math.round(diameter),
-      strokeColor: color,
-      backgroundColor: color,
-      fillStyle: 'solid',
-      strokeWidth: 1,
-      customData: data,
-    });
+    slices.push(sliceSkeleton(circle, colorOf(index), data));
   } else {
     let swept = 0;
     for (const [index, entry] of entries.entries()) {
       const sweep = entry.value / total;
       const start = swept;
       swept += sweep;
-      if (!(entry.value > 0)) {
-        // A zero category keeps its legend row but has no sector.
+      if (!(entry.value > 0) || !(sweep > 0)) {
+        // A zero category keeps its legend row but has no slice, and neither
+        // does a share too small to leave a drawable arc.
         continue;
       }
-      slices.push(sectorSkeleton(sectorPoints(centre, radius, start, sweep), colorOf(index), data));
+      slices.push(sliceSkeleton(circle, colorOf(index), data, arcOf(start, sweep)));
     }
   }
 

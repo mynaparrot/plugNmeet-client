@@ -502,6 +502,36 @@ describe('buildWhiteboardSceneGraph', () => {
     expect(byId.get('sneaky')?.suspect_instruction).toBe(true);
   });
 
+  it('reports partial ellipse arcs so wedges that share bounds stay distinct', () => {
+    const result = buildWhiteboardSceneGraph(
+      [
+        element({
+          id: 'wedge-1',
+          type: 'ellipse',
+          arc: { start: (Math.PI * 3) / 2, sweep: Math.PI / 2 },
+        }),
+        element({ id: 'thin', type: 'ellipse', arc: { start: 0.1234, sweep: 0.0004 } }),
+        element({ id: 'whole', type: 'ellipse', arc: null }),
+        element({ id: 'legacy', type: 'ellipse' }),
+        element({ id: 'full-turn', type: 'ellipse', arc: { start: 0, sweep: Math.PI * 2 } }),
+        element({ id: 'unreadable', type: 'ellipse', arc: { start: 1 } }),
+      ],
+      'file-1',
+      1,
+    );
+
+    const byId = new Map(result.graph.elements.map((el) => [el.id, el]));
+    // Radians, clockwise from 3 o'clock, kept exact so thin arcs stay nonzero.
+    expect(byId.get('wedge-1')?.arc).toEqual({ start: (Math.PI * 3) / 2, sweep: Math.PI / 2 });
+    // A very thin wedge must not collapse to a zero sweep.
+    expect(byId.get('thin')?.arc).toEqual({ start: 0.1234, sweep: 0.0004 });
+    // A whole ellipse needs no arc, and neither does a missing or broken one.
+    expect(byId.get('whole')?.arc).toBeUndefined();
+    expect(byId.get('legacy')?.arc).toBeUndefined();
+    expect(byId.get('full-turn')?.arc).toBeUndefined();
+    expect(byId.get('unreadable')?.arc).toBeUndefined();
+  });
+
   it('reports word-level word boxes with underline coordinates', () => {
     const work = element({
       id: 'work',
@@ -5748,38 +5778,16 @@ describe('whiteboard_draw_chart', () => {
     expect(await fittedWidth(false)).toBe(withValues);
   });
   describe('pie', () => {
-    /** A wedge is the only closed line a pie writes. */
-    const wedges = () => lines().filter((el) => el.polygon === true);
+    /** A wedge is one ellipse of the pie, cut by its arc. */
+    const wedges = () => chartElements().filter((el) => el.type === 'ellipse' && !!el.arc);
+    const circles = () => chartElements().filter((el) => el.type === 'ellipse' && !el.arc);
+    const arcOf = (el: FakeElement) => el.arc as { start: number; sweep: number };
     const swatches = () => chartElements().filter((el) => el.type === 'rectangle');
-    /** Area of a closed polygon, from the absolute points it was written with. */
-    const areaOf = (el: FakeElement) => {
-      const points = absolutePoints(el);
-      let sum = 0;
-      for (let index = 0; index < points.length - 1; index++) {
-        sum += points[index].x * points[index + 1].y - points[index + 1].x * points[index].y;
-      }
-      return Math.abs(sum) / 2;
-    };
-    /** Degrees a wedge sweeps, summed over its sampled arc in screen direction. */
-    const sweepOf = (el: FakeElement) => {
-      const points = absolutePoints(el);
-      const [centre] = points;
-      const arc = points.slice(1, -1);
-      const angleOf = (point: { x: number; y: number }) =>
-        Math.atan2(point.y - centre.y, point.x - centre.x);
-      let sweep = 0;
-      for (let index = 0; index < arc.length - 1; index++) {
-        let step = angleOf(arc[index + 1]) - angleOf(arc[index]);
-        if (Math.abs(step) < 1e-9) {
-          continue;
-        }
-        while (step <= 0) {
-          step += Math.PI * 2;
-        }
-        sweep += step;
-      }
-      return (sweep * 180) / Math.PI;
-    };
+    /** The 12 o'clock start in Excalidraw's arc angles (clockwise from 3 o'clock). */
+    const NOON = (Math.PI * 3) / 2;
+    /** Where an arc opens in the turn, counted clockwise from 12 o'clock. */
+    const startTurn = (arc: { start: number }) =>
+      (((arc.start - NOON) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
     const percentOf = (el: FakeElement): number =>
       Number(String(el.text).match(/\(([\d.]+)%\)/)?.[1] ?? NaN);
     const percentages = () =>
@@ -5796,7 +5804,7 @@ describe('whiteboard_draw_chart', () => {
       }
     };
 
-    it("draws native wedges clockwise from 12 o'clock, in input order", async () => {
+    it("draws native arcs clockwise from 12 o'clock, in input order", async () => {
       const data = [
         { label: 'Walk', value: 30 },
         { label: 'Bus', value: 50 },
@@ -5810,29 +5818,36 @@ describe('whiteboard_draw_chart', () => {
       expect(chartElements().some((el) => el.type === 'image' || el.type === 'freedraw')).toBe(
         false,
       );
-      expect(lines().every((el) => el.polygon === true)).toBe(true);
+      // No sampled polygon is left: every wedge is one native ellipse arc.
+      expect(chartElements().some((el) => el.type === 'line')).toBe(false);
 
-      const [walk, bus, bike] = wedges();
-      const firstArc = absolutePoints(walk).slice(1, -1);
-      const [centre] = absolutePoints(walk);
-      // The first sector opens at 12 o'clock and turns towards the right.
-      expect(Math.abs(firstArc[0].x - centre.x)).toBeLessThan(2);
-      expect(firstArc[0].y).toBeLessThan(centre.y);
-      expect(firstArc[1].x).toBeGreaterThan(centre.x);
-
+      const arcs = wedges().map(arcOf);
+      // The first slice opens at 12 o'clock and the rest follow clockwise.
+      expect(arcs[0].start).toBeCloseTo(NOON, 9);
       const shares = [0.3, 0.5, 0.2];
-      const circleArea = Math.PI * (firstArc[0].y - centre.y) ** 2;
-      for (const [index, wedge] of [walk, bus, bike].entries()) {
-        expect(sweepOf(wedge)).toBeCloseTo(shares[index] * 360, 0);
-        expect(areaOf(wedge) / circleArea).toBeCloseTo(shares[index], 1);
+      let swept = 0;
+      for (const [index, arc] of arcs.entries()) {
+        expect(arc.sweep).toBeCloseTo(shares[index] * Math.PI * 2, 9);
+        // Contiguous, in input order: each arc opens where the last one closed.
+        expect(startTurn(arc)).toBeCloseTo(swept, 9);
+        swept += arc.sweep;
       }
+      expect(swept).toBeCloseTo(Math.PI * 2, 9);
+      // Every wedge is the same whole ellipse, so the bounds are identical.
+      expect(new Set(wedges().map((el) => `${el.x}:${el.y}:${el.width}:${el.height}`)).size).toBe(
+        1,
+      );
+      expect(Number(wedges()[0].width)).toBeGreaterThan(0);
+      expect(Number(wedges()[0].width)).toBe(Number(wedges()[0].height));
 
       // Solid, deterministic palette fills, one per category, matching the swatches.
-      const fills = [walk, bus, bike].map((el) => String(el.backgroundColor));
+      const fills = wedges().map((el) => String(el.backgroundColor));
       expect(new Set(fills).size).toBe(data.length);
-      for (const wedge of [walk, bus, bike]) {
+      for (const wedge of wedges()) {
         expect(wedge.fillStyle).toBe('solid');
         expect(wedge.backgroundColor).toBe(wedge.strokeColor);
+        // Crisp fills and outlines: no sketchy hand-drawn edges.
+        expect(wedge.roughness).toBe(0);
       }
       expect(swatches().map((el) => String(el.backgroundColor))).toEqual(fills);
 
@@ -5857,7 +5872,10 @@ describe('whiteboard_draw_chart', () => {
       });
 
       // The palette is the client's: no axis stroke, grid or chosen colour.
-      expect(lines().every((el) => el.polygon === true)).toBe(true);
+      expect(lines()).toHaveLength(0);
+      for (const fill of wedges().map((el) => String(el.backgroundColor))) {
+        expect(fill).not.toBe('#1e1e1e');
+      }
       for (const fill of swatches().map((el) => String(el.backgroundColor))) {
         expect(fill).not.toBe('#1e1e1e');
       }
@@ -5874,18 +5892,19 @@ describe('whiteboard_draw_chart', () => {
         ],
       });
 
-      const circles = chartElements().filter((el) => el.type === 'ellipse');
-      expect(circles).toHaveLength(1);
-      expect(Number(circles[0].width)).toBe(Number(circles[0].height));
-      expect(Number(circles[0].width)).toBeGreaterThan(0);
-      expect(circles[0].fillStyle).toBe('solid');
+      const full = circles();
+      expect(full).toHaveLength(1);
+      expect(Number(full[0].width)).toBe(Number(full[0].height));
+      expect(Number(full[0].width)).toBeGreaterThan(0);
+      expect(full[0].fillStyle).toBe('solid');
+      expect(full[0].roughness).toBe(0);
       expect(wedges()).toHaveLength(0);
       // The zero category keeps a legend row that reads 0.0%.
       expect(textValues()).toContain('No');
       expect(textValues()).toContain('0 (0.0%)');
     });
 
-    it('keeps zero categories in the legend but gives them no sector', async () => {
+    it('keeps zero categories in the legend but gives them no slice', async () => {
       await executeWhiteboardDrawChartTool({
         chart_type: 'pie',
         data: [
@@ -5903,11 +5922,12 @@ describe('whiteboard_draw_chart', () => {
       for (const percent of percentages()) {
         expect(percent).toBeGreaterThan(0);
       }
-      // The first real sector still opens at 12 o'clock.
-      const firstArc = absolutePoints(wedges()[0]).slice(1, -1);
-      const [centre] = absolutePoints(wedges()[0]);
-      expect(Math.abs(firstArc[0].x - centre.x)).toBeLessThan(2);
-      expect(firstArc[0].y).toBeLessThan(centre.y);
+      // The first real slice still opens at 12 o'clock and takes 0.6 of the turn.
+      const [some, most] = wedges().map(arcOf);
+      expect(some.start).toBeCloseTo(NOON, 9);
+      expect(some.sweep).toBeCloseTo(Math.PI * 2 * 0.6, 9);
+      expect(startTurn(most)).toBeCloseTo(Math.PI * 2 * 0.6, 9);
+      expect(some.sweep + most.sweep).toBeCloseTo(Math.PI * 2, 9);
     });
 
     it('prints percentages that add up to exactly 100.0, even for thirds', async () => {
@@ -6063,10 +6083,8 @@ describe('whiteboard_draw_chart', () => {
         height: Math.round(box.bottom - box.y),
       });
       // The pie stays a readable size, with its legend beside it, never on it.
-      const [firstArc, ...rest] = absolutePoints(wedges()[0]).slice(1, -1);
-      expect(rest.length).toBeGreaterThan(0);
+      expect(wedges()).toHaveLength(12);
       expect(Number(wedges()[0].height)).toBeGreaterThan(100);
-      expect(firstArc.y).toBeLessThan(unionOf(wedges()).y + Number(wedges()[0].height) / 2);
       expect(unionOf(swatches()).x).toBeGreaterThan(unionOf(wedges()).right);
     });
 
@@ -7438,6 +7456,31 @@ describe('whiteboard_capture_snapshot', () => {
     expect(result.agent_elements).toMatchObject([{ id: 'ai_1', text: 'correction' }]);
     // The tool result carries the groups with their anchor ids as well.
     expect(result.groups).toEqual([]);
+  });
+
+  it('keeps the pie slice arcs in the summary the model reads', async () => {
+    await executeWhiteboardDrawChartTool({
+      chart_type: 'pie',
+      data: [
+        { label: 'Walk', value: 1 },
+        { label: 'Bus', value: 1 },
+      ],
+    });
+    board.scene = writtenElements();
+    board.controller.applyExternalElements.mockClear();
+
+    const result = await executeWhiteboardCaptureSnapshotTool({});
+    const arcs = (result.agent_elements as { type: string; arc?: unknown }[])
+      .filter((el) => el.type === 'ellipse')
+      .map((el) => el.arc);
+    // Two halves that share one ellipse: only their arcs tell them apart.
+    expect(arcs).toHaveLength(2);
+    expect(arcs).toEqual(
+      expect.arrayContaining([
+        { start: (Math.PI * 3) / 2, sweep: Math.PI },
+        { start: Math.PI / 2, sweep: Math.PI },
+      ]),
+    );
   });
 
   it('reports the agent groups a placement can anchor to', async () => {
