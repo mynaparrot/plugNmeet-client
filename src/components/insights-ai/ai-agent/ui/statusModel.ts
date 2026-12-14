@@ -100,6 +100,7 @@ const TOOL_LABELS: Record<string, string> = {
   whiteboard_draw_chart: 'ai-agent.tool.drawing-chart',
   whiteboard_draw_freehand_svg: 'ai-agent.tool.drawing-on-whiteboard',
   whiteboard_draw_diagram: 'ai-agent.tool.drawing-diagram',
+  whiteboard_move_elements: 'ai-agent.tool.updating-whiteboard',
   whiteboard_laser_point: 'ai-agent.tool.pointing-on-whiteboard',
   whiteboard_manage_board: 'ai-agent.tool.updating-whiteboard',
   whiteboard_capture_snapshot: 'ai-agent.tool.reading-whiteboard',

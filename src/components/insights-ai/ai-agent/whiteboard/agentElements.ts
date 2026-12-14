@@ -8,7 +8,15 @@ import { getWhiteboardController, type WhiteboardController } from '../../../whi
 import { getWhiteboardExcalidrawAPI } from '../../../whiteboard/helpers/liveScene';
 import { traceElementsWithLaser } from './agentLaser';
 import { pushAgentAction } from './agentHistory';
-import { ensureWhiteboardSurface, whiteboardEnabled } from './boardSession';
+import {
+  BOARD_NOT_WRITABLE_ERROR,
+  LOCK_LOST_ERROR,
+  boardMounted,
+  ensureWhiteboardSurface,
+  waitForWhiteboardLock,
+  whiteboardEnabled,
+  whiteboardLockConfirmed,
+} from './boardSession';
 import {
   BLOCK_GAP,
   FRAME_PADDING,
@@ -603,10 +611,37 @@ export const requireBoard = (): BoardLookup => {
   return { board: { api, controller, elements, frame: getBoardFrame(elements) } };
 };
 
-/** Opens the whiteboard on this client, then hands back the live board. */
-export const ensureBoardOpen = async (): Promise<BoardLookup> => {
+/**
+ * Opens the whiteboard on this client, then hands back the live board. A
+ * mutating tool waits for the server's lock to be confirmed before reading the
+ * live scene and writing; remote updates already in flight are not covered.
+ */
+export const ensureBoardOpen = async (
+  options: { requireLock?: boolean } = {},
+): Promise<BoardLookup> => {
+  if (options.requireLock && whiteboardEnabled()) {
+    const lockError = await waitForWhiteboardLock();
+    if (lockError) {
+      return { error: lockError };
+    }
+  }
   const error = await ensureWhiteboardSurface();
   return error ? { error } : requireBoard();
+};
+
+/**
+ * Final synchronous safety net before a write: the lock must still stand and the
+ * canvas must still be writable, so a long tool cannot commit after either of
+ * them changed. The initial wait is what normally guarantees this.
+ */
+export const boardWriteBlocker = (): string | null => {
+  if (!whiteboardLockConfirmed()) {
+    return LOCK_LOST_ERROR;
+  }
+  if (!boardMounted()) {
+    return BOARD_NOT_WRITABLE_ERROR;
+  }
+  return null;
 };
 
 /** Cap on a decode: a test double (or a stalled browser) may never fire `onload`. */
@@ -700,6 +735,12 @@ export const commitAgentElements = (
     .map((element) => ({ before: existing.get(element.id)!, after: element }));
 
   const record = options.record !== false;
+
+  // Checked right before the write, so a long tool cannot land after the board
+  // was unlocked or the canvas lost its scope.
+  if (boardWriteBlocker()) {
+    return false;
+  }
 
   beginAgentWhiteboardTool();
   let ok = false;

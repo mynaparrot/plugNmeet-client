@@ -738,7 +738,7 @@ export const executeWhiteboardWriteContentTool = async (
     ? readCardsPerRow(args.cards_per_row)
     : DEFAULT_CARDS_PER_ROW;
 
-  const lookup = await ensureBoardOpen();
+  const lookup = await ensureBoardOpen({ requireLock: true });
   if ('error' in lookup) {
     return invalid(lookup.error);
   }

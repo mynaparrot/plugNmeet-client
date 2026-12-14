@@ -6,7 +6,7 @@ import {
   updateCurrentWhiteboardOfficeFileId,
 } from '../../../../../store/slices/whiteboard';
 import { A4_BOUNDARY_GUIDE_ID } from '../../../../whiteboard/helpers/constants';
-import { ensureBoardOpen, type BoardContext } from '../agentElements';
+import { boardWriteBlocker, ensureBoardOpen, type BoardContext } from '../agentElements';
 import {
   agentHistorySize,
   clearAgentHistory,
@@ -81,6 +81,13 @@ const switchOfficeFile = (args: Record<string, unknown>): Record<string, unknown
  * element it overwrote is restored. Participant work is never touched.
  */
 const undoLastAgentAction = (board: BoardContext): Record<string, unknown> => {
+  // Checked before the history entry is consumed: the rest of the undo runs
+  // synchronously, so the lock and the canvas cannot change before the write.
+  const blocker = boardWriteBlocker();
+  if (blocker) {
+    return { ok: false, error: blocker };
+  }
+
   // Undo is page-scoped: an action of another page must stay undoable there.
   const snapshot = board.controller.getSnapshot();
   const entry = snapshot
@@ -136,6 +143,12 @@ const clearBoard = (
     };
   }
 
+  // The rest of the clear runs synchronously, so this still guards the write.
+  const blocker = boardWriteBlocker();
+  if (blocker) {
+    return { ok: false, error: blocker };
+  }
+
   const targets = board.elements.filter(
     (element) => element.id !== A4_BOUNDARY_GUIDE_ID && !element.isDeleted,
   );
@@ -186,7 +199,10 @@ export const executeWhiteboardManageBoardTool = async (
     return { ok: true, action };
   }
 
-  const lookup = await ensureBoardOpen();
+  // Only the writing actions need the lock; zoom and navigation never force it.
+  const lookup = await ensureBoardOpen({
+    requireLock: action === 'clear_board' || action === 'undo_last_agent_action',
+  });
   if ('error' in lookup) {
     return { ok: false, error: lookup.error };
   }

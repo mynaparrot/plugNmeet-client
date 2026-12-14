@@ -23,7 +23,7 @@ export const RIGHT_COLUMN_X = 620;
 /** The board scrolls down three printable A4 pages, never more. */
 export const MAX_A4_PAGES = 3;
 /** Breathing room between an anchor's edge and what is drawn inside it. */
-const INSIDE_PADDING = 16;
+export const INSIDE_PADDING = 16;
 /** Smallest an element may shrink to when it has to fit inside an anchor. */
 const MIN_FIT_SIZE = 24;
 
@@ -47,6 +47,46 @@ export const a4ContentBounds = (frame: BBox): BBox => ({
   width: maxA4ContentWidth(frame),
   height: maxA4ContentHeight(frame),
 });
+
+/**
+ * Printable box of one A4 page section: one page tall, inset from the guide.
+ * Drawing tools span all three pages via `a4ContentBounds`; a move stays inside
+ * a single section, and this is the box it is allowed to occupy.
+ */
+export const a4SectionBounds = (frame: BBox, index: number): BBox => {
+  const section = Math.min(Math.max(0, Math.trunc(index)), MAX_A4_PAGES - 1);
+  const y = round(frame.y + section * frame.height + FRAME_PADDING);
+  const bottom = round(frame.y + (section + 1) * frame.height - FRAME_PADDING);
+  return {
+    x: round(frame.x + FRAME_PADDING),
+    y,
+    width: maxA4ContentWidth(frame),
+    height: Math.max(0, bottom - y),
+  };
+};
+
+/** A4 section index holding a scene Y, clamped to the board's three pages. */
+export const a4SectionIndexAtY = (frame: BBox, y: number): number =>
+  Math.min(Math.max(0, Math.floor((y - frame.y) / frame.height)), MAX_A4_PAGES - 1);
+
+/** The section a figure belongs to: the one holding its vertical centre. */
+export const a4SectionIndexOfBox = (frame: BBox, box: BBox): number =>
+  a4SectionIndexAtY(frame, box.y + box.height / 2);
+
+/**
+ * Union of the A4 sections a box currently covers. An already straddling or
+ * oversized figure stays movable inside this union, so a move never has to
+ * cross a section boundary it does not already cross.
+ */
+export const a4CoveredSectionBounds = (frame: BBox, box: BBox): BBox => {
+  const first = a4SectionIndexAtY(frame, box.y);
+  const last = a4SectionIndexAtY(frame, Math.max(box.y, box.y + box.height - 1));
+  const sections: BBox[] = [];
+  for (let index = first; index <= last; index++) {
+    sections.push(a4SectionBounds(frame, index));
+  }
+  return unionBBox(sections);
+};
 
 /**
  * Shrinks an oversized block to the A4 content extents, keeping its ratio. A
@@ -438,24 +478,74 @@ export const avoidCollisions = (
 };
 
 /**
- * Top of a new section: below everything already on the page, never squeezed
- * into the gap beside or between earlier topics.
+ * Nearest place at or beyond `start` along one axis, in the `sign` direction,
+ * where `size` fits inside `bounds` without touching another box. Each blocking
+ * box is jumped over in one step, so a moved figure never rests half on it.
+ * Returns null when that direction runs out of printable room.
  */
-const nextSectionY = (boxes: readonly BBox[], frame: BBox): number => {
-  const minY = minFrameY(frame);
-  if (boxes.length === 0) {
-    return minY;
+export const slideClearOf = (
+  start: { x: number; y: number },
+  size: Size,
+  boxes: readonly BBox[],
+  bounds: BBox,
+  axis: 'x' | 'y',
+  sign: 1 | -1,
+): { x: number; y: number } | null => {
+  let { x, y } = start;
+
+  for (let guard = 0; guard < 200; guard++) {
+    const candidate = { x, y, width: size.width, height: size.height };
+    const inside =
+      x >= bounds.x &&
+      y >= bounds.y &&
+      x + size.width <= bounds.x + bounds.width &&
+      y + size.height <= bounds.y + bounds.height;
+    if (!inside) {
+      return null;
+    }
+    const blocking = boxes.find((box) => overlaps(candidate, box, 0));
+    if (!blocking) {
+      return { x, y };
+    }
+
+    if (axis === 'y') {
+      y = round(sign > 0 ? blocking.y + blocking.height : blocking.y - size.height);
+    } else {
+      x = round(sign > 0 ? blocking.x + blocking.width : blocking.x - size.width);
+    }
   }
-  return Math.max(minY, ...boxes.map((box) => round(box.y + box.height + BLOCK_GAP)));
+
+  return null;
+};
+
+/**
+ * Top of a new section: below everything already there, starting at `minY`.
+ * Narrow on purpose: the whole three-page frame and a single A4 section both
+ * hand in their own top edge.
+ */
+const nextSectionY = (boxes: readonly BBox[], minY: number): number => {
+  if (boxes.length === 0) {
+    return round(minY);
+  }
+  return Math.max(round(minY), ...boxes.map((box) => round(box.y + box.height + BLOCK_GAP)));
 };
 
 /**
  * Slot of a new unanchored section: the left margin of a fresh row below
- * everything that is already there.
+ * everything that is already on the drawing pages.
  */
 export const nextFreeSlot = (boxes: readonly BBox[], frame: BBox): { x: number; y: number } => ({
   x: minFrameX(frame),
-  y: nextSectionY(boxes, frame),
+  y: nextSectionY(boxes, minFrameY(frame)),
+});
+
+/** Slot of a fresh row inside one A4 section, measured against that section only. */
+export const nextFreeSlotWithin = (
+  boxes: readonly BBox[],
+  bounds: BBox,
+): { x: number; y: number } => ({
+  x: round(bounds.x),
+  y: nextSectionY(boxes, bounds.y),
 });
 
 /** The horizontal centre a block of `size` has on the board. */
@@ -475,7 +565,7 @@ export const centeredFreeSlot = (
   const minX = minFrameX(frame);
   const maxX = maxFrameX(frame);
   const x = Math.min(Math.max(centeredX(frame, size), minX), Math.max(minX, maxX - size.width));
-  return { x, y: nextSectionY(boxes, frame) };
+  return { x, y: nextSectionY(boxes, minFrameY(frame)) };
 };
 
 /** The right column is an offset inside the frame, never absolute scene x. */
@@ -694,6 +784,48 @@ const isInsideContainer = (box: BBox, size: Size, pos: { x: number; y: number })
 };
 
 /**
+ * One translation for a whole figure of explicitly placed boxes. The collision
+ * search runs once on their union, so the figure keeps its internal offsets
+ * instead of every shape finding the same free slot on its own.
+ *
+ * Returns null when the figure keeps the per-shape placement it always had (it
+ * is not wholly inside the printable box, or no work is in its way), and
+ * `blocked` when moving it clear of existing work would cross the pages.
+ */
+export const resolveFigureDelta = (
+  boxes: readonly BBox[],
+  frame: BBox,
+  figure: readonly BBox[],
+): { delta: { x: number; y: number } } | { blocked: true } | null => {
+  if (figure.length === 0) {
+    return null;
+  }
+  const union = unionBBox(figure);
+  const insidePages = (box: BBox) =>
+    box.x >= minFrameX(frame) &&
+    box.x + box.width <= maxFrameX(frame) &&
+    box.y >= minFrameY(frame) &&
+    box.y + box.height <= maxFrameY(frame);
+  if (!insidePages(union)) {
+    return null;
+  }
+  // A figure drawn inside a bigger element belongs there on purpose.
+  if (boxes.some((box) => figure.every((member) => isInsideContainer(box, member, member)))) {
+    return null;
+  }
+
+  const start = { x: union.x, y: union.y };
+  const placed = avoidCollisions(boxes, start, union, maxFrameX(frame));
+  const delta = { x: placed.x - start.x, y: placed.y - start.y };
+  if (delta.x === 0 && delta.y === 0) {
+    return null;
+  }
+  const moved = { ...union, x: union.x + delta.x, y: union.y + delta.y };
+  const stillBlocked = boxes.some((box) => overlaps(moved, box));
+  return insidePages(moved) && !stillBlocked ? { delta } : { blocked: true };
+};
+
+/**
  * Honours model-supplied coordinates only when they are plausible for this
  * board, and never lets them overwrite existing elements — except inside a
  * bigger element, where that overlap is exactly what was asked for. Callers
@@ -775,3 +907,202 @@ export const resolveAnchoredLayout = (
 /** Shrinks `size` only when the block has to sit inside its anchor. */
 export const fitInside = (size: Size, layout: LayoutMode, anchor: BBox | null): Size =>
   layout === 'inside_element' && anchor ? fitInsideAnchor(size, anchor) : size;
+
+/**
+ * Layout of a figure centred in the empty gap between two named groups. Only
+ * `whiteboard_draw_shapes` and `whiteboard_move_elements` accept it, so it is
+ * deliberately kept out of `LAYOUT_MODES`: every other tool would otherwise
+ * silently degrade it to free space.
+ */
+export const BETWEEN_LAYOUT = 'between_elements';
+
+/** Whether a raw `layout` argument asked for the between layout. */
+export const isBetweenLayout = (raw: unknown): boolean =>
+  typeof raw === 'string' && raw.trim() === BETWEEN_LAYOUT;
+
+/** Whether an anchor was named explicitly, so a missing one is a real error. */
+export const isExplicitAnchorId = (rawId?: unknown): boolean => {
+  const id = typeof rawId === 'string' ? rawId.trim() : '';
+  return id.length > 0 && !LAST_ANCHOR_IDS.has(id.toLowerCase());
+};
+
+/** The two whole groups of a between placement. */
+export type BetweenAnchors = { first: ExcalidrawElement[]; second: ExcalidrawElement[] };
+
+/**
+ * Resolves both anchors of a between placement against the live scene. Both ids
+ * are explicit and mean whole connected groups, so the gap that is measured is
+ * the gap between two blocks, never the hollow space inside one of them.
+ */
+export const resolveBetweenAnchors = (
+  elements: readonly ExcalidrawElement[],
+  rawFirstId: unknown,
+  rawSecondId: unknown,
+): BetweenAnchors | { error: string } => {
+  const firstId = typeof rawFirstId === 'string' ? rawFirstId.trim() : '';
+  const secondId = typeof rawSecondId === 'string' ? rawSecondId.trim() : '';
+  if (!isExplicitAnchorId(firstId)) {
+    return {
+      error: firstId
+        ? 'between_elements needs an explicit anchor_element_id: "last" is not a gap, so name the first element itself.'
+        : 'between_elements needs anchor_element_id: the id of the first element to sit between.',
+    };
+  }
+  if (!isExplicitAnchorId(secondId)) {
+    return {
+      error: secondId
+        ? 'between_elements needs an explicit second_anchor_element_id: "last" is not a gap, so name the second element itself.'
+        : 'between_elements needs second_anchor_element_id: the id of the second element to sit between.',
+    };
+  }
+  if (firstId === secondId) {
+    return {
+      error:
+        'anchor_element_id and second_anchor_element_id name the same element; pass the two different elements to sit between.',
+    };
+  }
+
+  const first = findComponentElements(elements, firstId);
+  if (first.length === 0) {
+    return { error: `anchor_element_id "${firstId}" was not found on this page.` };
+  }
+  const second = findComponentElements(elements, secondId);
+  if (second.length === 0) {
+    return { error: `second_anchor_element_id "${secondId}" was not found on this page.` };
+  }
+  const firstIds = new Set(first.map((element) => element.id));
+  if (second.some((element) => firstIds.has(element.id))) {
+    return {
+      error:
+        'anchor_element_id and second_anchor_element_id belong to the same group, so there is no gap between them; name elements from two different groups.',
+    };
+  }
+  return { first, second };
+};
+
+/** Whether a box sits wholly inside another one. */
+export const boxInsideBounds = (box: BBox, bounds: BBox): boolean =>
+  box.x >= bounds.x &&
+  box.y >= bounds.y &&
+  box.x + box.width <= bounds.x + bounds.width &&
+  box.y + box.height <= bounds.y + bounds.height;
+
+export type BetweenSection = { index: number; bounds: BBox };
+
+const BETWEEN_SECTION_ERROR =
+  'Both anchors of a between_elements placement must be wholly inside the same A4 page section; ' +
+  'they are in different sections or one of them straddles a section boundary. Choose two anchors in ' +
+  'the same section, or move them first.';
+
+/** The one A4 section both anchors of a between placement wholly occupy. */
+export const betweenAnchorsSection = (
+  frame: BBox,
+  first: BBox,
+  second: BBox,
+): BetweenSection | { error: string } => {
+  const index = a4SectionIndexOfBox(frame, first);
+  if (index !== a4SectionIndexOfBox(frame, second)) {
+    return { error: BETWEEN_SECTION_ERROR };
+  }
+  const bounds = a4SectionBounds(frame, index);
+  if (!boxInsideBounds(first, bounds) || !boxInsideBounds(second, bounds)) {
+    return { error: BETWEEN_SECTION_ERROR };
+  }
+  return { index, bounds };
+};
+
+/** Overlapping length of two 1-D projections; 0 or less when they are apart. */
+const projectionOverlap = (aStart: number, aSize: number, bStart: number, bSize: number): number =>
+  Math.min(aStart + aSize, bStart + bSize) - Math.max(aStart, bStart);
+
+/** Why a figure cannot keep the usual clearance inside the measured gap. */
+const betweenGapError = (axis: 'tall' | 'wide', gap: number, requested: number): string => {
+  const largest = gap - BLOCK_GAP * 2;
+  const advice =
+    largest > 0
+      ? `Use a smaller size, at most ${largest}px ${axis}, or move the anchors further apart.`
+      : 'Move the anchors further apart to make room for it.';
+  return (
+    `The empty gap between those two anchors is ${gap}px ${axis}, but a ${requested}px ${axis} ` +
+    `figure needs ${Math.max(0, requested) + BLOCK_GAP * 2}px with ${BLOCK_GAP}px clearance on ` +
+    `each side. ${advice}`
+  );
+};
+
+/**
+ * Gap-centred position between two whole anchor boxes, the one rule drawing and
+ * moving share. The figure is centred in the real empty gap between the anchors:
+ * vertically when their x-projections overlap, horizontally when their
+ * y-projections overlap, and on the midpoint of their centres when neither does.
+ *
+ * It is never resized and never slid elsewhere. A gap too small for the
+ * requested size, overlapping anchors, a result outside the anchors' A4 section
+ * or other content in the gap is reported instead.
+ */
+export const betweenElementsPlacement = (
+  first: BBox,
+  second: BBox,
+  size: Size,
+  blockers: readonly BBox[],
+  section: BBox,
+): { x: number; y: number } | { error: string } => {
+  const overlapX = projectionOverlap(first.x, first.width, second.x, second.width);
+  const overlapY = projectionOverlap(first.y, first.height, second.y, second.height);
+  if (overlapX > 0 && overlapY > 0) {
+    return {
+      error:
+        'Those two anchors overlap, so there is no empty gap between them; move them apart or choose two separate elements.',
+    };
+  }
+
+  let pos: { x: number; y: number };
+  if (overlapX > 0) {
+    // Stacked: the empty band is real scene space between the lower and upper box.
+    const upper = first.y <= second.y ? first : second;
+    const lower = upper === first ? second : first;
+    const gap = round(lower.y - (upper.y + upper.height));
+    if (size.height + BLOCK_GAP * 2 > gap) {
+      return { error: betweenGapError('tall', gap, round(size.height)) };
+    }
+    // Equal clearance above and below, and centred on the shared x band.
+    pos = {
+      x: round(Math.max(first.x, second.x) + (overlapX - size.width) / 2),
+      y: round(upper.y + upper.height + (gap - size.height) / 2),
+    };
+  } else if (overlapY > 0) {
+    const left = first.x <= second.x ? first : second;
+    const right = left === first ? second : first;
+    const gap = round(right.x - (left.x + left.width));
+    if (size.width + BLOCK_GAP * 2 > gap) {
+      return { error: betweenGapError('wide', gap, round(size.width)) };
+    }
+    pos = {
+      x: round(left.x + left.width + (gap - size.width) / 2),
+      y: round(Math.max(first.y, second.y) + (overlapY - size.height) / 2),
+    };
+  } else {
+    // Diagonal: no shared band, so the midpoint of the two centres is neutral
+    // and the strict collision check below decides whether it works.
+    const centreX = (first.x + first.width / 2 + second.x + second.width / 2) / 2;
+    const centreY = (first.y + first.height / 2 + second.y + second.height / 2) / 2;
+    pos = { x: round(centreX - size.width / 2), y: round(centreY - size.height / 2) };
+  }
+
+  const candidate = { ...pos, width: size.width, height: size.height };
+  if (!boxInsideBounds(candidate, section)) {
+    return {
+      error:
+        'A figure centred between those two anchors would not stay inside their single A4 page section; use a smaller size or choose anchors with more room around them.',
+    };
+  }
+  if (overlaps(candidate, first, 0) || overlaps(candidate, second, 0)) {
+    return { error: 'That figure would overlap its own anchors between them; use a smaller size.' };
+  }
+  if (blockers.some((box) => overlaps(candidate, box, 0))) {
+    return {
+      error:
+        'Another element already sits in the gap between those two anchors; clear the gap or choose two other anchors.',
+    };
+  }
+  return pos;
+};

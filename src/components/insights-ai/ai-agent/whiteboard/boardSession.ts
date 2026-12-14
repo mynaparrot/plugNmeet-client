@@ -2,11 +2,13 @@ import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { ExcalidrawElementSkeleton } from '@excalidraw/excalidraw/element/transform';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 
+import { isInternalParticipant } from '../../../../helpers/aiAgentSession';
 import { store } from '../../../../store';
 import {
   updateIsActiveSharedNotePad,
   updateIsActiveWhiteboard,
 } from '../../../../store/slices/bottomIconsActivitySlice';
+import { participantsSelector } from '../../../../store/slices/participantSlice';
 import { getWhiteboardController } from '../../../whiteboard/collab';
 import { WHITEBOARD_READY_PROBE_ID as READY_PROBE_ID } from '../../../whiteboard/helpers/constants';
 import { getWhiteboardExcalidrawAPI } from '../../../whiteboard/helpers/liveScene';
@@ -18,6 +20,19 @@ const OPEN_POLL_MS = 50;
 const FRAME_FALLBACK_MS = 50;
 /** A freshly opened board settles late: lazy chunks, fonts and the A4 fit. */
 export const OPEN_SETTLE_MS = 2000;
+/**
+ * The lock broadcast and the delegated tool call travel on different subjects,
+ * so a write waits a moment for the lock to reach this client.
+ */
+const LOCK_TIMEOUT_MS = 3000;
+const LOCK_POLL_MS = 100;
+
+export const LOCK_MISSING_ERROR =
+  'The whiteboard is not locked for the participant yet; retry the same tool once.';
+export const LOCK_LOST_ERROR =
+  'The whiteboard is no longer locked for the participant; retry the same tool once.';
+export const BOARD_NOT_WRITABLE_ERROR =
+  'The whiteboard is not open on this device right now; retry the same tool once.';
 
 /** Canvas instances that already passed the probe for a `(fileId, page)`. */
 let probed: { api: ExcalidrawImperativeAPI; fileId: string; page: number } | null = null;
@@ -37,6 +52,53 @@ export const boardMounted = (): boolean => {
     probed = null;
   }
   return ready;
+};
+
+/**
+ * Whether Redux confirms the room default whiteboard lock and the lock of every
+ * relevant online human participant. The lock settings decide, never the
+ * presenter role, and internal participants (bots, the agent itself) are never
+ * writing humans.
+ */
+export const whiteboardLockConfirmed = (): boolean => {
+  const state = store.getState();
+  const roomLock = state.session.currentRoom.metadata?.defaultLockSettings?.lockWhiteboard;
+  if (roomLock !== true) {
+    return false;
+  }
+  // The delegate's own client must be locked too, whether or not this user is
+  // part of the participants slice.
+  if ((state.session.currentUser?.metadata?.lockSettings?.lockWhiteboard ?? roomLock) !== true) {
+    return false;
+  }
+  return participantsSelector.selectAll(state).every((participant) => {
+    if (
+      !participant.isOnline ||
+      participant.metadata?.waitForApproval ||
+      isInternalParticipant(participant.userId)
+    ) {
+      return true;
+    }
+    return participant.metadata?.lockSettings?.lockWhiteboard ?? roomLock;
+  });
+};
+
+/**
+ * Waits (bounded) until the lock is confirmed on this client. Returns the reason
+ * a write must not start, or null once the board is locked for the participants;
+ * an already locked board passes on the first check.
+ */
+export const waitForWhiteboardLock = async (): Promise<string | null> => {
+  const deadline = Date.now() + LOCK_TIMEOUT_MS;
+  while (!whiteboardLockConfirmed()) {
+    if (Date.now() >= deadline) {
+      return LOCK_MISSING_ERROR;
+    }
+    await new Promise((resolve) => {
+      setTimeout(resolve, LOCK_POLL_MS);
+    });
+  }
+  return null;
 };
 
 /** One animation frame; headless environments have no paint to wait for. */

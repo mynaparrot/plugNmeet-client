@@ -75,12 +75,17 @@ const hoisted = vi.hoisted(() => {
 
 const { board, conn, dispatch, order, roomState, shrinkText, cardGrowth } = hoisted;
 
+/**
+ * The room as the agent locks it: the default lock is on, the delegate's own
+ * user is locked and the only other online participant is the internal agent.
+ */
 const buildRoomState = () => ({
   session: {
-    currentUser: { userId: 'me', name: 'Me' },
+    currentUser: { userId: 'me', name: 'Me', metadata: { lockSettings: { lockWhiteboard: true } } },
     currentRoom: {
       roomId: 'room-1',
       metadata: {
+        defaultLockSettings: { lockWhiteboard: true },
         roomFeatures: {
           whiteboardFeatures: { isAllow: true },
           insightsFeatures: {
@@ -93,6 +98,18 @@ const buildRoomState = () => ({
           },
         },
       },
+    },
+  },
+  participants: {
+    ids: ['me', 'pnm_agent-1'],
+    entities: {
+      me: {
+        userId: 'me',
+        name: 'Me',
+        isOnline: true,
+        metadata: { lockSettings: { lockWhiteboard: true } },
+      },
+      'pnm_agent-1': { userId: 'pnm_agent-1', name: 'Tutor', isOnline: true, metadata: {} },
     },
   },
   whiteboard: {
@@ -233,11 +250,14 @@ import {
 } from '../../../../store/slices/bottomIconsActivitySlice';
 import {
   AGENT_FONT_FAMILY,
+  boardWriteBlocker,
+  commitAgentElements,
   formatWhiteboardText,
   measureText,
   resolveContrastingStrokeColor,
   toExcalidrawElements,
   wrapTextToWidth,
+  type BoardContext,
 } from '../whiteboard/agentElements';
 import type { AgentHistoryEntry } from '../whiteboard/agentHistory';
 import { OPEN_SETTLE_MS } from '../whiteboard/boardSession';
@@ -252,6 +272,7 @@ import {
   BLOCK_GAP,
   FRAME_PADDING,
   MAX_A4_PAGES,
+  a4SectionBounds,
   centeredFreeSlot,
   clampToA4Bounds,
   findAnchorBox,
@@ -296,6 +317,7 @@ import { executeWhiteboardDrawGraphTool } from '../whiteboard/tools/drawGraphToo
 import { executeWhiteboardDrawShapesTool } from '../whiteboard/tools/drawShapesTool';
 import { executeWhiteboardLaserPointTool } from '../whiteboard/tools/laserPointTool';
 import { executeWhiteboardManageBoardTool } from '../whiteboard/tools/manageBoardTool';
+import { executeWhiteboardMoveElementsTool } from '../whiteboard/tools/moveElementsTool';
 import {
   executeWhiteboardWriteContentTool,
   reconcileConvertedBlocks,
@@ -4250,6 +4272,88 @@ describe('whiteboard_draw_shapes', () => {
     expect(lastWritten()[0]).toMatchObject({ x: 400 + 200 + BLOCK_GAP, y: 700 });
   });
 
+  /** The chart of the log regression: a wide mark the new shapes collide with. */
+  const chartBox = { x: 20, y: 380, width: 820, height: 120 };
+  const chartAt = () => element({ id: 'chart', ...chartBox });
+
+  it('moves a figure of explicit shapes clear of earlier work as one block', async () => {
+    board.scene = [chartAt()];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [0, 200, 400, 600].map((offset) => ({
+        type: 'rectangle',
+        x: 20 + offset,
+        y: 300,
+        width: 180,
+        height: 100,
+      })),
+    });
+
+    expect(result.ok).toBe(true);
+    const written = lastWritten();
+    expect(written).toHaveLength(4);
+    // One common delta: the figure drops below the chart and every member keeps
+    // its place in the row instead of each finding the same free slot beside it.
+    const top = chartBox.y + chartBox.height + BLOCK_GAP;
+    expect(written.map((shape) => shape.y)).toEqual([top, top, top, top]);
+    expect(written.map((shape) => shape.x)).toEqual([20, 220, 420, 620]);
+    // Four origins, one row: the shapes neither share a box nor stack up.
+    const box = unionOf(written);
+    expect(box.right - box.x).toBe(780);
+    expect(box.bottom - box.y).toBe(100);
+    for (const shape of written) {
+      expect(overlaps(shape, chartAt() as FakeElement)).toBe(false);
+      expect(agentBatchIdOf(shape)).toBe(agentBatchIdOf(written[0]));
+    }
+  });
+
+  it('anchors a relative shape to the explicit figure after it moved', async () => {
+    board.scene = [chartAt()];
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [
+        { type: 'rectangle', x: 20, y: 300, width: 180, height: 100 },
+        { type: 'rectangle', x: 220, y: 300, width: 180, height: 100 },
+        { type: 'rectangle', layout: 'below_element' },
+      ],
+    });
+
+    const [first, second, relative] = lastWritten();
+    // The figure moved, and the relative shape follows the moved member.
+    expect(first.y).toBe(chartBox.y + chartBox.height + BLOCK_GAP);
+    expect(relative).toMatchObject({
+      x: second.x,
+      y: Number(second.y) + Number(second.height) + BLOCK_GAP,
+    });
+  });
+
+  it('refuses a figure that can no longer be moved clear of earlier work', async () => {
+    const frame = getBoardFrame([]);
+    const left = frame.x + FRAME_PADDING;
+    const top = frame.y + FRAME_PADDING;
+    // Two columns already run the whole printable height: nothing is left below.
+    board.scene = [
+      element({ id: 'left-wall', x: left, y: top, width: 560, height: 6000 }),
+      element({ id: 'right-wall', x: left + 560 + BLOCK_GAP, y: top, width: 512, height: 6000 }),
+    ];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [20, 220, 420, 620].map((x) => ({
+        type: 'rectangle',
+        x,
+        y: 300,
+        width: 180,
+        height: 100,
+      })),
+    });
+
+    // Nothing safe is left below the walls, so the call is refused instead of
+    // stacking the figure over them or clamping it past the printable pages.
+    expect(result.ok).toBe(false);
+    expect(String(result.error)).toContain('no safe space');
+    expect(writtenElements()).toHaveLength(0);
+  });
+
   it('still reads a page-relative guess as the top of the page', async () => {
     const frame = getBoardFrame([]);
 
@@ -7554,6 +7658,179 @@ describe('whiteboard_capture_snapshot', () => {
   });
 });
 
+describe('whiteboard lock before write', () => {
+  /** The same room after the lock was dropped for everyone. */
+  const unlockedRoom = () => {
+    const state = buildRoomState();
+    return {
+      ...state,
+      session: {
+        ...state.session,
+        currentUser: { userId: 'me', name: 'Me' },
+        currentRoom: {
+          ...state.session.currentRoom,
+          metadata: { ...state.session.currentRoom.metadata, defaultLockSettings: {} },
+        },
+      },
+      participants: {
+        ids: state.participants.ids,
+        entities: {
+          me: { userId: 'me', name: 'Me', isOnline: true, metadata: {} },
+          'pnm_agent-1': state.participants.entities['pnm_agent-1'],
+        },
+      },
+    };
+  };
+
+  const boardContext = (): BoardContext => ({
+    api: board.api as BoardContext['api'],
+    controller: board.controller as unknown as BoardContext['controller'],
+    elements: [],
+    frame: { x: 0, y: 0, width: 1200, height: 800 },
+  });
+
+  it('writes right away when the board is already locked', async () => {
+    const result = await executeWhiteboardWriteContentTool({ blocks: [{ text: 'hello' }] });
+
+    expect(result.ok).toBe(true);
+    expect(board.controller.applyExternalElements).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for a delayed lock acknowledgement before writing', async () => {
+    vi.useFakeTimers();
+    roomState.current = unlockedRoom();
+
+    const pending = executeWhiteboardWriteContentTool({ blocks: [{ text: 'hello' }] });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+
+    // The lock broadcast reaches this client while the tool is still waiting.
+    roomState.current = buildRoomState();
+    await vi.advanceTimersByTimeAsync(500);
+    const result = await pending;
+
+    expect(result.ok).toBe(true);
+    expect(board.controller.applyExternalElements).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it('never writes when the lock acknowledgement never arrives', async () => {
+    vi.useFakeTimers();
+    roomState.current = unlockedRoom();
+
+    const pending = executeWhiteboardWriteContentTool({ blocks: [{ text: 'hello' }] });
+    await vi.advanceTimersByTimeAsync(4000);
+    const result = await pending;
+
+    expect(result.ok).toBe(false);
+    expect(String(result.error)).toContain('not locked');
+    expect(String(result.error)).toContain('retry');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it('leaves reads, the laser pointer and the board actions without a lock', async () => {
+    roomState.current = unlockedRoom();
+    board.scene = [element({ id: 'target-1', x: 100, y: 100 })];
+
+    const laser = await executeWhiteboardLaserPointTool({
+      motion: { kind: 'point', x: 10, y: 20 },
+    });
+    expect(laser.ok).toBe(true);
+
+    const page = await executeWhiteboardManageBoardTool({ action: 'switch_page', page: 2 });
+    expect(page.ok).toBe(true);
+
+    const zoom = await executeWhiteboardManageBoardTool({
+      action: 'zoom_to_elements',
+      element_ids: ['target-1'],
+    });
+    expect(zoom.ok).toBe(true);
+
+    for (const action of ['unlock_board', 'lock_board', 'close_board']) {
+      expect(await executeWhiteboardManageBoardTool({ action })).toEqual({ ok: true, action });
+    }
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+  });
+
+  it('refuses a commit whose lock disappeared while the tool was planning', async () => {
+    hoisted.onConvert.fn = () => {
+      roomState.current = unlockedRoom();
+    };
+
+    const result = await executeWhiteboardWriteContentTool({ blocks: [{ text: 'hello' }] });
+
+    expect(result.ok).toBe(false);
+    expect(String(result.error)).toContain('refused the write');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+  });
+
+  it('refuses a commit when the canvas lost its write readiness', () => {
+    board.controller.isReadyForExternalWrite.mockReturnValue(false);
+
+    expect(boardWriteBlocker()).toContain('not open');
+    expect(commitAgentElements(boardContext(), [element()], { toolName: 'test' })).toBe(false);
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+  });
+
+  it('refuses a commit when the board is unlocked', () => {
+    roomState.current = unlockedRoom();
+
+    expect(boardWriteBlocker()).toContain('no longer locked');
+    expect(commitAgentElements(boardContext(), [element()], { toolName: 'test' })).toBe(false);
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+  });
+
+  it('refuses clear_board when the lock is dropped while the board opens', async () => {
+    vi.useFakeTimers();
+    board.scene = [element({ id: 'drawn' })];
+    const api = board.api;
+    board.api = null;
+    board.controller.getSnapshot.mockReturnValue(null);
+
+    const pending = executeWhiteboardManageBoardTool({ action: 'clear_board', confirm: true });
+    await vi.advanceTimersByTimeAsync(120);
+    board.api = api;
+    board.controller.getSnapshot.mockReturnValue({ fileId: 'default', page: 1 });
+    roomState.current = unlockedRoom();
+    await vi.advanceTimersByTimeAsync(OPEN_SETTLE_MS + 400);
+    const result = await pending;
+
+    expect(result.ok).toBe(false);
+    expect(String(result.error)).toContain('no longer locked');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it('refuses undo_last_agent_action when the lock is dropped while the board opens', async () => {
+    await executeWhiteboardDrawShapesTool({
+      shapes: [{ type: 'rectangle', x: 10, y: 20, width: 100, height: 50 }],
+    });
+    expect(agentHistorySize()).toBe(1);
+    board.controller.applyExternalElements.mockClear();
+
+    vi.useFakeTimers();
+    const api = board.api;
+    board.api = null;
+    board.controller.getSnapshot.mockReturnValue(null);
+
+    const pending = executeWhiteboardManageBoardTool({ action: 'undo_last_agent_action' });
+    await vi.advanceTimersByTimeAsync(120);
+    board.api = api;
+    board.controller.getSnapshot.mockReturnValue({ fileId: 'default', page: 1 });
+    roomState.current = unlockedRoom();
+    await vi.advanceTimersByTimeAsync(OPEN_SETTLE_MS + 400);
+    const result = await pending;
+
+    expect(result.ok).toBe(false);
+    expect(String(result.error)).toContain('no longer locked');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    // The action survives the refusal, so a retry can still undo it.
+    expect(agentHistorySize()).toBe(1);
+    vi.useRealTimers();
+  });
+});
+
 describe('agent history persistence', () => {
   const STORE = 'whiteboard';
   const KEY = '__ai_agent_history__';
@@ -7642,6 +7919,817 @@ describe('agent history persistence', () => {
   });
 });
 
+describe('whiteboard_move_elements', () => {
+  const agentData = (batchId: string) => ({
+    ai_agent: { sessionId: 'session-1', toolName: 'whiteboard_draw_shapes', batchId, createdAt: 1 },
+  });
+
+  /** A labelled box, an arrow bound to it and the shape it points at: one batch. */
+  const figure = () => {
+    const data = agentData('b1');
+    const shape = element({
+      id: 'ai_shape',
+      x: 100,
+      y: 200,
+      width: 120,
+      height: 60,
+      strokeColor: '#e03131',
+      boundElements: [{ type: 'text', id: 'ai_label' }],
+      customData: data,
+    });
+    const label = element({
+      id: 'ai_label',
+      type: 'text',
+      x: 100,
+      y: 200,
+      width: 120,
+      height: 60,
+      text: 'A',
+      containerId: 'ai_shape',
+      customData: data,
+    });
+    const arrow = element({
+      id: 'ai_arrow',
+      type: 'arrow',
+      x: 220,
+      y: 230,
+      width: 80,
+      height: 0,
+      points: [
+        [0, 0],
+        [80, 0],
+      ],
+      startBinding: { elementId: 'ai_shape' },
+      endBinding: { elementId: 'ai_next' },
+      customData: data,
+    });
+    const next = element({ id: 'ai_next', x: 300, y: 200, customData: data });
+    return { shape, label, arrow, next };
+  };
+
+  it('moves the whole figure by the same delta, keeping ids, style and batch', async () => {
+    const { shape, label, arrow, next } = figure();
+    board.scene = [shape, label, arrow, next];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_shape',
+      dx: 40,
+      dy: -30,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.groupId).toBe('b1');
+    expect(result.elementIds).toEqual(['ai_shape', 'ai_label', 'ai_arrow', 'ai_next']);
+
+    const written = lastWritten();
+    // Nothing was recreated: the same ids come back, moved by exactly one delta.
+    expect(written.map((el) => el.id)).toEqual(['ai_shape', 'ai_label', 'ai_arrow', 'ai_next']);
+    const byId = new Map(lastWritten().map((el) => [el.id, el]));
+    for (const before of board.scene as FakeElement[]) {
+      const after = byId.get(before.id)!;
+      expect([after.x, after.y]).toEqual([Number(before.x) + 40, Number(before.y) - 30]);
+      expect(after.type).toBe(before.type);
+      expect(after.customData).toEqual(before.customData);
+      expect(agentBatchIdOf(after)).toBe('b1');
+    }
+    expect(byId.get('ai_shape')!.strokeColor).toBe('#e03131');
+    // The label stays bound to its container and the arrow keeps both bindings.
+    expect(byId.get('ai_label')!.containerId).toBe('ai_shape');
+    expect(byId.get('ai_arrow')!.startBinding).toEqual({ elementId: 'ai_shape' });
+    // Arrow points are relative, so they still end where they did.
+    expect(byId.get('ai_arrow')!.points).toEqual([
+      [0, 0],
+      [80, 0],
+    ]);
+    expect(persistFlags()).toEqual([true]);
+    expect(agentHistorySize()).toBe(1);
+  });
+
+  it('moves horizontally when only dx is given', async () => {
+    board.scene = [element({ id: 'ai_box', x: 100, y: 200, customData: agentData('b1') })];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      dx: 60,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(lastWritten()[0]).toMatchObject({ x: 160, y: 200 });
+  });
+
+  it('accepts the groupId an earlier drawing call returned as its target', async () => {
+    const { shape, next } = figure();
+    board.scene = [shape, next];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'b1',
+      dx: 10,
+      dy: 10,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(lastWritten().map((el) => el.id)).toEqual(['ai_shape', 'ai_next']);
+    expect(lastWritten()[0]).toMatchObject({ x: 110, y: 210 });
+  });
+
+  it('refuses a participant element and writes nothing', async () => {
+    board.scene = [element({ id: 'theirs', x: 100, y: 200 })];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'theirs',
+      dx: 40,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(String(result.error)).toContain('participant');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+  });
+
+  it('refuses a group that would drag participant content along', async () => {
+    const group = { groupIds: ['group-1'] };
+    board.scene = [
+      element({ id: 'ai_box', x: 100, y: 200, customData: agentData('b1'), ...group }),
+      element({ id: 'theirs', x: 300, y: 200, ...group }),
+    ];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      dx: 40,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(String(result.error)).toContain('did not create');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+  });
+
+  it('refuses a destination outside the printable page', async () => {
+    board.scene = [element({ id: 'ai_box', x: 100, y: 200, customData: agentData('b1') })];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      dx: 5000,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(String(result.error)).toContain('A4 page section');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+  });
+
+  it('refuses a destination that would overlap other content', async () => {
+    board.scene = [
+      element({ id: 'ai_box', x: 100, y: 200, customData: agentData('b1') }),
+      element({ id: 'theirs', x: 400, y: 200 }),
+    ];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      dx: 200,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(String(result.error)).toContain('overlap');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+  });
+
+  it('rejects an unknown target and a zero move without writing', async () => {
+    board.scene = [element({ id: 'ai_box', x: 100, y: 200, customData: agentData('b1') })];
+
+    const unknown = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'missing',
+      dx: 40,
+    });
+    expect(unknown.ok).toBe(false);
+    expect(String(unknown.error)).toContain('missing');
+
+    const still = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      dx: 0,
+      dy: 0,
+    });
+    expect(still.ok).toBe(false);
+    expect(String(still.error)).toContain('nonzero');
+
+    const noTarget = await executeWhiteboardMoveElementsTool({ dx: 40 });
+    expect(noTarget.ok).toBe(false);
+    expect(String(noTarget.error)).toContain('target_element_id');
+
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+  });
+
+  it('undoes a move in one step, restoring the exact previous position', async () => {
+    board.scene = [element({ id: 'ai_box', x: 100, y: 200, customData: agentData('b1') })];
+    await executeWhiteboardMoveElementsTool({ target_element_id: 'ai_box', dx: 40, dy: 20 });
+    board.controller.applyExternalElements.mockClear();
+
+    const undo = await executeWhiteboardManageBoardTool({ action: 'undo_last_agent_action' });
+
+    expect(undo.ok).toBe(true);
+    expect(undo.undone_tool).toBe('whiteboard_move_elements');
+    // A move created nothing, so undo only restores: no element is deleted.
+    expect(undo.removed_element_ids).toEqual([]);
+    expect(lastWritten()).toHaveLength(1);
+    expect(lastWritten()[0]).toMatchObject({ id: 'ai_box', x: 100, y: 200, isDeleted: false });
+    expect(agentHistorySize()).toBe(0);
+  });
+
+  it('waits for the board lock and moves nothing while it stays unlocked', async () => {
+    board.scene = [element({ id: 'ai_box', x: 100, y: 200, customData: agentData('b1') })];
+    const room = buildRoomState();
+    room.session.currentRoom.metadata.defaultLockSettings.lockWhiteboard = false;
+    roomState.current = room;
+    vi.useFakeTimers();
+    try {
+      const pending = executeWhiteboardMoveElementsTool({
+        target_element_id: 'ai_box',
+        dx: 40,
+      });
+      await vi.advanceTimersByTimeAsync(3500);
+      const result = await pending;
+
+      expect(result.ok).toBe(false);
+      expect(String(result.error)).toContain('not locked');
+      expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+      expect(agentHistorySize()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  /*
+   * Semantic destinations: the model names a direction or a layout and the
+   * client resolves the geometry. "Current page" is the single A4 section the
+   * figure belongs to, never the whole three-section canvas and never the
+   * viewport, so these expectations derive from the fake board frame itself.
+   */
+  const boardFrame = getBoardFrame([]);
+  /** Printable box of one A4 section, derived from the frame, never hardcoded. */
+  const SECTION = (index: number) => a4SectionBounds(boardFrame, index);
+  /** A figure that sits wholly inside one section. */
+  const inSection = (index: number, over: Partial<FakeElement> = {}) =>
+    element({
+      id: 'ai_box',
+      x: SECTION(index).x + 20,
+      y: SECTION(index).y + 40,
+      customData: agentData('b1'),
+      ...over,
+    });
+
+  it('moves a whole figure in a direction by one common delta, keeping identity', async () => {
+    const { shape, label, arrow, next } = figure();
+    board.scene = [shape, label, arrow, next];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_shape',
+      direction: 'down',
+    });
+
+    expect(result.ok).toBe(true);
+    const written = lastWritten();
+    // The whole figure travels: same ids, same offsets, one common delta.
+    expect(written.map((el) => el.id)).toEqual(['ai_shape', 'ai_label', 'ai_arrow', 'ai_next']);
+    const byId = new Map(written.map((el) => [el.id, el]));
+    for (const before of board.scene as FakeElement[]) {
+      const after = byId.get(before.id)!;
+      expect([after.x, after.y]).toEqual([Number(before.x), Number(before.y) + BLOCK_GAP]);
+      expect(after.customData).toEqual(before.customData);
+    }
+    // Bindings and relative arrow points survive the move untouched.
+    expect(byId.get('ai_label')!.containerId).toBe('ai_shape');
+    expect(byId.get('ai_arrow')!.startBinding).toEqual({ elementId: 'ai_shape' });
+    expect(byId.get('ai_arrow')!.points).toEqual([
+      [0, 0],
+      [80, 0],
+    ]);
+    expect(agentHistorySize()).toBe(1);
+  });
+
+  it('moves up to the nearest free row above the content in the way', async () => {
+    board.scene = [
+      element({ id: 'ai_box', x: 100, y: 400, customData: agentData('b1') }),
+      // A participant answer sits directly above: the figure lands above it.
+      element({ id: 'theirs', x: 100, y: 300, width: 120, height: 100 }),
+    ];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      direction: 'up',
+    });
+
+    expect(result.ok).toBe(true);
+    expect(lastWritten()[0]).toMatchObject({ x: 100, y: 300 - 60 });
+    expect(agentHistorySize()).toBe(1);
+  });
+
+  it('nudges sideways only when the requested direction is fully blocked', async () => {
+    board.scene = [
+      element({ id: 'ai_box', x: 200, y: 300, customData: agentData('b1') }),
+      // A narrow column fills the only room above the figure's own column.
+      element({ id: 'theirs', x: 200, y: SECTION(0).y, width: 48, height: 987 }),
+    ];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      direction: 'up',
+    });
+
+    expect(result.ok).toBe(true);
+    // One gap right, still a clearly upward move, and never downwards.
+    expect(lastWritten()[0]).toMatchObject({ x: 200 + BLOCK_GAP, y: 300 - 2 * BLOCK_GAP });
+  });
+
+  it('refuses a direction with no safe destination and writes nothing', async () => {
+    board.scene = [element({ id: 'ai_box', x: 100, y: SECTION(0).y, customData: agentData('b1') })];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      direction: 'up',
+    });
+
+    expect(result.ok).toBe(false);
+    expect(String(result.error)).toContain('no safe space up');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+  });
+
+  it('places the figure on the requested side of the anchor', async () => {
+    const cases = [
+      { layout: 'below_element', expected: { x: 300, y: 380 + BLOCK_GAP } },
+      { layout: 'above_element', expected: { x: 300, y: 300 - 60 - BLOCK_GAP } },
+      { layout: 'right_of_element', expected: { x: 400 + BLOCK_GAP, y: 300 } },
+      { layout: 'left_of_element', expected: { x: 300 - 120 - BLOCK_GAP, y: 300 } },
+    ];
+
+    for (const { layout, expected } of cases) {
+      board.scene = [
+        element({ id: 'ai_box', x: 100, y: 900, customData: agentData('b1') }),
+        // The anchor is the participant's own work: anchoring never needs it.
+        element({ id: 'their_note', x: 300, y: 300, width: 100, height: 80 }),
+      ];
+      board.controller.applyExternalElements.mockClear();
+      clearAgentHistory();
+
+      const result = await executeWhiteboardMoveElementsTool({
+        target_element_id: 'ai_box',
+        layout,
+        anchor_element_id: 'their_note',
+      });
+
+      expect(result.ok, layout).toBe(true);
+      expect(lastWritten()[0], layout).toMatchObject(expected);
+      // The anchor is never redrawn or moved along with the figure.
+      expect(lastWritten().map((el) => el.id)).toEqual(['ai_box']);
+    }
+  });
+
+  it('uses the other side for beside_element when the first side is blocked', async () => {
+    board.scene = [
+      element({ id: 'ai_box', x: 100, y: 900, customData: agentData('b1') }),
+      element({ id: 'their_note', x: 300, y: 300, width: 100, height: 80 }),
+      element({ id: 'their_work', x: 400 + BLOCK_GAP, y: 300, width: 120, height: 60 }),
+    ];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      layout: 'beside_element',
+      anchor_element_id: 'their_note',
+    });
+
+    expect(result.ok).toBe(true);
+    expect(lastWritten()[0]).toMatchObject({ x: 300 - 120 - BLOCK_GAP, y: 300 });
+  });
+
+  it('refuses an anchored side that has no safe space', async () => {
+    board.scene = [
+      element({ id: 'ai_box', x: 100, y: 900, customData: agentData('b1') }),
+      element({ id: 'their_note', x: 300, y: 300, width: 100, height: 80 }),
+      element({ id: 'their_work', x: 300, y: 380 + BLOCK_GAP, width: 120, height: 60 }),
+    ];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      layout: 'below_element',
+      anchor_element_id: 'their_note',
+    });
+
+    expect(result.ok).toBe(false);
+    expect(String(result.error)).toContain('no safe space below');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+  });
+
+  it('moves the figure inside the anchor it was asked to sit in', async () => {
+    board.scene = [
+      element({
+        id: 'ai_icon',
+        x: 100,
+        y: 900,
+        width: 80,
+        height: 40,
+        customData: agentData('b1'),
+      }),
+      element({ id: 'their_circle', x: 300, y: 300, width: 300, height: 200 }),
+    ];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_icon',
+      layout: 'inside_element',
+      anchor_element_id: 'their_circle',
+    });
+
+    expect(result.ok).toBe(true);
+    // Centred inside the container, never resized: 300+(300-80)/2, 300+(200-40)/2.
+    expect(lastWritten()[0]).toMatchObject({ x: 410, y: 380, width: 80, height: 40 });
+  });
+
+  it('refuses an inside move that would need resizing or cover another element', async () => {
+    board.scene = [
+      inSection(0, { id: 'ai_figure', width: 400, height: 300 }),
+      element({ id: 'their_circle', x: 300, y: 300, width: 300, height: 200 }),
+    ];
+    const tooBig = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_figure',
+      layout: 'inside_element',
+      anchor_element_id: 'their_circle',
+    });
+    expect(tooBig.ok).toBe(false);
+    expect(String(tooBig.error)).toContain('never resizes');
+
+    board.scene = [
+      element({
+        id: 'ai_icon',
+        x: 100,
+        y: 900,
+        width: 80,
+        height: 40,
+        customData: agentData('b1'),
+      }),
+      element({ id: 'their_circle', x: 300, y: 300, width: 300, height: 200 }),
+      element({ id: 'their_mark', x: 400, y: 350, width: 100, height: 100 }),
+    ];
+    const crowded = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_icon',
+      layout: 'inside_element',
+      anchor_element_id: 'their_circle',
+    });
+    expect(crowded.ok).toBe(false);
+    expect(String(crowded.error)).toContain('overlap other content inside');
+
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+  });
+
+  it('places the figure on the requested part of its own A4 section', async () => {
+    // Each section carries its own top, bottom and centre, so page_bottom is
+    // that section's own bottom and page_center never drifts to section 3.
+    for (const index of [0, 1, 2]) {
+      const bounds = SECTION(index);
+      const centeredX = bounds.x + Math.round((bounds.width - 120) / 2);
+      const centeredY = bounds.y + Math.round((bounds.height - 60) / 2);
+      const cases = [
+        { layout: 'page_top', expected: { x: centeredX, y: bounds.y } },
+        { layout: 'page_bottom', expected: { x: centeredX, y: bounds.y + bounds.height - 60 } },
+        { layout: 'page_center', expected: { x: centeredX, y: centeredY } },
+        { layout: 'page_left', expected: { x: bounds.x, y: centeredY } },
+        { layout: 'page_right', expected: { x: bounds.x + bounds.width - 120, y: centeredY } },
+      ];
+
+      for (const { layout, expected } of cases) {
+        const label = `${layout} of A4 section ${index + 1}`;
+        board.scene = [inSection(index)];
+        board.controller.applyExternalElements.mockClear();
+        clearAgentHistory();
+
+        const result = await executeWhiteboardMoveElementsTool({
+          target_element_id: 'ai_box',
+          layout,
+        });
+
+        expect(result.ok, `${label}: ${String(result.error)}`).toBe(true);
+        expect(lastWritten()[0], label).toMatchObject(expected);
+      }
+    }
+  });
+
+  it('slides inside the same section when the requested spot is taken', async () => {
+    const bounds = SECTION(1);
+    board.scene = [
+      inSection(1),
+      // The participant's title already sits at the top of that same section.
+      element({ id: 'their_title', x: 500, y: bounds.y, width: 200, height: 100 }),
+    ];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      layout: 'page_top',
+    });
+
+    expect(result.ok).toBe(true);
+    // One row lower, directly under the title, still inside section 2.
+    expect(lastWritten()[0]).toMatchObject({ x: 520, y: bounds.y + 100 });
+  });
+
+  it('puts the figure after the remaining content in the same section', async () => {
+    const bounds = SECTION(0);
+    board.scene = [
+      element({ id: 'ai_lowest', x: 100, y: bounds.y + 500, customData: agentData('b1') }),
+      element({ id: 'their_note', x: 300, y: bounds.y + 100, width: 120, height: 60 }),
+      // Content in a later section must never push this row down.
+      element({ id: 'their_later', x: 300, y: SECTION(2).y, width: 400, height: 600 }),
+    ];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_lowest',
+      layout: 'page_end',
+    });
+
+    expect(result.ok).toBe(true);
+    const placed = lastWritten()[0];
+    // Measured after the note that stays in section 1, so the figure's old
+    // place and the content in section 3 are both ignored.
+    expect(placed).toMatchObject({ x: bounds.x, y: bounds.y + 100 + 60 + BLOCK_GAP });
+    // Still distinct from the bottom of that section.
+    expect(Number(placed.y)).not.toBe(bounds.y + bounds.height - 60);
+    expect(Number(placed.y) + Number(placed.height)).toBeLessThan(bounds.y + bounds.height);
+  });
+
+  it('does not overflow a full source section when asking for free space', async () => {
+    const bounds = SECTION(0);
+    board.scene = [
+      inSection(0),
+      element({
+        id: 'their_fill',
+        x: bounds.x,
+        y: bounds.y,
+        width: bounds.width,
+        height: bounds.height,
+      }),
+    ];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      layout: 'free_space',
+    });
+
+    expect(result.ok).toBe(false);
+    expect(String(result.error)).toContain('A4 page section 1');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+  });
+
+  it('rejects an exact move that would cross out of the source A4 section', async () => {
+    const bounds = SECTION(0);
+    const atSectionBottom = () => inSection(0, { y: bounds.y + bounds.height - 60 });
+
+    board.scene = [atSectionBottom()];
+    const crossing = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      dy: 100,
+    });
+
+    expect(crossing.ok).toBe(false);
+    expect(String(crossing.error)).toContain('A4 page section 1');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+
+    // A delta that stays inside the section still moves the figure.
+    board.scene = [atSectionBottom()];
+    const inside = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      dy: -100,
+    });
+    expect(inside.ok).toBe(true);
+    expect(Number(lastWritten()[0].y)).toBe(bounds.y + bounds.height - 160);
+  });
+
+  it('does not continue a direction into the neighbouring A4 section', async () => {
+    const bounds = SECTION(0);
+    board.scene = [inSection(0, { y: bounds.y + bounds.height - 60 })];
+
+    const down = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      direction: 'down',
+    });
+
+    expect(down.ok).toBe(false);
+    expect(String(down.error)).toContain('no safe space down');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+
+    // The same figure still moves up inside its own section.
+    const up = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      direction: 'up',
+    });
+    expect(up.ok).toBe(true);
+    expect(Number(lastWritten()[0].y)).toBeLessThan(bounds.y + bounds.height - 60);
+  });
+
+  it('refuses an anchor that belongs to another A4 section', async () => {
+    board.scene = [
+      inSection(0),
+      element({ id: 'their_note', x: 300, y: SECTION(1).y + 100, width: 100, height: 80 }),
+    ];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      layout: 'below_element',
+      anchor_element_id: 'their_note',
+    });
+
+    expect(result.ok).toBe(false);
+    expect(String(result.error)).toContain('not in A4 page section 1');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+  });
+
+  it('keeps a straddling figure movable inside the sections it already covers', async () => {
+    const bounds = SECTION(0);
+    // Straddles the boundary between section 1 and section 2.
+    const straddling = () => inSection(0, { y: bounds.y + bounds.height - 100, height: 300 });
+
+    board.scene = [straddling()];
+    const within = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      dy: 400,
+    });
+    expect(within.ok).toBe(true);
+    expect(Number(lastWritten()[0].y)).toBe(bounds.y + bounds.height + 300);
+
+    // A section further down is a new boundary: refused, never clamped.
+    board.scene = [straddling()];
+    board.controller.applyExternalElements.mockClear();
+    clearAgentHistory();
+    const beyond = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      dy: 2000,
+    });
+    expect(beyond.ok).toBe(false);
+    expect(String(beyond.error)).toContain('A4 page section');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+
+    // A semantic layout repairs the straddle into the figure's primary section.
+    board.scene = [straddling()];
+    const repaired = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      layout: 'page_top',
+    });
+    expect(repaired.ok).toBe(true);
+    expect(Number(lastWritten()[0].y)).toBe(SECTION(1).y);
+  });
+
+  it('refuses single-section layouts for a figure taller than one A4 section', async () => {
+    const bounds = SECTION(0);
+    const oversized = () => inSection(0, { y: bounds.y + 20, height: bounds.height + 200 });
+
+    board.scene = [oversized()];
+    const semantic = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      layout: 'page_top',
+    });
+    expect(semantic.ok).toBe(false);
+    expect(String(semantic.error)).toContain('taller than one A4 page section');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+
+    // Exact movement inside the sections it already covers keeps working.
+    board.scene = [oversized()];
+    const exact = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      dy: 200,
+    });
+    expect(exact.ok).toBe(true);
+    expect(Number(lastWritten()[0].y)).toBe(bounds.y + 220);
+  });
+
+  it('leaves a figure that already stands in free space where it is', async () => {
+    board.scene = [element({ id: 'ai_box', x: 100, y: 200, customData: agentData('b1') })];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      layout: 'free_space',
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.moved).toBe(false);
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+  });
+
+  it('moves a figure to the nearest free space when work covers its place', async () => {
+    board.scene = [
+      element({ id: 'ai_box', x: 100, y: 200, customData: agentData('b1') }),
+      element({ id: 'their_note', x: 150, y: 220, width: 200, height: 60 }),
+    ];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      layout: 'free_space',
+    });
+
+    expect(result.ok).toBe(true);
+    // Beside the note that covers it, on the same row: not a far-away section.
+    expect(lastWritten()[0]).toMatchObject({ x: 150 + 200 + BLOCK_GAP, y: 200 });
+  });
+
+  it('refuses a self-referencing or unknown anchor without writing', async () => {
+    board.scene = [element({ id: 'ai_box', x: 100, y: 200, customData: agentData('b1') })];
+
+    const self = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      layout: 'below_element',
+      anchor_element_id: 'ai_box',
+    });
+    expect(self.ok).toBe(false);
+    expect(String(self.error)).toContain('figure you are moving');
+
+    const unknown = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      layout: 'above_element',
+      anchor_element_id: 'no-such-element',
+    });
+    expect(unknown.ok).toBe(false);
+    expect(String(unknown.error)).toContain('"no-such-element"');
+
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+  });
+
+  it('rejects a mixed, malformed or contradictory destination without writing', async () => {
+    board.scene = [element({ id: 'ai_box', x: 100, y: 200, customData: agentData('b1') })];
+    const calls: Record<string, unknown>[] = [
+      { target_element_id: 'ai_box', dx: 40, direction: 'up' },
+      { target_element_id: 'ai_box', layout: 'page_top', dy: 40 },
+      { target_element_id: 'ai_box' },
+      { target_element_id: 'ai_box', direction: 'sideways' },
+      { target_element_id: 'ai_box', layout: 'diagonal' },
+      { target_element_id: 'ai_box', dx: Number.POSITIVE_INFINITY },
+      { target_element_id: 'ai_box', layout: 'below_element' },
+      { target_element_id: 'ai_box', layout: 'page_top', anchor_element_id: 'ai_box' },
+      { target_element_id: 'ai_box', dx: 40, anchor_element_id: 'ai_box' },
+    ];
+
+    for (const args of calls) {
+      const result = await executeWhiteboardMoveElementsTool(args);
+      expect(result.ok, JSON.stringify(args)).toBe(false);
+    }
+
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+  });
+
+  it('rejects a second anchor outside between_elements without writing', async () => {
+    board.scene = [
+      element({ id: 'ai_box', x: 100, y: 200, customData: agentData('b1') }),
+      element({ id: 'their_note', x: 600, y: 200, width: 100, height: 60 }),
+    ];
+    const calls: Record<string, unknown>[] = [
+      { dx: 40, second_anchor_element_id: 'their_note' },
+      { direction: 'up', second_anchor_element_id: 'their_note' },
+      { layout: 'page_top', second_anchor_element_id: 'their_note' },
+      {
+        layout: 'below_element',
+        anchor_element_id: 'their_note',
+        second_anchor_element_id: 'ai_box',
+      },
+    ];
+
+    for (const args of calls) {
+      const result = await executeWhiteboardMoveElementsTool({
+        target_element_id: 'ai_box',
+        ...args,
+      });
+
+      expect(result.ok, JSON.stringify(args)).toBe(false);
+      // The schema says the second anchor belongs to between_elements, so the error names it.
+      expect(String(result.error), JSON.stringify(args)).toContain('second_anchor_element_id');
+      expect(String(result.error), JSON.stringify(args)).toContain('between_elements');
+    }
+
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+  });
+
+  it('undoes a semantic move in one step', async () => {
+    board.scene = [element({ id: 'ai_box', x: 100, y: 900, customData: agentData('b1') })];
+    await executeWhiteboardMoveElementsTool({ target_element_id: 'ai_box', layout: 'page_top' });
+    board.controller.applyExternalElements.mockClear();
+
+    const undo = await executeWhiteboardManageBoardTool({ action: 'undo_last_agent_action' });
+
+    expect(undo.ok).toBe(true);
+    expect(undo.undone_tool).toBe('whiteboard_move_elements');
+    expect(undo.removed_element_ids).toEqual([]);
+    expect(lastWritten()[0]).toMatchObject({ id: 'ai_box', x: 100, y: 900, isDeleted: false });
+    expect(agentHistorySize()).toBe(0);
+  });
+});
+
 describe('architectural boundary', () => {
   const walk = (dir: string): string[] =>
     readdirSync(dir).flatMap((name) => {
@@ -7658,5 +8746,672 @@ describe('architectural boundary', () => {
       .filter((file) => readFileSync(file, 'utf8').includes('insights-ai'));
 
     expect(offenders).toEqual([]);
+  });
+});
+
+/*
+ * Between two elements: the logged failure was a request to draw a circle
+ * between a Token box and a flowchart. Both figures existed, the client had no
+ * layout for the gap, and the model fell back to an unrelated placement. These
+ * tests pin the whole contract: both references resolved against the live scene,
+ * a gap measured in real scene space, one shape, one commit, one undo.
+ */
+describe('between_elements placement', () => {
+  const frame = getBoardFrame([]);
+  const SECTION = (index: number) => a4SectionBounds(frame, index);
+  const agentData = (batchId: string) => ({
+    ai_agent: { sessionId: 'session-1', toolName: 'whiteboard_draw_shapes', batchId, createdAt: 1 },
+  });
+  /** Two whole anchor groups, stacked, with a real 300px empty gap between them. */
+  const stackedAnchors = () => [
+    element({ id: 'token', type: 'rectangle', x: 100, y: 100, width: 200, height: 100 }),
+    element({ id: 'flow', type: 'rectangle', x: 150, y: 500, width: 300, height: 100 }),
+  ];
+
+  it('needs a full-canvas snapshot for a figure that is scrolled out of the viewport', async () => {
+    board.scene = [
+      // The flowchart is on screen; the participant's Token box sits below it.
+      element({
+        id: 'flow-1',
+        x: 150,
+        y: 100,
+        width: 200,
+        height: 100,
+        customData: agentData('flow'),
+      }),
+      element({
+        id: 'token-1',
+        type: 'text',
+        text: 'Token',
+        x: 150,
+        y: 880,
+        width: 200,
+        height: 40,
+      }),
+    ];
+
+    const viewport = await executeWhiteboardCaptureSnapshotTool({});
+    expect(viewport.scope).toBe('viewport');
+    expect((viewport.agent_elements as { id: string }[]).map((el) => el.id)).toEqual(['flow-1']);
+    // The Token box is outside the viewport, so it is missing from that picture.
+    expect(viewport.participant_elements).toEqual([]);
+
+    const full = await executeWhiteboardCaptureSnapshotTool({ scope: 'full_canvas' });
+    expect(full.scope).toBe('full_canvas');
+    expect((full.agent_elements as { id: string }[]).map((el) => el.id)).toEqual(['flow-1']);
+    expect((full.participant_elements as { id: string }[]).map((el) => el.id)).toEqual(['token-1']);
+
+    // With both references resolved the circle lands in the measured gap.
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'circle',
+          width: 80,
+          height: 80,
+          layout: 'between_elements',
+          anchor_element_id: 'flow-1',
+          second_anchor_element_id: 'token-1',
+        },
+      ],
+    });
+    expect(result.ok, String(result.error)).toBe(true);
+    expect(lastWritten()).toHaveLength(1);
+    // Equal clearance above and below, centred on the shared x band.
+    expect(lastWritten()[0]).toMatchObject({ x: 210, y: 500, width: 80, height: 80 });
+    expect(agentHistorySize()).toBe(1);
+  });
+
+  it('centres a drawn shape in the measured vertical gap with equal clearance', async () => {
+    board.scene = stackedAnchors();
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'rectangle',
+          width: 100,
+          height: 120,
+          layout: 'between_elements',
+          anchor_element_id: 'token',
+          second_anchor_element_id: 'flow',
+        },
+      ],
+    });
+
+    expect(result.ok, String(result.error)).toBe(true);
+    const written = lastWritten();
+    // Nothing else is written: the anchors are never redrawn or moved.
+    expect(written).toHaveLength(1);
+    const [shape] = written;
+    // The real gap is 500-200 = 300px, so a 120px figure keeps 90px on each side.
+    const upper = 200;
+    const lower = 500;
+    expect(Number(shape.y)).toBe(upper + (lower - upper - 120) / 2);
+    expect(Number(shape.y) - upper).toBe(lower - (Number(shape.y) + 120));
+    // Centred on the 150..300 x band the two anchors share.
+    expect(Number(shape.x)).toBe(150 + (150 - 100) / 2);
+    // An explicitly requested size is used as asked, never resized.
+    expect(shape).toMatchObject({ width: 100, height: 120 });
+    // One call, one write, one undo batch.
+    expect(board.controller.applyExternalElements).toHaveBeenCalledTimes(1);
+    expect(agentHistorySize()).toBe(1);
+    expect(result.groupId).toBe(agentBatchIdOf(shape));
+  });
+
+  it('centres a drawn shape in the measured horizontal gap', async () => {
+    board.scene = [
+      element({ id: 'token', x: 100, y: 100, width: 200, height: 100 }),
+      element({ id: 'flow', x: 600, y: 100, width: 200, height: 100 }),
+    ];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'rectangle',
+          width: 100,
+          height: 100,
+          layout: 'between_elements',
+          anchor_element_id: 'token',
+          second_anchor_element_id: 'flow',
+        },
+      ],
+    });
+
+    expect(result.ok, String(result.error)).toBe(true);
+    // 300px gap between x 300 and x 600: the figure keeps 100px on each side.
+    expect(lastWritten()[0]).toMatchObject({ x: 400, y: 100, width: 100, height: 100 });
+  });
+
+  it('uses the midpoint of the two anchor centres for diagonal anchors', async () => {
+    board.scene = [
+      element({ id: 'token', x: 100, y: 100, width: 100, height: 100 }),
+      element({ id: 'flow', x: 500, y: 600, width: 100, height: 100 }),
+    ];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'rectangle',
+          width: 100,
+          height: 100,
+          layout: 'between_elements',
+          anchor_element_id: 'token',
+          second_anchor_element_id: 'flow',
+        },
+      ],
+    });
+
+    expect(result.ok, String(result.error)).toBe(true);
+    // Midpoints (150,150) and (550,650) meet at (350,400).
+    expect(lastWritten()[0]).toMatchObject({ x: 300, y: 350, width: 100, height: 100 });
+  });
+
+  it('refuses a shape that does not fit the measured gap instead of resizing it', async () => {
+    board.scene = stackedAnchors();
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'rectangle',
+          width: 100,
+          height: 280,
+          layout: 'between_elements',
+          anchor_element_id: 'token',
+          second_anchor_element_id: 'flow',
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(false);
+    // The error names both numbers, so the model can shrink the shape itself.
+    expect(String(result.error)).toContain('300px tall');
+    expect(String(result.error)).toContain('280px tall');
+    expect(String(result.error)).toContain('smaller size');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+  });
+
+  it('refuses when other content fills the gap instead of falling back', async () => {
+    board.scene = [
+      ...stackedAnchors(),
+      element({ id: 'their_note', x: 150, y: 220, width: 200, height: 100 }),
+    ];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'rectangle',
+          width: 100,
+          height: 120,
+          layout: 'between_elements',
+          anchor_element_id: 'token',
+          second_anchor_element_id: 'flow',
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(false);
+    expect(String(result.error)).toContain('already sits in the gap');
+    // No below/beside/inside/free-space substitute was used.
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+  });
+
+  /**
+   * A between call names both of its groups itself, so a contradictory
+   * call-level side-by-side layout must not move any other anchor group.
+   */
+  const rebalanceScene = () => [
+    // Far enough right that a side-by-side layout would move this group to the page edge.
+    element({
+      id: 'agent_note',
+      x: 440,
+      y: 100,
+      width: 400,
+      height: 100,
+      customData: agentData('b1'),
+    }),
+    element({ id: 'token', x: 100, y: 400, width: 200, height: 100 }),
+    element({ id: 'flow', x: 150, y: 700, width: 300, height: 100 }),
+  ];
+
+  it('moves no other anchor in a between call, whatever layout the call names', async () => {
+    board.scene = rebalanceScene();
+
+    const result = await executeWhiteboardDrawShapesTool({
+      layout: 'right_of_element',
+      anchor_element_id: 'agent_note',
+      shapes: [
+        {
+          type: 'rectangle',
+          width: 100,
+          height: 100,
+          layout: 'between_elements',
+          anchor_element_id: 'token',
+          second_anchor_element_id: 'flow',
+        },
+      ],
+    });
+
+    expect(result.ok, String(result.error)).toBe(true);
+    // Exactly one commit, holding only the gap shape: no anchor is redrawn or moved.
+    const written = lastWritten();
+    expect(written).toHaveLength(1);
+    expect(written.map((el) => el.id)).toEqual(result.elementIds);
+    expect(written.map((el) => el.id)).not.toContain('agent_note');
+    // Centred in the 200px gap and on the 150px x band the two anchors share.
+    expect(written[0]).toMatchObject({ x: 175, y: 550, width: 100, height: 100 });
+    expect(agentHistorySize()).toBe(1);
+  });
+
+  it('still rebalances the anchor of a normal side-by-side call', async () => {
+    board.scene = rebalanceScene();
+
+    const result = await executeWhiteboardDrawShapesTool({
+      layout: 'right_of_element',
+      anchor_element_id: 'agent_note',
+      shapes: [{ type: 'rectangle', width: 100, height: 100 }],
+    });
+
+    expect(result.ok, String(result.error)).toBe(true);
+    const moved = lastWritten().find((el) => el.id === 'agent_note');
+    // The centred group moved to the page edge, so the new shape could sit beside it.
+    expect(moved).toMatchObject({ x: frame.x + FRAME_PADDING, y: 100 });
+  });
+
+  it('rejects unresolved, identical, same-group, overlapping and straddling anchors', async () => {
+    const cases: {
+      name: string;
+      error: string;
+      scene: ExcalidrawElement[];
+      args: Record<string, unknown>;
+    }[] = [
+      {
+        name: 'unknown first anchor',
+        error: 'anchor_element_id "ghost"',
+        scene: stackedAnchors(),
+        args: { anchor_element_id: 'ghost', second_anchor_element_id: 'flow' },
+      },
+      {
+        name: 'unknown second anchor',
+        error: 'second_anchor_element_id',
+        scene: stackedAnchors(),
+        args: { anchor_element_id: 'token', second_anchor_element_id: 'ghost' },
+      },
+      {
+        name: 'identical anchors',
+        error: 'name the same element',
+        scene: stackedAnchors(),
+        args: { anchor_element_id: 'token', second_anchor_element_id: 'token' },
+      },
+      {
+        name: 'both references in one group',
+        error: 'belong to the same group',
+        scene: [
+          element({ id: 'token', x: 100, y: 100, width: 200, height: 100, groupIds: ['g1'] }),
+          element({ id: 'flow', x: 100, y: 500, width: 200, height: 100, groupIds: ['g1'] }),
+        ],
+        args: { anchor_element_id: 'token', second_anchor_element_id: 'flow' },
+      },
+      {
+        name: 'overlapping anchors',
+        error: 'anchors overlap',
+        scene: [
+          element({ id: 'token', x: 100, y: 100, width: 300, height: 300 }),
+          element({ id: 'flow', x: 200, y: 200, width: 300, height: 300 }),
+        ],
+        args: { anchor_element_id: 'token', second_anchor_element_id: 'flow' },
+      },
+      {
+        name: 'anchors in different A4 sections',
+        error: 'A4 page section',
+        scene: [
+          element({ id: 'token', x: 100, y: 100, width: 200, height: 100 }),
+          element({ id: 'flow', x: 100, y: SECTION(1).y + 100, width: 200, height: 100 }),
+        ],
+        args: { anchor_element_id: 'token', second_anchor_element_id: 'flow' },
+      },
+      {
+        name: 'an anchor straddling a section boundary',
+        error: 'A4 page section',
+        scene: [
+          element({ id: 'token', x: 100, y: 100, width: 200, height: 100 }),
+          element({
+            id: 'flow',
+            x: 100,
+            y: SECTION(0).y + SECTION(0).height - 100,
+            width: 200,
+            height: 300,
+          }),
+        ],
+        args: { anchor_element_id: 'token', second_anchor_element_id: 'flow' },
+      },
+    ];
+
+    for (const { name, error, scene, args } of cases) {
+      board.scene = scene;
+      board.controller.applyExternalElements.mockClear();
+      clearAgentHistory();
+
+      const result = await executeWhiteboardDrawShapesTool({
+        shapes: [{ type: 'rectangle', width: 80, height: 80, layout: 'between_elements', ...args }],
+      });
+
+      expect(result.ok, name).toBe(false);
+      expect(String(result.error), name).toContain(error);
+      expect(board.controller.applyExternalElements, name).not.toHaveBeenCalled();
+      expect(agentHistorySize(), name).toBe(0);
+    }
+
+    // The failing field is named, so the model knows which reference to fix.
+    board.scene = stackedAnchors();
+    const unknownSecond = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'rectangle',
+          width: 80,
+          height: 80,
+          layout: 'between_elements',
+          anchor_element_id: 'token',
+          second_anchor_element_id: 'ghost',
+        },
+      ],
+    });
+    expect(String(unknownSecond.error)).toContain('second_anchor_element_id');
+    expect(String(unknownSecond.error)).toContain('ghost');
+  });
+
+  it('rejects a between shape that also names a target or a connector', async () => {
+    board.scene = stackedAnchors();
+
+    for (const extra of [
+      { target_element_id: 'token' },
+      { target_text: 'Token' },
+      { start_element_id: 'token' },
+      { end_element_id: 'flow' },
+    ]) {
+      const result = await executeWhiteboardDrawShapesTool({
+        shapes: [
+          {
+            type: 'rectangle',
+            width: 80,
+            height: 80,
+            layout: 'between_elements',
+            anchor_element_id: 'token',
+            second_anchor_element_id: 'flow',
+            ...extra,
+          },
+        ],
+      });
+
+      expect(result.ok, JSON.stringify(extra)).toBe(false);
+      expect(String(result.error), JSON.stringify(extra)).toContain(Object.keys(extra)[0]);
+    }
+
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+  });
+
+  it('rejects between in a multi-shape call', async () => {
+    board.scene = stackedAnchors();
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'rectangle',
+          width: 80,
+          height: 80,
+          layout: 'between_elements',
+          anchor_element_id: 'token',
+          second_anchor_element_id: 'flow',
+        },
+        { type: 'ellipse' },
+      ],
+    });
+
+    expect(result.ok).toBe(false);
+    expect(String(result.error)).toContain('one shape per call');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+  });
+
+  it('fails an explicitly named anchor that is not on the page instead of using free space', async () => {
+    board.scene = stackedAnchors();
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [{ type: 'rectangle', layout: 'below_element', anchor_element_id: 'ghost' }],
+    });
+
+    expect(result.ok).toBe(false);
+    expect(String(result.error)).toContain('ghost');
+    expect(String(result.error)).toContain('full_canvas');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+
+    // An omitted or "last" anchor still follows the newest group.
+    const last = await executeWhiteboardDrawShapesTool({
+      shapes: [{ type: 'rectangle', layout: 'below_element', anchor_element_id: 'last' }],
+    });
+    expect(last.ok, String(last.error)).toBe(true);
+    expect(Number(lastWritten()[0].y)).toBe(500 + 100 + BLOCK_GAP);
+  });
+
+  /**
+   * A movable figure: shape, its bound label, a bound arrow and the box it
+   * points at, all in one batch. Only the agent's own work moves.
+   */
+  const movableFigure = (x: number, y: number) => {
+    const data = agentData('b1');
+    return [
+      element({
+        id: 'ai_shape',
+        x,
+        y,
+        width: 120,
+        height: 60,
+        strokeColor: '#e03131',
+        boundElements: [{ type: 'text', id: 'ai_label' }],
+        groupIds: ['moved-group'],
+        customData: data,
+      }),
+      element({
+        id: 'ai_label',
+        type: 'text',
+        x,
+        y,
+        width: 120,
+        height: 60,
+        text: 'A',
+        containerId: 'ai_shape',
+        groupIds: ['moved-group'],
+        customData: data,
+      }),
+      element({
+        id: 'ai_arrow',
+        type: 'arrow',
+        x: x + 120,
+        y: y + 30,
+        width: 80,
+        height: 0,
+        points: [
+          [0, 0],
+          [80, 0],
+        ],
+        startBinding: { elementId: 'ai_shape' },
+        endBinding: { elementId: 'ai_next' },
+        customData: data,
+      }),
+      element({ id: 'ai_next', x: x + 200, y, width: 120, height: 60, customData: data }),
+    ];
+  };
+
+  /** Wide stacked anchors: their shared x band is 150..500. */
+  const wideAnchors = () => [
+    element({ id: 'token', x: 100, y: 100, width: 400, height: 100 }),
+    element({ id: 'flow', x: 150, y: 500, width: 600, height: 100 }),
+  ];
+
+  it('moves a whole figure into the measured gap with one delta and one undo step', async () => {
+    board.scene = [...wideAnchors(), ...movableFigure(700, 100)];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_shape',
+      layout: 'between_elements',
+      anchor_element_id: 'token',
+      second_anchor_element_id: 'flow',
+    });
+
+    expect(result.ok, String(result.error)).toBe(true);
+    // The 320x60 figure is centred in the 300px gap, on the 350px x band.
+    const written = lastWritten();
+    expect(written.map((el) => el.id)).toEqual(['ai_shape', 'ai_label', 'ai_arrow', 'ai_next']);
+    const byId = new Map(written.map((el) => [el.id, el]));
+    expect(byId.get('ai_shape')).toMatchObject({ x: 165, y: 320 });
+    const figure = (board.scene as FakeElement[]).filter((el) => byId.has(el.id));
+    expect(figure).toHaveLength(4);
+    for (const before of figure) {
+      const after = byId.get(before.id)!;
+      // One common delta, negative x and positive y: ids and order never change.
+      expect([after.x, after.y]).toEqual([Number(before.x) - 535, Number(before.y) + 220]);
+      expect(after.type).toBe(before.type);
+      expect(after.strokeColor).toBe(before.strokeColor);
+      expect(after.customData).toEqual(before.customData);
+      expect(after.groupIds).toEqual(before.groupIds);
+      expect(agentBatchIdOf(after)).toBe('b1');
+    }
+    expect(byId.get('ai_label')!.containerId).toBe('ai_shape');
+    expect(byId.get('ai_arrow')!.startBinding).toEqual({ elementId: 'ai_shape' });
+    expect(byId.get('ai_arrow')!.points).toEqual([
+      [0, 0],
+      [80, 0],
+    ]);
+    expect(persistFlags()).toEqual([true]);
+    expect(agentHistorySize()).toBe(1);
+
+    // One step restores the exact previous positions and deletes nothing.
+    board.controller.applyExternalElements.mockClear();
+    const undo = await executeWhiteboardManageBoardTool({ action: 'undo_last_agent_action' });
+    expect(undo.ok).toBe(true);
+    expect(undo.undone_tool).toBe('whiteboard_move_elements');
+    expect(undo.removed_element_ids).toEqual([]);
+    const restored = new Map(lastWritten().map((el) => [el.id, el]));
+    expect(restored.get('ai_shape')).toMatchObject({ x: 700, y: 100 });
+    expect(agentHistorySize()).toBe(0);
+  });
+
+  it('reports moved=false when the figure already sits in the gap', async () => {
+    board.scene = [
+      ...wideAnchors(),
+      element({
+        id: 'ai_box',
+        x: 165,
+        y: 320,
+        width: 320,
+        height: 60,
+        customData: agentData('b1'),
+      }),
+    ];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      layout: 'between_elements',
+      anchor_element_id: 'token',
+      second_anchor_element_id: 'flow',
+    });
+
+    expect(result.ok, String(result.error)).toBe(true);
+    expect(result.moved).toBe(false);
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+  });
+
+  it('rejects a self anchor, cross-section anchors, an oversized figure and a blocked gap', async () => {
+    const args = { layout: 'between_elements', anchor_element_id: 'token' };
+    const cases: {
+      name: string;
+      error: string;
+      scene: ExcalidrawElement[];
+      args: Record<string, unknown>;
+    }[] = [
+      {
+        name: 'anchor belongs to the moving figure',
+        error: 'figure you are moving',
+        scene: [...wideAnchors(), ...movableFigure(700, 100)],
+        args: { ...args, anchor_element_id: 'ai_shape', second_anchor_element_id: 'token' },
+      },
+      {
+        name: 'anchors in another A4 section',
+        error: 'A4 page section',
+        scene: [
+          element({ id: 'token', x: 100, y: 100, width: 400, height: 100 }),
+          element({ id: 'flow', x: 150, y: SECTION(1).y + 100, width: 600, height: 100 }),
+          element({
+            id: 'ai_box',
+            x: 700,
+            y: 100,
+            width: 100,
+            height: 60,
+            customData: agentData('b1'),
+          }),
+        ],
+        args: { ...args, second_anchor_element_id: 'flow' },
+      },
+      {
+        name: 'figure taller than the gap',
+        error: '300px tall',
+        scene: [
+          ...wideAnchors(),
+          element({
+            id: 'ai_box',
+            x: 700,
+            y: 100,
+            width: 100,
+            height: 400,
+            customData: agentData('b1'),
+          }),
+        ],
+        args: { ...args, second_anchor_element_id: 'flow' },
+      },
+      {
+        name: 'other content fills the gap',
+        error: 'already sits in the gap',
+        scene: [
+          ...wideAnchors(),
+          element({ id: 'their_note', x: 200, y: 250, width: 300, height: 130 }),
+          element({
+            id: 'ai_box',
+            x: 700,
+            y: 100,
+            width: 100,
+            height: 60,
+            customData: agentData('b1'),
+          }),
+        ],
+        args: { ...args, second_anchor_element_id: 'flow' },
+      },
+      {
+        name: 'second anchor was not supplied',
+        error: 'second_anchor_element_id',
+        scene: [...wideAnchors(), ...movableFigure(700, 100)],
+        args,
+      },
+    ];
+
+    for (const { name, error, scene, args: callArgs } of cases) {
+      board.scene = scene;
+      board.controller.applyExternalElements.mockClear();
+      clearAgentHistory();
+      const moving = (scene as FakeElement[]).some((el) => el.id === 'ai_box')
+        ? 'ai_box'
+        : 'ai_shape';
+
+      const result = await executeWhiteboardMoveElementsTool({
+        target_element_id: moving,
+        ...callArgs,
+      });
+
+      expect(result.ok, name).toBe(false);
+      expect(String(result.error), name).toContain(error);
+      expect(board.controller.applyExternalElements, name).not.toHaveBeenCalled();
+      expect(agentHistorySize(), name).toBe(0);
+    }
   });
 });

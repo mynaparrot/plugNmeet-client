@@ -19,17 +19,27 @@ import {
   type BoardContext,
 } from '../agentElements';
 import {
+  ANCHORED_LAYOUTS,
   MIN_SIDE_STRIP,
   anchoredElementId,
+  betweenAnchorsSection,
+  betweenElementsPlacement,
+  boxInsideBounds,
   clampToA4Bounds,
   findAnchorBox,
   fitInside,
   fitToA4Bounds,
   insideBox,
+  isBetweenLayout,
+  isExplicitAnchorId,
+  overlaps,
   readLayout,
+  resolveBetweenAnchors,
   resolveExplicitOrFreePlacement,
+  resolveFigureDelta,
   sameCallAnchorBox,
   sceneBoxes,
+  sceneGroups,
   toBBox,
   unionBBox,
   type BBox,
@@ -129,6 +139,8 @@ type ShapeInput = {
   /** `layout` or its alias `placement`, kept raw until validated. */
   layout?: unknown;
   anchorElementId?: string;
+  /** The other group a `between_elements` shape sits between. */
+  secondAnchorElementId?: string;
 };
 
 const asNumber = (value: unknown): number | undefined => {
@@ -218,6 +230,32 @@ const readVertexLabels = (raw: unknown, count: number | null): string[] | undefi
 
 const BAD_SHAPES = 'shapes must be a non-empty array of { type } objects.';
 const SHAPE_TYPE_HELP = `use one of ${SHAPE_TYPES.join(', ')}.`;
+/** What the model is told when a whole explicit figure cannot be moved clear. */
+const FIGURE_NO_ROOM =
+  'There is no safe space left for these shapes as one figure: moving them clear of existing ' +
+  'work would overlap it or cross the third printable page. Clear space, draw fewer shapes in ' +
+  'one figure, or use a new page.';
+
+/**
+ * A between shape is placed in the gap between its two anchors, so a wrapper
+ * target or a connector binding would contradict it. Both are refused instead of
+ * being ignored.
+ */
+const betweenConflictError = (shape: ShapeInput): string | null => {
+  const conflicts = [
+    shape.targetElementId ? 'target_element_id' : '',
+    shape.targetText ? 'target_text' : '',
+    shape.startElementId ? 'start_element_id' : '',
+    shape.endElementId ? 'end_element_id' : '',
+  ].filter(Boolean);
+  if (conflicts.length === 0) {
+    return null;
+  }
+  return (
+    `A between_elements shape is centred in the gap between its anchor_element_id and ` +
+    `second_anchor_element_id groups, so it cannot also use ${conflicts.join(', ')}.`
+  );
+};
 
 const typeError = (index: number, raw: unknown): string => {
   const asked = typeof raw === 'string' && raw.trim() ? `"${raw.trim()}"` : 'nothing';
@@ -326,6 +364,7 @@ const readShapes = (raw: unknown): { shapes: ShapeInput[] } | { error: string } 
       endElementId: asString(record.end_element_id),
       layout: record.layout ?? record.placement,
       anchorElementId: asString(record.anchor_element_id),
+      secondAnchorElementId: asString(record.second_anchor_element_id),
     };
     const geometryError = sizeError(index, shape);
     if (geometryError) {
@@ -735,6 +774,44 @@ const requestedSize = (shape: ShapeInput): Size => {
   return { width: shape.width ?? DEFAULT_WIDTH, height: shape.height ?? DEFAULT_HEIGHT };
 };
 
+/**
+ * Size a plain shape draws at: its requested geometry grown for its label,
+ * shrunk into its anchor and then into the A4 pages. A line or an arrow keeps a
+ * signed, rounded delta, because that decides where its stroke starts.
+ */
+const plainShapeSize = (
+  shape: ShapeInput,
+  layout: LayoutMode,
+  anchor: BBox | null,
+  frame: BBox,
+): { size: Size; delta?: Size } => {
+  if (isLinearShape(shape)) {
+    const fitted = fitToA4Bounds(
+      { width: shape.width ?? DEFAULT_WIDTH, height: shape.height ?? DEFAULT_HEIGHT },
+      frame,
+    );
+    const delta = { width: Math.round(fitted.width), height: Math.round(fitted.height) };
+    return { size: { width: Math.abs(delta.width), height: Math.abs(delta.height) }, delta };
+  }
+  const label = shape.label ? labelBox(shape.label) : null;
+  const requested = requestedSize(shape);
+  const width = Math.max(requested.width, label?.width ?? 0);
+  const height = Math.max(requested.height, label?.height ?? 0);
+  // A circle, a regular polygon and an angle keep one diameter, so neither a
+  // label nor a fit can stretch them.
+  const diameter = Math.max(width, height);
+  return {
+    size: fitToA4Bounds(
+      fitInside(
+        keepsSquare(shape.type) ? { width: diameter, height: diameter } : { width, height },
+        layout,
+        anchor,
+      ),
+      frame,
+    ),
+  };
+};
+
 /** The non-negative box around a signed delta drawn from `start`. */
 const deltaBox = (start: { x: number; y: number }, delta: Size): BBox => ({
   x: Math.min(start.x, start.x + delta.width),
@@ -806,24 +883,41 @@ export const executeWhiteboardDrawShapesTool = async (
   }
   const shapes = parsed.shapes;
 
-  const lookup = await ensureBoardOpen();
+  // The model may set layout/anchor for the whole call or for one shape.
+  const topLayout = args.layout ?? args.placement;
+  const topAnchorId = asString(args.anchor_element_id);
+  const topSecondAnchorId = asString(args.second_anchor_element_id);
+  const rawLayoutOf = (shape: ShapeInput) => shape.layout ?? topLayout;
+  // A between placement is one figure in one measured gap, so it never shares a
+  // call with other shapes and never carries wrapper/connector arguments.
+  const betweenShapes = shapes.filter((shape) => isBetweenLayout(rawLayoutOf(shape)));
+  if (betweenShapes.length > 0) {
+    if (shapes.length > 1) {
+      return invalid(
+        'layout="between_elements" draws one shape per call: pass exactly one shape in shapes.',
+      );
+    }
+    const conflict = betweenConflictError(betweenShapes[0]);
+    if (conflict) {
+      return invalid(conflict);
+    }
+  }
+
+  const lookup = await ensureBoardOpen({ requireLock: true });
   if ('error' in lookup) {
     return invalid(lookup.error);
   }
   const context = lookup.board;
 
   const data = asCustomData(agentCustomData(TOOL_NAME));
-  // The model may set layout/anchor for the whole call or for one shape.
-  const topLayout = args.layout ?? args.placement;
-  const topAnchorId = asString(args.anchor_element_id);
   // An anchor group centred on the page is moved to the edge when the shape
-  // needs the room beside it, so the mark sits next to it, not below it.
-  const shift = rebalanceAnchorForSideBySide(
-    context,
-    readLayout(topLayout),
-    topAnchorId,
-    MIN_SIDE_STRIP,
-  );
+  // needs the room beside it, so the mark sits next to it, not below it. A
+  // between shape names both of its groups itself, so a contradictory
+  // call-level layout must never move an unrelated anchor in that call.
+  const shift =
+    betweenShapes.length > 0
+      ? null
+      : rebalanceAnchorForSideBySide(context, readLayout(topLayout), topAnchorId, MIN_SIDE_STRIP);
   const board: BoardContext = shift ? { ...context, elements: shift.elements } : context;
   const byId = new Map(board.elements.map((element) => [element.id, element]));
   const skeletons: unknown[] = [];
@@ -831,6 +925,14 @@ export const executeWhiteboardDrawShapesTool = async (
   // Footprint of the shape this call drew last: what a following relative
   // shape anchors to, labels included.
   let previousBox: BBox | null = null;
+  // A between shape is re-checked after conversion, so a measured size that no
+  // longer fits the gap is refused instead of committed.
+  let betweenCheck: {
+    section: BBox;
+    first: BBox;
+    second: BBox;
+    blockers: readonly BBox[];
+  } | null = null;
   // A shape anchored to one element of a batch is measured against that element,
   // everything else against the whole batch: the scene boxes are cached per
   // anchor, and the shapes placed by this call block their own successors.
@@ -857,15 +959,77 @@ export const executeWhiteboardDrawShapesTool = async (
     explicitBoxes: sceneBoxesFor(layout, anchorId),
   });
 
-  for (const shape of shapes) {
+  /**
+   * Where an explicitly positioned shape asked to sit, before anything is
+   * pushed aside: wrapped, marked and bound shapes follow their target instead.
+   */
+  const explicitRequest = (shape: ShapeInput, index: number) => {
+    if (isBetweenLayout(rawLayoutOf(shape)) || readLayout(rawLayoutOf(shape)) !== 'free_space') {
+      return null;
+    }
+    if (shape.x === undefined || shape.y === undefined || shape.targetElementId) {
+      return null;
+    }
     const start = bboxOf(board, shape.startElementId);
     const end = bboxOf(board, shape.endElementId);
-    const layout = readLayout(shape.layout ?? topLayout);
+    if (isLinearShape(shape) && start && end) {
+      return null;
+    }
+    const plain = plainShapeSize(shape, 'free_space', null, context.frame);
+    // A line's x/y is the start of its stroke, so a negative delta moves its box
+    // behind that start; the placement rounds both coordinates.
+    const delta = plain.delta;
+    return {
+      index,
+      box: {
+        x: Math.round(shape.x + (delta ? Math.min(delta.width, 0) : 0)),
+        y: Math.round(shape.y + (delta ? Math.min(delta.height, 0) : 0)),
+        width: plain.size.width,
+        height: plain.size.height,
+      },
+    };
+  };
+
+  // The explicit shapes of one call are one figure: their avoidance is resolved
+  // once, for the whole figure, so they move by one common delta and keep the
+  // offsets they were asked for. Without this every member finds the same free
+  // slot on its own and the figure collapses into one stacked pile. A member's
+  // box never becomes a collision box for the other members, because an
+  // explicit x/y inside the figure is a deliberate offset, not a collision.
+  const figure = shapes.flatMap((shape, index) => {
+    const request = explicitRequest(shape, index);
+    return request ? [request] : [];
+  });
+  const figureDelta = resolveFigureDelta(
+    sceneBoxesFor('free_space'),
+    context.frame,
+    figure.map((member) => member.box),
+  );
+  if (figureDelta && 'blocked' in figureDelta) {
+    return invalid(FIGURE_NO_ROOM);
+  }
+  const figurePositions = figureDelta
+    ? new Map(figure.map((member) => [member.index, member.box]))
+    : null;
+
+  for (const [index, shape] of shapes.entries()) {
+    const start = bboxOf(board, shape.startElementId);
+    const end = bboxOf(board, shape.endElementId);
+    const between = isBetweenLayout(rawLayoutOf(shape));
+    const layout = readLayout(rawLayoutOf(shape));
     const anchorId = shape.anchorElementId ?? topAnchorId;
     // Inside one call "last" means the shape just drawn, then the board's newest group.
     const anchor =
       sameCallAnchorBox(layout, anchorId, previousBox) ??
       findAnchorBox(board.elements, anchorId, layout);
+    // An explicitly named anchor that is not on the page is a real error: falling
+    // back to free space would silently draw the shape somewhere else. An
+    // omitted or "last" anchor still follows the group drawn most recently.
+    if (!between && !anchor && ANCHORED_LAYOUTS.includes(layout) && isExplicitAnchorId(anchorId)) {
+      return invalid(
+        `anchor_element_id "${anchorId}" was not found on this page; call whiteboard_capture_snapshot with scope="full_canvas" to read the element ids.`,
+      );
+    }
     const linear = isLinearShape(shape) && start && end ? boundConnector(start, end) : null;
     const targetElement = shape.targetElementId ? byId.get(shape.targetElementId) : undefined;
     const target = targetElement ? toBBox(targetElement) : null;
@@ -875,11 +1039,65 @@ export const executeWhiteboardDrawShapesTool = async (
       targetElement && shape.targetText && !linear
         ? findWordBoxInElement(targetElement, byId, shape.targetText)
         : null;
+    // A member of this call's explicit figure moves with the whole figure, so
+    // its offsets to the other members survive the move.
+    const member = figurePositions?.get(index);
+    const place = (size: Size, rawX?: number, rawY?: number) => {
+      if (member && figureDelta) {
+        return { x: member.x + figureDelta.delta.x, y: member.y + figureDelta.delta.y };
+      }
+      return resolveExplicitOrFreePlacement(
+        boxesFor(layout, anchorId),
+        context.frame,
+        size,
+        rawX,
+        rawY,
+        layout,
+        anchor,
+        explicitOptions(layout, anchorId),
+      );
+    };
 
     let geometry: BBox;
     // Signed direction of an arrow/line: which corner of the box the stroke starts at.
     let delta: Size | undefined;
-    if (wordBox) {
+    if (between) {
+      // Both anchors are resolved against the live scene as whole groups, and the
+      // shape is centred in the real gap between them: never resized, never slid
+      // to another place, and never repaired by the collision search.
+      const anchors = resolveBetweenAnchors(
+        board.elements,
+        shape.anchorElementId ?? topAnchorId,
+        shape.secondAnchorElementId ?? topSecondAnchorId,
+      );
+      if ('error' in anchors) {
+        return invalid(anchors.error);
+      }
+      const firstBox = unionBBox(anchors.first.map(toBBox));
+      const secondBox = unionBBox(anchors.second.map(toBBox));
+      const section = betweenAnchorsSection(context.frame, firstBox, secondBox);
+      if ('error' in section) {
+        return invalid(section.error);
+      }
+      const anchorIds = new Set([...anchors.first, ...anchors.second].map((element) => element.id));
+      const blockers = sceneGroups(board.elements)
+        .filter((group) => !group.elements.some((element) => anchorIds.has(element.id)))
+        .map((group) => group.box);
+      const plain = plainShapeSize(shape, layout, null, context.frame);
+      const placed = betweenElementsPlacement(
+        firstBox,
+        secondBox,
+        plain.size,
+        blockers,
+        section.bounds,
+      );
+      if ('error' in placed) {
+        return invalid(placed.error);
+      }
+      delta = plain.delta;
+      geometry = { x: placed.x, y: placed.y, width: plain.size.width, height: plain.size.height };
+      betweenCheck = { section: section.bounds, first: firstBox, second: secondBox, blockers };
+    } else if (wordBox) {
       if (isLinearShape(shape)) {
         geometry = underlineGeometry(wordBox);
       } else {
@@ -916,53 +1134,19 @@ export const executeWhiteboardDrawShapesTool = async (
     } else if (isLinearShape(shape)) {
       // A free arrow/line: width and height are signed deltas, so a negative
       // width draws right-to-left and a zero height keeps the stroke flat.
-      const fitted = fitToA4Bounds(
-        { width: shape.width ?? DEFAULT_WIDTH, height: shape.height ?? DEFAULT_HEIGHT },
-        context.frame,
-      );
-      delta = { width: Math.round(fitted.width), height: Math.round(fitted.height) };
-      const size = { width: Math.abs(delta.width), height: Math.abs(delta.height) };
+      const plain = plainShapeSize(shape, 'free_space', null, context.frame);
+      const signed = plain.delta ?? { width: 0, height: 0 };
+      delta = signed;
+      const size = plain.size;
       // x/y is where the stroke starts, so a negative delta moves the box behind
       // that start instead of pushing the start to the far corner.
-      const startX = shape.x === undefined ? undefined : shape.x + Math.min(delta.width, 0);
-      const startY = shape.y === undefined ? undefined : shape.y + Math.min(delta.height, 0);
-      const position = resolveExplicitOrFreePlacement(
-        boxesFor(layout, anchorId),
-        context.frame,
-        size,
-        startX,
-        startY,
-        layout,
-        anchor,
-        explicitOptions(layout, anchorId),
-      );
+      const startX = shape.x === undefined ? undefined : shape.x + Math.min(signed.width, 0);
+      const startY = shape.y === undefined ? undefined : shape.y + Math.min(signed.height, 0);
+      const position = place(size, startX, startY);
       geometry = { x: position.x, y: position.y, width: size.width, height: size.height };
     } else {
-      const label = shape.label ? labelBox(shape.label) : null;
-      const requested = requestedSize(shape);
-      const width = Math.max(requested.width, label?.width ?? 0);
-      const height = Math.max(requested.height, label?.height ?? 0);
-      // A circle, a regular polygon and an angle keep one diameter, so neither a
-      // label nor a fit can stretch them.
-      const diameter = Math.max(width, height);
-      const size = fitToA4Bounds(
-        fitInside(
-          keepsSquare(shape.type) ? { width: diameter, height: diameter } : { width, height },
-          layout,
-          anchor,
-        ),
-        context.frame,
-      );
-      const position = resolveExplicitOrFreePlacement(
-        boxesFor(layout, anchorId),
-        context.frame,
-        size,
-        shape.x,
-        shape.y,
-        layout,
-        anchor,
-        explicitOptions(layout, anchorId),
-      );
+      const size = plainShapeSize(shape, layout, anchor, context.frame).size;
+      const position = place(size, shape.x, shape.y);
       geometry = { x: position.x, y: position.y, width: size.width, height: size.height };
     }
 
@@ -1063,6 +1247,22 @@ export const executeWhiteboardDrawShapesTool = async (
   }
 
   const elements: ExcalidrawElement[] = await toExcalidrawElements(skeletons, TOOL_NAME);
+  if (betweenCheck && elements.length > 0) {
+    // The converted element carries the size Excalidraw measured, so the gap is
+    // validated once more against what would really be committed.
+    const drawn = unionBBox(elements.map(toBBox));
+    const fits =
+      boxInsideBounds(drawn, betweenCheck.section) &&
+      !overlaps(drawn, betweenCheck.first, 0) &&
+      !overlaps(drawn, betweenCheck.second, 0) &&
+      !betweenCheck.blockers.some((box) => overlaps(drawn, box, 0));
+    if (!fits) {
+      return invalid(
+        'That shape no longer fits the gap between those two anchors at its measured size, labels included: ' +
+          'use a smaller size, shorter labels, or move the anchors further apart.',
+      );
+    }
+  }
   const changed = [...elements, ...(shift?.changes ?? [])];
   if (!commitAgentElements(context, changed, { toolName: TOOL_NAME })) {
     return invalid('The whiteboard refused the write.');

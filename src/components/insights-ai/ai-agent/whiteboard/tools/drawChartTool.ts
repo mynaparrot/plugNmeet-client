@@ -719,7 +719,7 @@ export const executeWhiteboardDrawChartTool = async (
     return invalid(xLabel.error);
   }
 
-  const lookup = await ensureBoardOpen();
+  const lookup = await ensureBoardOpen({ requireLock: true });
   if ('error' in lookup) {
     return invalid(lookup.error);
   }

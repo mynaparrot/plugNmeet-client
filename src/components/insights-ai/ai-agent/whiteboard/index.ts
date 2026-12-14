@@ -8,6 +8,7 @@ import { executeWhiteboardDrawGraphTool } from './tools/drawGraphTool';
 import { executeWhiteboardDrawShapesTool } from './tools/drawShapesTool';
 import { executeWhiteboardLaserPointTool } from './tools/laserPointTool';
 import { executeWhiteboardManageBoardTool } from './tools/manageBoardTool';
+import { executeWhiteboardMoveElementsTool } from './tools/moveElementsTool';
 import { executeWhiteboardWriteContentTool } from './tools/writeContentTool';
 
 /** Tool names match `b-server/pkg/services/insights/mcp/tools_client_specs.go`. */
@@ -18,6 +19,7 @@ export const WHITEBOARD_AGENT_TOOLS: Record<string, AIAgentToolHandler> = {
   whiteboard_draw_chart: executeWhiteboardDrawChartTool,
   whiteboard_draw_freehand_svg: executeWhiteboardDrawFreehandSvgTool,
   whiteboard_draw_diagram: executeWhiteboardDrawDiagramTool,
+  whiteboard_move_elements: executeWhiteboardMoveElementsTool,
   whiteboard_laser_point: executeWhiteboardLaserPointTool,
   whiteboard_manage_board: executeWhiteboardManageBoardTool,
   whiteboard_capture_snapshot: executeWhiteboardCaptureSnapshotTool,
