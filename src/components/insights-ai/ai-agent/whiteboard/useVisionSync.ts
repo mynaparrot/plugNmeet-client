@@ -1,13 +1,16 @@
 import { store } from '../../../../store';
 import { aiAgentSelector } from '../../../../store/slices/aiAgentSlice';
 import { getWhiteboardController } from '../../../whiteboard/collab';
-import { captureWhiteboardSnapshot } from './snapshotCapture';
+import { captureWhiteboardSnapshot, resetWhiteboardSnapshotDedupe } from './snapshotCapture';
 
 const DEFAULT_DEBOUNCE_MS = 1200;
 const MIN_DEBOUNCE_MS = 400;
 const MAX_DEBOUNCE_MS = 5000;
 /** Hard floor between two automatic pushes, whatever the debounce says. */
 const MIN_PUSH_INTERVAL_MS = 4000;
+/** A participant drawing gets at most one push per this window, so a long
+ * session does not fill the model history with near-identical boards. */
+const PARTICIPANT_EDIT_PUSH_INTERVAL_MS = 10000;
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 let lastPushAt = 0;
@@ -55,7 +58,9 @@ const flush = (reason: string) => {
   }
 
   const now = Date.now();
-  const wait = MIN_PUSH_INTERVAL_MS - (now - lastPushAt);
+  const floor =
+    reason === 'participant_edit' ? PARTICIPANT_EDIT_PUSH_INTERVAL_MS : MIN_PUSH_INTERVAL_MS;
+  const wait = floor - (now - lastPushAt);
   if (wait > 0) {
     // Rate limited: keep the reason and push as soon as the floor allows.
     timer = setTimeout(() => flush(reason), wait);
@@ -63,13 +68,13 @@ const flush = (reason: string) => {
   }
 
   lastPushAt = now;
-  void captureWhiteboardSnapshot(reason);
+  void captureWhiteboardSnapshot(reason, { skipIfUnchanged: true });
 };
 
 /**
  * Trailing-debounce schedule for a participant edit. A push that would break
- * the 4 s floor is deferred instead of dropped, so the model still gets the
- * final state of a burst.
+ * the floor is deferred instead of dropped, so the model still gets the final
+ * state of a burst.
  */
 export const notifyWhiteboardSceneChanged = (reason = 'participant_edit') => {
   if (toolDepth > 0 || !visionAllowed()) {
@@ -119,6 +124,7 @@ export const initWhiteboardVisionSync = () => {
 
 export const stopWhiteboardVisionSync = () => {
   cancelTimer();
+  resetWhiteboardSnapshotDedupe();
   stopSceneListener?.();
   stopSceneListener = null;
   stopStoreListener?.();

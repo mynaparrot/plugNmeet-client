@@ -299,6 +299,7 @@ import {
 import {
   captureWhiteboardSnapshot,
   executeWhiteboardCaptureSnapshotTool,
+  resetWhiteboardSnapshotDedupe,
 } from '../whiteboard/snapshotCapture';
 import {
   executeWhiteboardDrawDiagramTool,
@@ -405,6 +406,7 @@ beforeEach(() => {
   cardGrowth.width = 0;
   cardGrowth.height = 0;
   clearAgentHistory();
+  resetWhiteboardSnapshotDedupe();
   roomState.current = buildRoomState();
   board.scene = [];
   board.controller.getSnapshot.mockReturnValue({ fileId: 'default', page: 1 });
@@ -554,7 +556,7 @@ describe('buildWhiteboardSceneGraph', () => {
     expect(byId.get('unreadable')?.arc).toBeUndefined();
   });
 
-  it('reports word-level word boxes with underline coordinates', () => {
+  it('reports word-level word boxes without the derivable underline offset', () => {
     const work = element({
       id: 'work',
       type: 'text',
@@ -579,7 +581,6 @@ describe('buildWhiteboardSceneGraph', () => {
       y: 200,
       width: 43,
       height: 25,
-      underline_y: 227,
     });
   });
 
@@ -643,10 +644,9 @@ describe('buildWhiteboardSceneGraph', () => {
       1,
     );
 
-    // Each element says which group it belongs to, so the model can anchor to it.
+    // Membership lives only in the group's element_ids, never repeated per element.
     const byId = new Map(result.graph.elements.map((el) => [el.id, el]));
-    expect(byId.get('ai_b')?.group_id).toBe('batch-a');
-    expect(byId.get('loose')?.group_id).toBeUndefined();
+    expect(byId.get('ai_b')).not.toHaveProperty('group_id');
 
     expect(result.graph.groups).toEqual([
       {
@@ -7516,6 +7516,23 @@ describe('whiteboard_capture_snapshot', () => {
     });
   });
 
+  it('skips an automatic push whose scene graph did not change', async () => {
+    board.scene = [element({ id: 'unchanged-note', type: 'text', text: 'still here' })];
+
+    const first = await captureWhiteboardSnapshot('participant_edit', { skipIfUnchanged: true });
+    const second = await captureWhiteboardSnapshot('participant_edit', { skipIfUnchanged: true });
+
+    expect(first.skipped).toBeUndefined();
+    expect(second.skipped).toBe(true);
+    expect(conn.sendMessageToSystemWorker).toHaveBeenCalledTimes(1);
+
+    board.scene = [element({ id: 'unchanged-note', type: 'text', text: 'edited now' })];
+    const third = await captureWhiteboardSnapshot('participant_edit', { skipIfUnchanged: true });
+
+    expect(third.skipped).toBeUndefined();
+    expect(conn.sendMessageToSystemWorker).toHaveBeenCalledTimes(2);
+  });
+
   it('returns the scene summary from the tool handler', async () => {
     board.scene = [element({ id: 'note', type: 'text', text: 'hello' })];
     const result = await executeWhiteboardCaptureSnapshotTool({});
@@ -7552,14 +7569,73 @@ describe('whiteboard_capture_snapshot', () => {
         height: 60,
         font_size: 20,
         words: [
-          { text: 'my', x: 100, y: 200, width: 22, height: 25, underline_y: 227 },
-          { text: 'sentence', x: 133, y: 200, width: 87, height: 25, underline_y: 227 },
+          { text: 'my', x: 100, y: 200, width: 22, height: 25 },
+          { text: 'sentence', x: 133, y: 200, width: 87, height: 25 },
         ],
       },
     ]);
     expect(result.agent_elements).toMatchObject([{ id: 'ai_1', text: 'correction' }]);
-    // The tool result carries the groups with their anchor ids as well.
-    expect(result.groups).toEqual([]);
+    // Group boxes are dropped from the tool result: element ids name the blocks.
+    expect(result).not.toHaveProperty('groups');
+  });
+
+  it('compacts the tool result: redundant fields gone, the ones the tools read kept', async () => {
+    board.scene = [
+      element({
+        id: 'p_note',
+        type: 'text',
+        text: 'I goed to school',
+        x: 100,
+        y: 200,
+        width: 170,
+        height: 25,
+        fontSize: 20,
+        strokeColor: '#1e1e1e',
+      }),
+      element({ id: 'p_shape', type: 'rectangle', x: 400, y: 200, width: 120, height: 60 }),
+      element({
+        id: 'ai_1',
+        type: 'text',
+        text: 'went',
+        x: 700,
+        y: 200,
+        width: 60,
+        height: 25,
+        customData: {
+          ai_agent: { sessionId: 's', toolName: 't', batchId: 'batch-a', createdAt: 1 },
+        },
+      }),
+    ];
+
+    const result = await executeWhiteboardCaptureSnapshotTool({});
+    const participant = result.participant_elements as Record<string, unknown>[];
+    const agent = result.agent_elements as Record<string, unknown>[];
+    const note = participant.find((el) => el.id === 'p_note')!;
+    const shape = participant.find((el) => el.id === 'p_shape')!;
+
+    // Essentials stay: id, type, text, box, font and colour.
+    expect(note).toMatchObject({
+      id: 'p_note',
+      type: 'text',
+      text: 'I goed to school',
+      x: 100,
+      y: 200,
+      width: 170,
+      height: 25,
+      font_size: 20,
+      stroke_color: '#1e1e1e',
+    });
+    // Word boxes stay (the instructions offer them), without the derivable underline offset.
+    expect(note.words).toHaveLength(4);
+    expect((note.words as Record<string, unknown>[])[1]).not.toHaveProperty('underline_y');
+    // No text at all is omitted instead of shipped as null.
+    expect(shape).not.toHaveProperty('text');
+    // Group membership lives in the group, never repeated on every element,
+    // and the group boxes themselves stay out of the tool result.
+    expect(agent[0]).not.toHaveProperty('group_id');
+    expect(result).not.toHaveProperty('groups');
+    // A lone word is the element's own box, so it needs no spans.
+    expect(agent[0]).not.toHaveProperty('words');
   });
 
   it('keeps the pie slice arcs in the summary the model reads', async () => {
@@ -7587,24 +7663,97 @@ describe('whiteboard_capture_snapshot', () => {
     );
   });
 
-  it('reports the agent groups a placement can anchor to', async () => {
-    await executeWhiteboardWriteContentTool({
-      style: 'sticky_note',
-      blocks: [{ text: 'one' }, { text: 'two' }],
+  it('keeps colours for standalone shapes but drops them inside an agent group', async () => {
+    await executeWhiteboardDrawChartTool({
+      chart_type: 'bar',
+      data: [
+        { label: 'A', value: 1 },
+        { label: 'B', value: 2 },
+      ],
     });
-    const cards = writtenElements().filter((el) => el.type === 'rectangle');
-    board.scene = writtenElements();
+    const chart = writtenElements();
+    board.scene = [
+      ...chart,
+      element({
+        id: 'p-red',
+        type: 'rectangle',
+        x: 900,
+        y: 900,
+        strokeColor: '#e03131',
+        backgroundColor: '#ffc9c9',
+      }),
+    ];
     board.controller.applyExternalElements.mockClear();
 
     const result = await executeWhiteboardCaptureSnapshotTool({});
+    const agent = result.agent_elements as Record<string, unknown>[];
+    const bar = agent.find((el) => el.type === 'rectangle')!;
+    const participant = (result.participant_elements as Record<string, unknown>[])[0];
 
-    // Both notes are one block with one anchor element for later placements.
-    expect(result.groups).toMatchObject([
-      { group_id: agentBatchIdOf(cards[0]), anchor_element_id: cards[0].id },
-    ]);
-    expect((result.groups as { element_ids: string[] }[])[0].element_ids).toEqual(
-      cards.map((card) => card.id),
-    );
+    // "Move the red square": a standalone shape is named by its colours.
+    expect(participant).toMatchObject({
+      id: 'p-red',
+      stroke_color: '#e03131',
+      background_color: '#ffc9c9',
+    });
+    // The chart bars belong to one group, so their colours are only tokens.
+    expect(bar).not.toHaveProperty('stroke_color');
+    expect(bar).not.toHaveProperty('background_color');
+    expect(bar).toMatchObject({ type: 'rectangle' });
+    // Geometry of a chart part stays, so the model can still point at it.
+    expect(bar).toHaveProperty('x');
+    expect(bar).toHaveProperty('width');
+  });
+
+  it('reuses the previous snapshot when the model asks for an unchanged board', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    board.scene = [element({ id: 'note', type: 'text', text: 'hello' })];
+
+    const first = await executeWhiteboardCaptureSnapshotTool({});
+    expect(first).toMatchObject({ ok: true, element_count: 1 });
+    expect(conn.sendMessageToSystemWorker).toHaveBeenCalledTimes(1);
+
+    now.mockReturnValue(1_012_000);
+    const repeat = await executeWhiteboardCaptureSnapshotTool({});
+    expect(repeat).toEqual({
+      ok: true,
+      unchanged: true,
+      note: 'Board unchanged since your previous snapshot 12s ago; use that snapshot.',
+    });
+    // Nothing was rendered or pushed a second time.
+    expect(conn.sendMessageToSystemWorker).toHaveBeenCalledTimes(1);
+
+    // A different scope is a different snapshot, so it is returned in full.
+    now.mockReturnValue(1_013_000);
+    const viewport = await executeWhiteboardCaptureSnapshotTool({ scope: 'full_canvas' });
+    expect(viewport).toMatchObject({ ok: true, element_count: 1 });
+    expect(conn.sendMessageToSystemWorker).toHaveBeenCalledTimes(2);
+
+    // The same board after the reuse window is returned in full again.
+    now.mockReturnValue(1_100_000);
+    const later = await executeWhiteboardCaptureSnapshotTool({ scope: 'full_canvas' });
+    expect(later).toMatchObject({ ok: true, element_count: 1 });
+    expect(later).not.toHaveProperty('unchanged');
+    expect(conn.sendMessageToSystemWorker).toHaveBeenCalledTimes(3);
+
+    // A changed board is never deduped, and a different page starts over.
+    now.mockReturnValue(1_101_000);
+    board.scene = [element({ id: 'note', type: 'text', text: 'edited now' })];
+    const changed = await executeWhiteboardCaptureSnapshotTool({ scope: 'full_canvas' });
+    expect(changed).not.toHaveProperty('unchanged');
+
+    now.mockReturnValue(1_102_000);
+    board.controller.getSnapshot.mockReturnValue({ fileId: 'default', page: 2 });
+    const pageTwo = await executeWhiteboardCaptureSnapshotTool({ scope: 'full_canvas' });
+    expect(pageTwo).not.toHaveProperty('unchanged');
+    board.controller.getSnapshot.mockReturnValue({ fileId: 'default', page: 1 });
+
+    // A session reset forgets the snapshot the model had.
+    now.mockReturnValue(1_103_000);
+    resetWhiteboardSnapshotDedupe();
+    const afterReset = await executeWhiteboardCaptureSnapshotTool({ scope: 'full_canvas' });
+    expect(afterReset).not.toHaveProperty('unchanged');
+    now.mockRestore();
   });
 
   it('inspects metadata even when the room disables vision capture', async () => {

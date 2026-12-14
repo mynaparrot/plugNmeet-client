@@ -16,6 +16,8 @@ const FULL_TURN = Math.PI * 2;
 const MAX_TEXT_LENGTH = 200;
 /** Word spans per element: enough to point at a mistake, small enough to ship. */
 const MAX_WORD_SPANS = 24;
+/** Word spans per snapshot: participant words first, the rest fall back to target_text. */
+const MAX_SNAPSHOT_WORD_SPANS = 60;
 const DEFAULT_FONT_SIZE = 20;
 const CHAR_WIDTH_RATIO = 0.55;
 
@@ -40,14 +42,11 @@ export type SceneWordSpan = {
   y: number;
   width: number;
   height: number;
-  underline_y: number;
 };
 
 export type SceneGraphElement = {
   id: string;
   type: string;
-  /** The agent group (batch) this element belongs to, when it has one. */
-  group_id?: string;
   text: string | null;
   x: number;
   y: number;
@@ -102,20 +101,6 @@ const isAgentTagged = (element: ExcalidrawElement): boolean =>
 
 const containerIdOf = (element: ExcalidrawElement): string | null =>
   (element as { containerId?: string | null }).containerId ?? null;
-
-/** The group an element belongs to, following its container for a lost tag. */
-const groupIdOf = (
-  element: ExcalidrawElement,
-  byId: ReadonlyMap<string, ExcalidrawElement>,
-): string | null => {
-  const batchId = batchIdOf(element);
-  if (batchId) {
-    return batchId;
-  }
-  const containerId = containerIdOf(element);
-  const container = containerId ? byId.get(containerId) : undefined;
-  return container ? batchIdOf(container) : null;
-};
 
 /**
  * Agent-authored elements carry the tag; the id prefix is a cheap fallback and
@@ -309,7 +294,6 @@ export const extractWordSpans = (
         y: lineY,
         width: Math.max(8, Math.round(word.length * charWidth)),
         height: Math.round(lineHeight),
-        underline_y: Math.round(lineY + lineHeight + 2),
       });
     }
   });
@@ -359,12 +343,10 @@ const summarize = (
   byId: ReadonlyMap<string, ExcalidrawElement>,
 ): SceneGraphElement => {
   const author: SceneElementAuthor = isAgentElement(element, byId) ? 'agent' : 'participant';
-  const groupId = groupIdOf(element, byId);
   const text = clipText(boundTextOf(element, byId));
   const summary: SceneGraphElement = {
     id: element.id,
     type: element.type,
-    ...(groupId ? { group_id: groupId } : {}),
     text,
     x: Math.round(element.x),
     y: Math.round(element.y),
@@ -398,7 +380,9 @@ const summarize = (
     summary.arc = arc;
   }
 
-  if (text) {
+  // A lone word in a text element is the element's own box, so it needs no spans.
+  const loneWord = element.type === 'text' && !!text && !/\s/.test(text);
+  if (text && !loneWord) {
     const words = extractWordSpans(element, byId);
     if (words.length > 0) {
       summary.words = words;
@@ -424,6 +408,30 @@ const summarize = (
   }
 
   return summary;
+};
+
+/**
+ * Word spans are a convenience on top of `target_element_id` + `target_text`, so
+ * the snapshot ships them under one shared budget: participant work first, and
+ * an element keeps all its spans or none.
+ */
+const capSnapshotWordSpans = (summaries: SceneGraphElement[]) => {
+  const ranked = [
+    ...summaries.filter((element) => element.author === 'participant'),
+    ...summaries.filter((element) => element.author !== 'participant'),
+  ];
+  let budget = MAX_SNAPSHOT_WORD_SPANS;
+  for (const summary of ranked) {
+    if (!summary.words) {
+      continue;
+    }
+    if (summary.words.length > budget) {
+      budget = 0;
+      delete summary.words;
+      continue;
+    }
+    budget -= summary.words.length;
+  }
 };
 
 const intersects = (a: BBox, b: BBox): boolean =>
@@ -475,6 +483,7 @@ export const buildWhiteboardSceneGraph = (
   const ordered = [...kept].sort((a, b) => a.y - b.y || a.x - b.x);
 
   const summaries = ordered.map((element) => summarize(element, byId));
+  capSnapshotWordSpans(summaries);
   const participantElementIds = summaries
     .filter((element) => element.author === 'participant')
     .map((element) => element.id);

@@ -64,6 +64,7 @@ vi.mock('../../../whiteboard/collab', () => ({
 
 vi.mock('../whiteboard/snapshotCapture', () => ({
   captureWhiteboardSnapshot: hoisted.capture,
+  resetWhiteboardSnapshotDedupe: vi.fn(),
 }));
 
 import {
@@ -96,7 +97,7 @@ describe('whiteboard vision loop', () => {
     expect(capture).not.toHaveBeenCalled();
 
     vi.advanceTimersByTime(300);
-    expect(capture).toHaveBeenCalledWith('participant_edit');
+    expect(capture).toHaveBeenCalledWith('participant_edit', { skipIfUnchanged: true });
   });
 
   it('coalesces a burst of edits into one push', () => {
@@ -108,7 +109,7 @@ describe('whiteboard vision loop', () => {
     expect(capture).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a 4 s floor between automatic pushes', () => {
+  it('keeps a 10 s floor between participant edit pushes', () => {
     edit();
     vi.advanceTimersByTime(1300);
     expect(capture).toHaveBeenCalledTimes(1);
@@ -118,8 +119,43 @@ describe('whiteboard vision loop', () => {
     vi.advanceTimersByTime(1300);
     expect(capture).toHaveBeenCalledTimes(1);
 
-    vi.advanceTimersByTime(4000);
+    vi.advanceTimersByTime(8700);
     expect(capture).toHaveBeenCalledTimes(2);
+  });
+
+  it('delivers the latest state once the floor elapses after a burst', () => {
+    edit();
+    vi.advanceTimersByTime(1300);
+    expect(capture).toHaveBeenCalledTimes(1);
+
+    // Editing during the floor window: the trailing push waits for the floor.
+    edit();
+    vi.advanceTimersByTime(1000);
+    edit();
+    vi.advanceTimersByTime(2000);
+    expect(capture).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(8000);
+    expect(capture).toHaveBeenCalledTimes(2);
+    expect(capture).toHaveBeenLastCalledWith('participant_edit', { skipIfUnchanged: true });
+  });
+
+  it('still pushes a page change inside the participant edit floor', () => {
+    edit();
+    vi.advanceTimersByTime(1300);
+    expect(capture).toHaveBeenCalledTimes(1);
+
+    roomState.current = {
+      ...buildState(),
+      whiteboard: { currentPage: 2, currentWhiteboardOfficeFileId: 'default' },
+    };
+    for (const subscriber of subscribers) {
+      subscriber();
+    }
+    vi.advanceTimersByTime(4300);
+
+    expect(capture).toHaveBeenCalledTimes(2);
+    expect(capture).toHaveBeenLastCalledWith('page_change', { skipIfUnchanged: true });
   });
 
   it('never pushes while an agent tool is drawing', () => {
@@ -154,7 +190,7 @@ describe('whiteboard vision loop', () => {
     }
     vi.advanceTimersByTime(1300);
 
-    expect(capture).toHaveBeenCalledWith('page_change');
+    expect(capture).toHaveBeenCalledWith('page_change', { skipIfUnchanged: true });
   });
 
   it('stays inert when the room disables vision capture', () => {

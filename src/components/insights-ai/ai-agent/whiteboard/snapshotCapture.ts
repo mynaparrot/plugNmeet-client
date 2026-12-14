@@ -34,7 +34,24 @@ export type WhiteboardSnapshot = {
   page: number;
   scene: WhiteboardScene;
   imageBytes: number;
+  /** `true` when the scene graph matched the last one sent and nothing was pushed. */
+  skipped?: boolean;
+  /** How long ago this exact scene was returned to the model as a tool result. */
+  unchangedSeconds?: number;
   error?: string;
+};
+
+/** Scene graph JSON of the last push, so an unchanged board is not sent twice. */
+let lastPushedSceneJson = '';
+
+/** A scene already handed to the model as a tool result is reused for this long. */
+const TOOL_SNAPSHOT_REUSE_MS = 60_000;
+/** Last scene graph returned to the model as a tool result, and when. */
+let lastToolResultScene: { sceneGraphJson: string; atMs: number } | null = null;
+
+export const resetWhiteboardSnapshotDedupe = () => {
+  lastPushedSceneJson = '';
+  lastToolResultScene = null;
 };
 
 const clampMaxEdge = (value: unknown): number => {
@@ -129,6 +146,13 @@ export type WhiteboardSnapshotOptions = {
   scope?: SceneScope;
   /** `false` keeps a tool call metadata-only; automatic syncs render by default. */
   includeImage?: boolean;
+  /** `true` drops the push when the scene graph is identical to the last one sent. */
+  skipIfUnchanged?: boolean;
+  /**
+   * `true` records the scene as the snapshot the model just received as a tool
+   * result, and drops a repeat of it inside the reuse window instead of pushing.
+   */
+  dedupeToolResult?: boolean;
 };
 
 const aiAgentFeatures = () =>
@@ -156,6 +180,31 @@ export const captureWhiteboardSnapshot = async (
 
   const scope: SceneScope = options.scope === 'viewport' ? 'viewport' : 'full_canvas';
   const scene = buildWhiteboardSceneGraph(elements, fileId, page, viewportOf(api), scope);
+  const sceneGraphJson = JSON.stringify(scene.graph);
+
+  // The model asked for the board and already has this exact snapshot as its
+  // last tool result: a second copy would only spend its context twice.
+  if (options.dedupeToolResult) {
+    const previous = lastToolResultScene;
+    const ageMs = previous ? Date.now() - previous.atMs : Infinity;
+    if (previous && previous.sceneGraphJson === sceneGraphJson && ageMs < TOOL_SNAPSHOT_REUSE_MS) {
+      return {
+        ok: true,
+        reason,
+        fileId,
+        page,
+        scene,
+        imageBytes: 0,
+        unchangedSeconds: Math.max(1, Math.round(ageMs / 1000)),
+      };
+    }
+    lastToolResultScene = { sceneGraphJson, atMs: Date.now() };
+  }
+
+  // The board the model last saw: nothing to say about an unchanged scene.
+  if (options.skipIfUnchanged && sceneGraphJson === lastPushedSceneJson) {
+    return { ok: true, reason, fileId, page, scene, imageBytes: 0, skipped: true };
+  }
 
   // Metadata always travels; pixels only when the room allows them and the
   // caller did not opt out.
@@ -185,7 +234,7 @@ export const captureWhiteboardSnapshot = async (
     reason,
     // The bytes travel in `binMsg`; protojson would inflate them to base64.
     webpImage: new Uint8Array(),
-    sceneGraphJson: JSON.stringify(scene.graph),
+    sceneGraphJson,
     capturedAtMs: String(Date.now()),
     participantElementIds: scene.participantElementIds,
     agentElementIds: scene.agentElementIds,
@@ -198,21 +247,25 @@ export const captureWhiteboardSnapshot = async (
       binMsg: image,
     }),
   );
+  lastPushedSceneJson = sceneGraphJson;
 
   return { ok: true, reason, fileId, page, scene, imageBytes: image.byteLength };
 };
 
-const sceneSummary = (element: SceneGraphElement) => ({
+const sceneSummary = (element: SceneGraphElement, grouped: boolean) => ({
   id: element.id,
   type: element.type,
-  ...(element.group_id ? { group_id: element.group_id } : {}),
-  text: element.text,
+  ...(element.text ? { text: element.text } : {}),
   x: element.x,
   y: element.y,
   width: element.width,
   height: element.height,
-  ...(element.font_size ? { font_size: element.font_size } : {}),
-  ...(element.stroke_color ? { stroke_color: element.stroke_color } : {}),
+  ...(element.text && element.font_size ? { font_size: element.font_size } : {}),
+  // Only a standalone element is named by its colour ("move the red square"):
+  // the parts of an agent group (chart bars, axes, diagram boxes) are pointed
+  // at through the group, so their colours only cost tokens.
+  ...(!grouped && element.stroke_color ? { stroke_color: element.stroke_color } : {}),
+  ...(!grouped && element.background_color ? { background_color: element.background_color } : {}),
   ...(element.words && element.words.length > 0 ? { words: element.words } : {}),
   ...(element.bound ? { bound: element.bound } : {}),
   ...(element.arc ? { arc: element.arc } : {}),
@@ -240,12 +293,26 @@ export const executeWhiteboardCaptureSnapshotTool = async (
     maxEdgePx: args.max_edge_px,
     scope,
     includeImage,
+    dedupeToolResult: true,
   });
   if (!result.ok) {
     return { ok: false, element_count: result.scene.graph.counts.total, error: result.error };
   }
+  if (result.unchangedSeconds !== undefined) {
+    // The model still has this exact snapshot from its previous call.
+    return {
+      ok: true,
+      unchanged: true,
+      note: `Board unchanged since your previous snapshot ${result.unchangedSeconds}s ago; use that snapshot.`,
+    };
+  }
 
   const graph = result.scene.graph;
+  // The parts of an agent group are one block: the model points at the group
+  // through an element id, so the group boxes themselves are not repeated.
+  const groupedElementIds = new Set((graph.groups ?? []).flatMap((group) => group.element_ids));
+  const summarize = (element: SceneGraphElement) =>
+    sceneSummary(element, groupedElementIds.has(element.id));
   return {
     ok: true,
     element_count: graph.counts.total,
@@ -255,14 +322,10 @@ export const executeWhiteboardCaptureSnapshotTool = async (
     page_bounds: graph.page_bounds,
     ...(graph.viewport ? { viewport: graph.viewport } : {}),
     include_image: includeImage && result.imageBytes > 0,
-    // Each group is one block with one anchor: what a placement can point at.
-    groups: graph.groups ?? [],
     participant_elements: graph.elements
       .filter((element) => element.author === 'participant')
-      .map(sceneSummary),
-    agent_elements: graph.elements
-      .filter((element) => element.author === 'agent')
-      .map(sceneSummary),
+      .map(summarize),
+    agent_elements: graph.elements.filter((element) => element.author === 'agent').map(summarize),
     image_bytes: result.imageBytes,
     page: result.page,
     file_id: result.fileId,
