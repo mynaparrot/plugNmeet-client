@@ -559,9 +559,13 @@ export const executeWhiteboardMoveElementsTool = async (
         `Those anchors are not in ${sectionLabel(sectionIndex)}, the section the figure is on; a move stays in the figure's own section. Name two anchors in the same section as the figure.`,
       );
     }
-    const betweenBlockers = blockers.filter(
-      (box) => !sameBox(box, firstBox) && !sameBox(box, secondBox),
-    );
+    const anchorIds = new Set([...anchors.first, ...anchors.second].map((element) => element.id));
+    const betweenBlockers = sceneGroups(board.elements)
+      .filter(
+        (group) =>
+          !group.elements.some((element) => moved.has(element.id) || anchorIds.has(element.id)),
+      )
+      .map((group) => group.box);
     const placement = betweenElementsPlacement(firstBox, secondBox, size, betweenBlockers, section);
     if ('error' in placement) {
       return invalid(placement.error);

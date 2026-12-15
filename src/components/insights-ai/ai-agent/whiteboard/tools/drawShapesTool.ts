@@ -39,6 +39,7 @@ import {
   resolveFigureDelta,
   sameCallAnchorBox,
   sceneBoxes,
+  sceneContainerBoxes,
   sceneGroups,
   toBBox,
   unionBBox,
@@ -952,11 +953,15 @@ export const executeWhiteboardDrawShapesTool = async (
     ...sceneBoxesFor(layout, rawAnchorId),
     ...placedBoxes,
   ];
+  // Only a single container shape, optionally with its bound label, is one a
+  // drawing may overlap on purpose; a union of grouped shapes is not.
+  const containerBoxes = sceneContainerBoxes(board.elements);
   // Shapes this call has already drawn are one figure, so an explicit x/y is
   // only pushed aside by what was on the board before the call.
   const explicitOptions = (layout: LayoutMode, anchorId?: string) => ({
     centered: true,
     explicitBoxes: sceneBoxesFor(layout, anchorId),
+    containerBoxes,
   });
 
   /**
@@ -1004,6 +1009,7 @@ export const executeWhiteboardDrawShapesTool = async (
     sceneBoxesFor('free_space'),
     context.frame,
     figure.map((member) => member.box),
+    containerBoxes,
   );
   if (figureDelta && 'blocked' in figureDelta) {
     return invalid(FIGURE_NO_ROOM);

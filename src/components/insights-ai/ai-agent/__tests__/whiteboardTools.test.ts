@@ -4272,6 +4272,86 @@ describe('whiteboard_draw_shapes', () => {
     expect(lastWritten()[0]).toMatchObject({ x: 400 + 200 + BLOCK_GAP, y: 700 });
   });
 
+  it('does not treat a multi-shape group union as a container for explicit coordinates', async () => {
+    const left = element({
+      id: 'group-left',
+      type: 'rectangle',
+      x: 400,
+      y: 100,
+      width: 200,
+      height: 200,
+      groupIds: ['g1'],
+    });
+    const right = element({
+      id: 'group-right',
+      type: 'rectangle',
+      x: 800,
+      y: 100,
+      width: 200,
+      height: 200,
+      groupIds: ['g1'],
+    });
+    board.scene = [left, right];
+
+    // The centre falls inside the 600x200 group union and over its left member.
+    await executeWhiteboardDrawShapesTool({
+      shapes: [{ type: 'rectangle', x: 550, y: 150, width: 100, height: 100 }],
+    });
+
+    const placed = lastWritten()[0];
+    expect(placed).toMatchObject({ x: 550, y: 348, width: 100, height: 100 });
+    expect(overlaps(placed, left as unknown as FakeElement)).toBe(false);
+    expect(overlaps(placed, right as unknown as FakeElement)).toBe(false);
+  });
+
+  it('still lets an explicit drawing sit inside one genuine container element', async () => {
+    const circle = element({
+      id: 'participant-circle',
+      type: 'ellipse',
+      x: 400,
+      y: 100,
+      width: 400,
+      height: 400,
+    });
+    board.scene = [circle];
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [{ type: 'rectangle', x: 550, y: 250, width: 100, height: 100 }],
+    });
+
+    expect(lastWritten()[0]).toMatchObject({ x: 550, y: 250, width: 100, height: 100 });
+  });
+
+  it('treats a single container shape with its bound label as one container', async () => {
+    board.scene = [
+      element({
+        id: 'participant-card',
+        type: 'rectangle',
+        x: 400,
+        y: 100,
+        width: 400,
+        height: 400,
+        boundElements: [{ type: 'text', id: 'participant-label' }],
+      }),
+      element({
+        id: 'participant-label',
+        type: 'text',
+        x: 590,
+        y: 280,
+        width: 120,
+        height: 40,
+        text: 'Alice',
+        containerId: 'participant-card',
+      }),
+    ];
+
+    await executeWhiteboardDrawShapesTool({
+      shapes: [{ type: 'rectangle', x: 550, y: 250, width: 100, height: 100 }],
+    });
+
+    expect(lastWritten()[0]).toMatchObject({ x: 550, y: 250, width: 100, height: 100 });
+  });
+
   /** The chart of the log regression: a wide mark the new shapes collide with. */
   const chartBox = { x: 20, y: 380, width: 820, height: 120 };
   const chartAt = () => element({ id: 'chart', ...chartBox });
@@ -8905,6 +8985,58 @@ describe('between_elements placement', () => {
     expect(lastWritten()[0]).toMatchObject({ x: 300, y: 350, width: 100, height: 100 });
   });
 
+  it('centres between two different named elements of one connected group', async () => {
+    board.scene = [
+      element({ id: 'alpha', x: 100, y: 100, width: 200, height: 100, groupIds: ['g1'] }),
+      element({ id: 'beta', x: 100, y: 500, width: 200, height: 100, groupIds: ['g1'] }),
+    ];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'rectangle',
+          width: 100,
+          height: 120,
+          layout: 'between_elements',
+          anchor_element_id: 'alpha',
+          second_anchor_element_id: 'beta',
+        },
+      ],
+    });
+
+    expect(result.ok, String(result.error)).toBe(true);
+    expect(lastWritten()).toHaveLength(1);
+    // The 300px gap between the two named members, not their overlapping union.
+    expect(lastWritten()[0]).toMatchObject({ x: 150, y: 290, width: 100, height: 120 });
+  });
+
+  it('refuses a same-group gap that is too small and commits nothing', async () => {
+    board.scene = [
+      element({ id: 'alpha', x: 100, y: 100, width: 200, height: 100, groupIds: ['g1'] }),
+      element({ id: 'beta', x: 100, y: 400, width: 200, height: 100, groupIds: ['g1'] }),
+    ];
+
+    const result = await executeWhiteboardDrawShapesTool({
+      shapes: [
+        {
+          type: 'rectangle',
+          width: 100,
+          height: 120,
+          layout: 'between_elements',
+          anchor_element_id: 'alpha',
+          second_anchor_element_id: 'beta',
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(false);
+    expect(String(result.error)).toContain('200px tall');
+    expect(String(result.error)).toContain('120px tall');
+    expect(String(result.error)).toContain('smaller size');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(agentHistorySize()).toBe(0);
+  });
+
   it('refuses a shape that does not fit the measured gap instead of resizing it', async () => {
     board.scene = stackedAnchors();
 
@@ -9044,13 +9176,13 @@ describe('between_elements placement', () => {
         args: { anchor_element_id: 'token', second_anchor_element_id: 'token' },
       },
       {
-        name: 'both references in one group',
+        name: 'a group id and an element in that group',
         error: 'belong to the same group',
         scene: [
           element({ id: 'token', x: 100, y: 100, width: 200, height: 100, groupIds: ['g1'] }),
           element({ id: 'flow', x: 100, y: 500, width: 200, height: 100, groupIds: ['g1'] }),
         ],
-        args: { anchor_element_id: 'token', second_anchor_element_id: 'flow' },
+        args: { anchor_element_id: 'g1', second_anchor_element_id: 'flow' },
       },
       {
         name: 'overlapping anchors',
@@ -9295,6 +9427,32 @@ describe('between_elements placement', () => {
     const restored = new Map(lastWritten().map((el) => [el.id, el]));
     expect(restored.get('ai_shape')).toMatchObject({ x: 700, y: 100 });
     expect(agentHistorySize()).toBe(0);
+  });
+
+  it('moves a figure into the gap between two named members of one group', async () => {
+    board.scene = [
+      element({ id: 'alpha', x: 100, y: 100, width: 400, height: 100, groupIds: ['g1'] }),
+      element({ id: 'beta', x: 150, y: 500, width: 600, height: 100, groupIds: ['g1'] }),
+      element({
+        id: 'ai_box',
+        x: 700,
+        y: 100,
+        width: 100,
+        height: 60,
+        customData: agentData('b1'),
+      }),
+    ];
+
+    const result = await executeWhiteboardMoveElementsTool({
+      target_element_id: 'ai_box',
+      layout: 'between_elements',
+      anchor_element_id: 'alpha',
+      second_anchor_element_id: 'beta',
+    });
+
+    expect(result.ok, String(result.error)).toBe(true);
+    // Centred in the 300px gap on the 350px x band, ignoring the group union.
+    expect(lastWritten()[0]).toMatchObject({ x: 275, y: 320, width: 100, height: 60 });
   });
 
   it('reports moved=false when the figure already sits in the gap', async () => {

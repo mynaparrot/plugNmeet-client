@@ -31,6 +31,7 @@ import {
   readLayout,
   resolveExplicitOrFreePlacement,
   sceneBoxes,
+  sceneContainerBoxes,
   type Size,
 } from '../layoutEngine';
 
@@ -699,7 +700,7 @@ const resolveSvgPlacement = (
     input.args.y,
     layout,
     anchor,
-    { centered: true },
+    { centered: true, containerBoxes: sceneContainerBoxes(context.elements) },
   );
   return { ...origin, ...fitted };
 };

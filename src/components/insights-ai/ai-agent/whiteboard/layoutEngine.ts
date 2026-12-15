@@ -346,6 +346,33 @@ export const sceneGroups = (elements: readonly ExcalidrawElement[]): SceneGroup[
   });
 };
 
+/**
+ * Boxes of single-shape components and of a container shape with only its bound
+ * label(s): a real container such as a participant's circle or a labelled card.
+ * The box is the shape's own, never a union with its label. A union of several
+ * shapes or unrelated text is never one, so an explicit placement that falls
+ * inside it is still collision-checked.
+ */
+export const sceneContainerBoxes = (elements: readonly ExcalidrawElement[]): BBox[] => {
+  const live = liveElements(elements);
+  const boxes: BBox[] = [];
+  for (const component of connectedComponents(live)) {
+    const members = component.map((index) => live[index]);
+    const shapes = members.filter((element) => element.type !== 'text');
+    if (shapes.length !== 1) {
+      continue;
+    }
+    const shape = shapes[0];
+    const onlyBoundLabels = members.every(
+      (element) => element.type !== 'text' || containerIdOf(element) === shape.id,
+    );
+    if (onlyBoundLabels) {
+      boxes.push(toBBox(shape));
+    }
+  }
+  return boxes;
+};
+
 /** Anchor ids that mean "the group you drew last". */
 const LAST_ANCHOR_IDS: ReadonlySet<string> = new Set(['last', 'latest']);
 
@@ -695,6 +722,13 @@ export type PlacementOptions = {
    * Defaults to `true`.
    */
   allowContainerOverlap?: boolean;
+  /**
+   * Boxes that are one genuine container shape, optionally with its bound
+   * label(s), never a multi-shape group union. Only a placement centred in one
+   * of these may overlap the scene on purpose. Defaults to the collision boxes
+   * for callers that only have boxes.
+   */
+  containerBoxes?: readonly BBox[];
 };
 
 /**
@@ -796,6 +830,7 @@ export const resolveFigureDelta = (
   boxes: readonly BBox[],
   frame: BBox,
   figure: readonly BBox[],
+  containerBoxes: readonly BBox[] = boxes,
 ): { delta: { x: number; y: number } } | { blocked: true } | null => {
   if (figure.length === 0) {
     return null;
@@ -809,8 +844,10 @@ export const resolveFigureDelta = (
   if (!insidePages(union)) {
     return null;
   }
-  // A figure drawn inside a bigger element belongs there on purpose.
-  if (boxes.some((box) => figure.every((member) => isInsideContainer(box, member, member)))) {
+  // A figure drawn inside a bigger single container shape belongs there on purpose.
+  if (
+    containerBoxes.some((box) => figure.every((member) => isInsideContainer(box, member, member)))
+  ) {
     return null;
   }
 
@@ -856,7 +893,11 @@ export const resolveExplicitOrFreePlacement = (
   if (Number.isFinite(x) && Number.isFinite(y) && inFrameNeighbourhood(frame, x, y)) {
     const topLeft = { x: round(x), y: round(y) };
     const containerOverlapAllowed = options.allowContainerOverlap !== false;
-    if (containerOverlapAllowed && boxes.some((box) => isInsideContainer(box, size, topLeft))) {
+    const containerBoxes = options.containerBoxes ?? boxes;
+    if (
+      containerOverlapAllowed &&
+      containerBoxes.some((box) => isInsideContainer(box, size, topLeft))
+    ) {
       return clampToA4Bounds(topLeft, size, frame);
     }
     const collisions = options.explicitBoxes ?? boxes;
@@ -931,8 +972,10 @@ export type BetweenAnchors = { first: ExcalidrawElement[]; second: ExcalidrawEle
 
 /**
  * Resolves both anchors of a between placement against the live scene. Both ids
- * are explicit and mean whole connected groups, so the gap that is measured is
- * the gap between two blocks, never the hollow space inside one of them.
+ * are explicit and normally mean whole connected groups, so the gap that is
+ * measured is the gap between two blocks, never the hollow space inside one of
+ * them. Two different named elements in one group are measured with their own
+ * boxes, so a real gap between group members can still be used.
  */
 export const resolveBetweenAnchors = (
   elements: readonly ExcalidrawElement[],
@@ -972,6 +1015,11 @@ export const resolveBetweenAnchors = (
   }
   const firstIds = new Set(first.map((element) => element.id));
   if (second.some((element) => firstIds.has(element.id))) {
+    const namedFirst = first.find((element) => element.id === firstId);
+    const namedSecond = second.find((element) => element.id === secondId);
+    if (namedFirst && namedSecond && namedFirst.id !== namedSecond.id) {
+      return { first: [namedFirst], second: [namedSecond] };
+    }
     return {
       error:
         'anchor_element_id and second_anchor_element_id belong to the same group, so there is no gap between them; name elements from two different groups.',

@@ -25,6 +25,7 @@ import {
   readLayout,
   resolveExplicitOrFreePlacement,
   sceneBoxes,
+  sceneContainerBoxes,
   toBBox,
   unionBBox,
   type BBox,
@@ -498,7 +499,7 @@ const buildFlowchart = async (
     rawY,
     layout,
     anchor,
-    { centered: true },
+    { centered: true, containerBoxes: sceneContainerBoxes(board.elements) },
   );
 
   // Position every node first: the arrows need both centres. Every rank is
@@ -640,7 +641,7 @@ export const executeWhiteboardDrawDiagramTool = async (
       args.y,
       layout,
       anchor,
-      { centered: true },
+      { centered: true, containerBoxes: sceneContainerBoxes(board.elements) },
     );
     const positioned = positionDiagram(native.elements, effectiveScale, origin);
 

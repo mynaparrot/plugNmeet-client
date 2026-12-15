@@ -33,6 +33,7 @@ import {
   readLayout,
   resolveExplicitOrFreePlacement,
   sceneBoxes,
+  sceneContainerBoxes,
   type BBox,
   type Size,
 } from '../layoutEngine';
@@ -566,7 +567,7 @@ export const executeWhiteboardDrawGraphTool = async (
     args.y,
     layout,
     anchor,
-    { centered: true },
+    { centered: true, containerBoxes: sceneContainerBoxes(board.elements) },
   );
 
   const skeletons = graphSkeletons(
