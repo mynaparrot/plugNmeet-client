@@ -4,6 +4,7 @@ import type { DefaultReactSuggestionItem } from '@blocknote/react';
 
 import { AiIconSVG } from '../../../assets/Icons/AiIconSVG';
 import i18n from '../../../helpers/i18n';
+import { parseMarkdownWithUnderline } from './externalWrite';
 import { executeNotepadAI } from './notepadAI';
 
 export interface INotepadAISelection {
@@ -113,21 +114,34 @@ export const runNotepadAI = async (
 
     let streamedText = '';
     let renderedBlocks: Block<any, any, any>[] = [];
+
+    // Parses the whole text written so far, so a chunk that ended inside a
+    // fence, a tag or an escape is replaced by its resolved form.
+    const renderPlaceholder = (markdown: string): boolean => {
+      if (!placeholderBlock) {
+        return false;
+      }
+      const blocks = parseMarkdownWithUnderline(editor, markdown);
+      if (blocks.length === 0) {
+        return false;
+      }
+      const targetIds =
+        renderedBlocks.length > 0 ? renderedBlocks.map((b) => b.id) : [placeholderBlock.id];
+      renderedBlocks = editor.replaceBlocks(targetIds, blocks).insertedBlocks;
+      return true;
+    };
+
     const fullText = await executeNotepadAI(prompt, (chunk) => {
       streamedText += chunk;
-      if (placeholderBlock) {
-        const blocks = editor.tryParseMarkdownToBlocks(streamedText);
-        if (blocks.length === 0) {
-          return;
-        }
-        const targetIds =
-          renderedBlocks.length > 0 ? renderedBlocks.map((b) => b.id) : [placeholderBlock.id];
-        renderedBlocks = editor.replaceBlocks(targetIds, blocks).insertedBlocks;
+      if (renderPlaceholder(streamedText)) {
         scrollToBottom?.();
       }
     });
 
     if (placeholderBlock) {
+      // The finished text is rendered once more, so anything the last chunk did
+      // not carry to completion cannot stay on screen.
+      renderPlaceholder(fullText);
       if (renderedBlocks.length > 0) {
         editor.setTextCursorPosition(renderedBlocks[renderedBlocks.length - 1], 'end');
         editor.focus();
@@ -136,7 +150,7 @@ export const runNotepadAI = async (
         editor.replaceBlocks([placeholderBlock.id], []);
       }
     } else {
-      const blocks = editor.tryParseMarkdownToBlocks(fullText);
+      const blocks = parseMarkdownWithUnderline(editor, fullText);
       if (action === 'continue-writing') {
         const insertedBlocks = editor.insertBlocks(blocks, cursorBlock, 'after');
         const insertedBlock = insertedBlocks[insertedBlocks.length - 1];

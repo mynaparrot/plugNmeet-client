@@ -1,11 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
+import { toast } from 'react-toastify';
 import type { Block, BlockNoteEditor } from '@blocknote/core';
 
 import {
   createExternalWriteApplier,
   createNotepadContentReader,
+  normalizeAgentMarkdown,
   parseMarkdownWithUnderline,
 } from '../helpers/externalWrite';
+import { executeNotepadAI } from '../helpers/notepadAI';
+import { runNotepadAI } from '../helpers/notepadAIActions';
+
+vi.mock('react-toastify', () => ({
+  toast: { loading: vi.fn(() => 'toast-id'), update: vi.fn() },
+}));
+vi.mock('../../../helpers/i18n', () => ({ default: { t: (key: string) => key } }));
+vi.mock('../../assets/Icons/AiIconSVG', () => ({ AiIconSVG: () => null }));
+vi.mock('../helpers/notepadAI', () => ({ executeNotepadAI: vi.fn() }));
 
 /*
  * The applier reports which blocks an external write produced, and the reader
@@ -39,11 +50,33 @@ const headingBlock = (id: string, text: string, level = 2): StubBlock => ({
 
 const headingLevelOf = (block: Block) => (block.props as { level?: number }).level;
 
-const plainText = (blocks: StubBlock[]) =>
-  blocks.map((block) => block.content.map((item) => item.text).join('')).join('\n');
+const blockTextOf = (block: { content?: unknown }): string => {
+  const content = block.content;
+  if (typeof content === 'string') {
+    return content;
+  }
+  return Array.isArray(content)
+    ? content.map((item) => (item as { text?: string }).text ?? '').join('')
+    : '';
+};
+
+const plainText = (blocks: StubBlock[]) => blocks.map(blockTextOf).join('\n');
 
 const makeEditor = (document: StubBlock[]) => {
   let seq = 0;
+  const nextId = () => {
+    seq += 1;
+    return `new-${seq}`;
+  };
+  // BlockNote hands back real blocks for whatever was inserted, including a
+  // bare `{type, content}` placeholder.
+  const asStubBlock = (block: StubBlock): StubBlock => ({
+    type: block.type,
+    props: block.props ?? {},
+    children: block.children ?? [],
+    id: block.id || nextId(),
+    content: Array.isArray(block.content) ? block.content : [{ type: 'text', text: '' }],
+  });
   const editor = {
     document,
     tryParseMarkdownToBlocks: vi.fn((markdown: string) =>
@@ -52,10 +85,9 @@ const makeEditor = (document: StubBlock[]) => {
         .filter((line) => line.trim())
         .map((line) => {
           const headingMatch = /^(#{1,6})\s+(.*)$/.exec(line.trim());
-          seq += 1;
           return headingMatch
-            ? headingBlock(`new-${seq}`, headingMatch[2], headingMatch[1].length)
-            : textBlock(`new-${seq}`, line.trim());
+            ? headingBlock(nextId(), headingMatch[2], headingMatch[1].length)
+            : textBlock(nextId(), line.trim());
         }),
     ),
     replaceBlocks: vi.fn((removed: (StubBlock | string)[], inserted: StubBlock[]) => {
@@ -66,8 +98,9 @@ const makeEditor = (document: StubBlock[]) => {
       const at = editor.document.findIndex((block) => removedIds.has(block.id));
       const rest = editor.document.filter((block) => !removedIds.has(block.id));
       const index = at < 0 ? rest.length : at;
-      editor.document = [...rest.slice(0, index), ...inserted, ...rest.slice(index)];
-      return { insertedBlocks: inserted };
+      const insertedBlocks = inserted.map((block) => asStubBlock(block));
+      editor.document = [...rest.slice(0, index), ...insertedBlocks, ...rest.slice(index)];
+      return { insertedBlocks };
     }),
     insertBlocks: vi.fn((blocks: StubBlock[], reference: StubBlock) => {
       const index = editor.document.indexOf(reference);
@@ -77,6 +110,9 @@ const makeEditor = (document: StubBlock[]) => {
         ...editor.document.slice(index + 1),
       ];
     }),
+    getTextCursorPosition: vi.fn(() => ({ block: editor.document[0] })),
+    setTextCursorPosition: vi.fn(),
+    focus: vi.fn(),
     blocksToMarkdownLossy: vi.fn((blocks?: StubBlock[]) => plainText(blocks ?? editor.document)),
   };
   return editor;
@@ -257,6 +293,161 @@ describe('parseMarkdownWithUnderline', () => {
     const blocks = parseMarkdownWithUnderline(asEditor(editor), 'x');
 
     expect(headingLevelOf(blocks[0].children[0])).toBe(2);
+  });
+
+  it('parses normalized agent markdown instead of the raw text', () => {
+    const editor = makeEditor([]);
+
+    const blocks = parseMarkdownWithUnderline(asEditor(editor), 'Hello\\nworld');
+
+    expect(editor.tryParseMarkdownToBlocks).toHaveBeenCalledWith('Hello\nworld');
+    expect(blocks).toHaveLength(2);
+  });
+
+  it('leaves <u> inside code runs and code blocks alone', () => {
+    const editor = makeEditor([]);
+    editor.tryParseMarkdownToBlocks = vi.fn(() => [
+      {
+        ...textBlock('new-1', ''),
+        content: [{ type: 'text', text: '<u>kept</u>', styles: { code: true } }],
+      },
+      { ...textBlock('new-2', ''), type: 'codeBlock' },
+    ]) as never;
+
+    const blocks = parseMarkdownWithUnderline(asEditor(editor), 'x');
+
+    expect(blocks[0].content).toEqual([
+      { type: 'text', text: '<u>kept</u>', styles: { code: true } },
+    ]);
+    expect(blocks[1].content).toEqual([{ type: 'text', text: '' }]);
+  });
+});
+
+describe('normalizeAgentMarkdown', () => {
+  const fence = (...lines: string[]) => lines.join('\n');
+
+  it('turns literal \\n escapes into real newlines in prose', () => {
+    expect(normalizeAgentMarkdown('Hello\\nworld')).toBe('Hello\nworld');
+    expect(normalizeAgentMarkdown('Hello\\nWorld')).toBe('Hello\nWorld');
+    expect(normalizeAgentMarkdown('one\\n\\ntwo')).toBe('one\n\ntwo');
+  });
+
+  it('keeps LaTeX commands that start with \\n', () => {
+    expect(normalizeAgentMarkdown('$\\nu$ and $\\neq$')).toBe('$\\nu$ and $\\neq$');
+    expect(normalizeAgentMarkdown('$\\nu$ then\\nnext line')).toBe('$\\nu$ then\nnext line');
+  });
+
+  it('does not touch a trailing backslash', () => {
+    expect(normalizeAgentMarkdown('Hello\\')).toBe('Hello\\');
+  });
+
+  it('passes fenced and inline code through untouched', () => {
+    const fenced = fence('```ts', 'const a = "Hello\\nworld"; // <b>x</b>', '```');
+    const inline = 'use `<b>x</b>` and `Hello\\nworld` here';
+
+    expect(normalizeAgentMarkdown(fenced)).toBe(fenced);
+    expect(normalizeAgentMarkdown(inline)).toBe(inline);
+  });
+
+  it('converts the simple supported HTML tags', () => {
+    expect(normalizeAgentMarkdown('one<br>two<br/>three<BR />four')).toBe('one\ntwo\nthree\nfour');
+    expect(normalizeAgentMarkdown('a <strong>bold</strong> b <b>also</b>')).toBe(
+      'a **bold** b **also**',
+    );
+    expect(normalizeAgentMarkdown('a <EM>soft</EM> b <i>it</i>')).toBe('a *soft* b *it*');
+    expect(normalizeAgentMarkdown('use <code>npm i</code> now')).toBe('use `npm i` now');
+    expect(normalizeAgentMarkdown('<ul><li>one</li><li>two</li></ul>')).toBe('- one\n- two');
+    expect(normalizeAgentMarkdown('<ol><li>one</li><li>two</li></ol>')).toBe('1. one\n2. two');
+    expect(normalizeAgentMarkdown('<li>loose</li>')).toBe('- loose');
+    expect(normalizeAgentMarkdown('<p>first</p><p>second</p>')).toBe('first\n\nsecond');
+  });
+
+  it('unwraps any other complete tag and keeps its text', () => {
+    expect(normalizeAgentMarkdown('a <span class="x">kept</span> b')).toBe('a kept b');
+    expect(normalizeAgentMarkdown('<a href="https://example.com">link</a>')).toBe('link');
+    expect(normalizeAgentMarkdown('<script>alert(1)</script>')).toBe('alert(1)');
+  });
+
+  it('keeps <u> as a canonical tag for the underline pass', () => {
+    expect(normalizeAgentMarkdown('I <U class="x">went</U> home')).toBe('I <u>went</u> home');
+  });
+
+  it('leaves comparison text with a bare less-than alone', () => {
+    expect(normalizeAgentMarkdown('1 < 2 and 3 > 2')).toBe('1 < 2 and 3 > 2');
+    expect(normalizeAgentMarkdown('if a < b then')).toBe('if a < b then');
+  });
+
+  it('is idempotent', () => {
+    const samples = [
+      'Hello\\nworld',
+      fence('```ts', 'const a = "<b>\\n</b>";', '```'),
+      '`<b>code</b>` and \\n text',
+      '<p>first</p><p>second</p>',
+      '<ul><li>one</li><li>two</li></ul>',
+      'a <span>kept</span> and <b>bold</b>',
+      '1 < 2 and 3 > 2',
+    ];
+
+    for (const sample of samples) {
+      const once = normalizeAgentMarkdown(sample);
+      expect(normalizeAgentMarkdown(once)).toBe(once);
+    }
+  });
+
+  it('resolves split escapes and tags as chunks accumulate', () => {
+    const chunks = ['Hello\\', 'nworld <stro', 'ng>bold</strong>'];
+    let accumulated = '';
+    const renders = chunks.map((chunk) => {
+      accumulated += chunk;
+      return normalizeAgentMarkdown(accumulated);
+    });
+
+    // The half-written tag never renders; the next chunk resolves it.
+    expect(renders).toEqual(['Hello\\', 'Hello\nworld ', 'Hello\nworld **bold**']);
+  });
+
+  it('keeps a fence open until its closing fence arrives', () => {
+    const chunks = ['```js', '\nconst a = "x\\ny";', '\n```', ' and <b>y</b>'];
+    let accumulated = '';
+    const renders = chunks.map((chunk) => {
+      accumulated += chunk;
+      return normalizeAgentMarkdown(accumulated);
+    });
+
+    expect(renders[0]).toBe('```js');
+    expect(renders[1]).toBe('```js\nconst a = "x\\ny";');
+    expect(renders[2]).toBe('```js\nconst a = "x\\ny";\n```');
+    expect(renders[3]).toBe('```js\nconst a = "x\\ny";\n``` and **y**');
+  });
+});
+
+describe('runNotepadAI', () => {
+  it('renders the finished text once more after the stream ends', async () => {
+    const source = textBlock('src-1', 'source');
+    const editor = makeEditor([source]);
+    vi.mocked(executeNotepadAI).mockImplementation(async (_prompt, onChunk) => {
+      // The last chunk stops mid-tag; only the final text closes it.
+      onChunk?.('Hello\\');
+      onChunk?.('nworld <b>bold');
+      return 'Hello\\nworld <b>bold</b>';
+    });
+
+    await runNotepadAI(asEditor(editor), 'summarize', undefined, undefined, {
+      text: 'source',
+      blocks: [source as unknown as Block],
+      cursorBlock: source as unknown as Block,
+    });
+
+    expect(editor.document.map(blockTextOf)).toEqual(['Hello', 'world **bold**']);
+    // The placeholder ids handed to replaceBlocks come from insertedBlocks.
+    expect(editor.setTextCursorPosition).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'new-6' }),
+      'end',
+    );
+    expect(toast.update).toHaveBeenLastCalledWith(
+      'toast-id',
+      expect.objectContaining({ type: 'success' }),
+    );
   });
 });
 
