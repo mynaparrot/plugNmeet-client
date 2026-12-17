@@ -10,6 +10,11 @@ vi.hoisted(() => {
   });
 });
 vi.mock('../../i18n', () => ({ default: { exists: () => false, t: (key: string) => key } }));
+// helpers/utils reaches the AI-agent notepad tool, which imports the diagram
+// renderer; Mermaid cannot load in the node test env.
+vi.mock('@blocknote/diagram-block', () => ({
+  renderDiagramToSVG: async () => ({ svg: '', error: null }),
+}));
 
 import { findTranslationKey } from '../../utils';
 

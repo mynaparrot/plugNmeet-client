@@ -21,6 +21,7 @@ import { filterSuggestionItems } from '@blocknote/core/extensions';
 
 import '@blocknote/core/fonts/inter.css';
 import '@blocknote/mantine/style.css';
+import '@blocknote/math-block/style.css';
 import './notepad.css';
 
 import { useTranslation } from 'react-i18next';
@@ -32,7 +33,12 @@ import NotepadAIToolbarButton from './helpers/NotepadAIToolbarButton';
 import NotepadAIMenu from './helpers/NotepadAIMenu';
 import NotepadAIDisabledNotice from './helpers/NotepadAIDisabledNotice';
 import { getNotepadAISlashMenuItems, INotepadAISelection } from './helpers/notepadAIActions';
-import { getBlockNoteDictionary, getContrastTextColor, getUserColor } from './helpers/utils';
+import {
+  getBlockNoteDictionary,
+  getContrastTextColor,
+  getUserColor,
+  notepadSchema,
+} from './helpers/utils';
 
 export interface NotepadEditorHandle {
   exportMarkdown: () => void;
@@ -40,16 +46,55 @@ export interface NotepadEditorHandle {
   getExportHTML: () => string;
 }
 
+// Only Mermaid's own drawing: the placeholder icons inside the same block are
+// sized by their own CSS.
+const DIAGRAM_SVG_SELECTOR =
+  ".bn-block-content[data-content-type='diagram'] .bn-preview-container > div > svg";
+
+/**
+ * Mermaid's SVG fills its container, which shrinks a wide diagram until its
+ * labels are unreadable. Giving it the viewBox width as `min-width` keeps it at
+ * its natural scale; the preview block scrolls locally instead (see notepad.css).
+ * A container resize needs no work: `min-width` and the SVG's own `max-width`
+ * already resolve to `max(available width, natural width)`.
+ */
+const applyNaturalDiagramWidths = (root: ParentNode) => {
+  root.querySelectorAll<SVGSVGElement>(DIAGRAM_SVG_SELECTOR).forEach((svg) => {
+    const naturalWidth = svg.viewBox.baseVal.width;
+    if (naturalWidth <= 0) {
+      return;
+    }
+    const minWidth = `${naturalWidth}px`;
+    if (svg.style.minWidth !== minWidth) {
+      svg.style.minWidth = minWidth;
+    }
+  });
+};
+
+/**
+ * The central workspace fits diagrams to its width, so the inline width the
+ * side panel and floating card need has to be dropped there — a layout switch
+ * keeps the mounted SVGs, and an inline `min-width` beats the central CSS.
+ */
+const clearNaturalDiagramWidths = (root: ParentNode) => {
+  root.querySelectorAll<SVGSVGElement>(DIAGRAM_SVG_SELECTOR).forEach((svg) => {
+    if (svg.style.minWidth) {
+      svg.style.minWidth = '';
+    }
+  });
+};
+
 interface INotepadEditorProps {
   snapshot: NotepadSnapshot;
   userId?: string;
   userName?: string;
   editable: boolean;
   theme: 'light' | 'dark';
+  isCentral: boolean;
 }
 
 const NotepadEditor = forwardRef<NotepadEditorHandle, INotepadEditorProps>(
-  ({ snapshot, userId, userName, editable, theme }, ref) => {
+  ({ snapshot, userId, userName, editable, theme, isCentral }, ref) => {
     const aiTextChatFeatures = useAppSelector(
       (state) =>
         state.session.currentRoom.metadata?.roomFeatures?.insightsFeatures?.aiFeatures
@@ -81,6 +126,7 @@ const NotepadEditor = forwardRef<NotepadEditorHandle, INotepadEditorProps>(
 
     const editor = useCreateBlockNote(
       {
+        schema: notepadSchema,
         dictionary,
         ...withCollaboration({
           collaboration: {
@@ -154,6 +200,27 @@ const NotepadEditor = forwardRef<NotepadEditorHandle, INotepadEditorProps>(
         }
       });
     }, []);
+
+    // Mermaid renders asynchronously and replaces the SVG when the source
+    // changes, so each diagram is sized as it appears. Only new nodes are
+    // watched: the width is written as an inline style, which cannot retrigger it.
+    // The central workspace scales diagrams to fit instead (see notepad.css).
+    useEffect(() => {
+      const root = scrollContainerRef.current;
+      if (!root) {
+        return undefined;
+      }
+
+      if (isCentral) {
+        clearNaturalDiagramWidths(root);
+        return undefined;
+      }
+
+      applyNaturalDiagramWidths(root);
+      const observer = new MutationObserver(() => applyNaturalDiagramWidths(root));
+      observer.observe(root, { childList: true, subtree: true });
+      return () => observer.disconnect();
+    }, [isCentral]);
 
     // Acts on the selected text, or on the block the cursor sits in when
     // nothing is selected (see `runNotepadAI`).

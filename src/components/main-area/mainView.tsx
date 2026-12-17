@@ -20,6 +20,8 @@ interface IMainViewProps {
   isActiveDisplayExternalLink: boolean;
   hasScreenShareSubscribers: boolean;
   hasVideoSubscribers: boolean;
+  isCentralNotepadVisible: boolean;
+  centralNotepadElm: React.ReactNode;
 }
 
 const MainView = ({
@@ -29,12 +31,15 @@ const MainView = ({
   isActiveDisplayExternalLink,
   hasScreenShareSubscribers,
   hasVideoSubscribers,
+  isCentralNotepadVisible,
+  centralNotepadElm,
 }: IMainViewProps) => {
   const { showVerticalVideoView, showVideoElms, pinCamUserId } = useVideoLayout({
     hasScreenShareSubscribers,
     isActiveWhiteboard,
     isActiveExternalMediaPlayer,
     isActiveDisplayExternalLink,
+    isActiveCentralNotepad: isCentralNotepadVisible,
     hasVideoSubscribers,
   });
 
@@ -74,6 +79,7 @@ const MainView = ({
         {translationTranscriptionElm}
         {externalMediaPlayerElm}
         {displayExternalLinkElm}
+        {centralNotepadElm}
       </LayoutWrapper>
       <AudioElements />
     </>

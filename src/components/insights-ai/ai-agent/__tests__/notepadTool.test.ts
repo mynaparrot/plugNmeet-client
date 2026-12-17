@@ -13,6 +13,13 @@ const hoisted = vi.hoisted(() => ({
   pushScene: vi.fn(() => true),
   beginTool: vi.fn(),
   endTool: vi.fn(),
+  renderDiagram: vi.fn(
+    async (): Promise<
+      { image: { data: string; width: number; height: number } } | { error: string }
+    > => ({
+      image: { data: '', width: 1, height: 1 },
+    }),
+  ),
   controller: {
     sync: vi.fn(async () => undefined),
     isReadyForExternalWrite: vi.fn(() => true),
@@ -22,19 +29,49 @@ const hoisted = vi.hoisted(() => ({
   },
 }));
 
-const { roomState, dispatch, controller, pushScene, beginTool, endTool } = hoisted;
+const { roomState, dispatch, controller, pushScene, beginTool, endTool, renderDiagram } = hoisted;
 
 type NotepadFeatures = { isAllow: boolean; isActive: boolean };
 
-const setNotepadFeatures = (features: NotepadFeatures, activity?: Record<string, unknown>) => {
+const setNotepadFeatures = (
+  features: NotepadFeatures,
+  activity?: Record<string, unknown>,
+  roomMetadata?: Record<string, unknown>,
+) => {
+  const roomFeatures = (roomMetadata?.roomFeatures ?? {}) as Record<string, unknown>;
   roomState.current = {
     session: {
       currentRoom: {
-        metadata: { roomFeatures: { sharedNotePadFeatures: features } },
+        metadata: {
+          // The agent locked the pad before dispatching: the delegate's own
+          // client sees the lock on the room default and on its user.
+          defaultLockSettings: { lockSharedNotepad: true },
+          ...roomMetadata,
+          roomFeatures: { ...roomFeatures, sharedNotePadFeatures: features },
+        },
       },
     },
+    participants: { ids: [], entities: {} },
     ...(activity ? { bottomIconsActivity: activity } : {}),
   };
+};
+
+/** Flips the room default pad lock, as the lock broadcast does. */
+const setNotepadLock = (locked: boolean) => {
+  const state = roomState.current as {
+    session: {
+      currentRoom: { metadata: { defaultLockSettings: { lockSharedNotepad: boolean } } };
+    };
+  };
+  state.session.currentRoom.metadata.defaultLockSettings.lockSharedNotepad = locked;
+};
+
+const centralWorkspaceMetadata = {
+  isBreakoutRoom: true,
+  roomFeatures: {
+    whiteboardFeatures: { isAllow: false },
+    insightsFeatures: { aiAgentFeatures: { isAllow: true } },
+  },
 };
 
 const features = (): NotepadFeatures =>
@@ -71,6 +108,12 @@ vi.mock('../../../../store', () => ({
   store: { getState: () => hoisted.roomState.current, dispatch: hoisted.dispatch },
 }));
 
+// Mermaid needs a browser to render; the tool only asks it whether the source
+// parses, so the diagram renderer is stubbed.
+vi.mock('@blocknote/diagram-block', () => ({
+  renderDiagramToSVG: hoisted.renderDiagram,
+}));
+
 vi.mock('../../../../store/slices/bottomIconsActivitySlice', () => ({
   updateIsActiveSharedNotePad: (payload: boolean) => ({ type: 'notepad-active', payload }),
   setActiveSidePanel: (payload: string) => ({ type: 'side-panel', payload }),
@@ -90,6 +133,7 @@ import { executeNotepadReadTool, executeNotepadWriteTool } from '../shared-notep
 
 beforeEach(() => {
   vi.clearAllMocks();
+  renderDiagram.mockResolvedValue({ image: { data: '', width: 1, height: 1 } });
   controller.isReadyForExternalWrite.mockReturnValue(true);
   controller.isReadyForExternalRead.mockReturnValue(true);
   controller.applyExternalWrite.mockReturnValue({ ok: true, length: 12 });
@@ -135,6 +179,49 @@ describe('notepad_write', () => {
     vi.useRealTimers();
   });
 
+  it('waits for the notepad lock before writing', async () => {
+    vi.useFakeTimers();
+    setNotepadFeatures({ isAllow: true, isActive: true }, undefined, {
+      defaultLockSettings: { lockSharedNotepad: false },
+    });
+
+    const pending = executeNotepadWriteTool({ mode: 'append', markdown: '# Notes' });
+    await vi.advanceTimersByTimeAsync(200);
+    // The lock broadcast from the server has not reached this client yet.
+    expect(controller.applyExternalWrite).not.toHaveBeenCalled();
+
+    setNotepadLock(true);
+    await vi.advanceTimersByTimeAsync(200);
+    const res = await pending;
+
+    expect(controller.applyExternalWrite).toHaveBeenCalledWith(
+      'append',
+      '# Notes',
+      undefined,
+      undefined,
+    );
+    expect(res).toMatchObject({ ok: true, length: 12, mode: 'append' });
+    vi.useRealTimers();
+  });
+
+  it('refuses to write while the notepad lock never confirms', async () => {
+    vi.useFakeTimers();
+    setNotepadFeatures({ isAllow: true, isActive: true }, undefined, {
+      defaultLockSettings: { lockSharedNotepad: false },
+    });
+
+    const pending = executeNotepadWriteTool({ mode: 'append', markdown: '# Notes' });
+    await vi.advanceTimersByTimeAsync(3500);
+    const res = await pending;
+    vi.useRealTimers();
+
+    expect(res).toMatchObject({ ok: false });
+    expect(String(res.error)).toContain('not locked');
+    expect(String(res.error)).toContain('retry the same tool');
+    expect(controller.applyExternalWrite).not.toHaveBeenCalled();
+    expect(beginTool).not.toHaveBeenCalled();
+  });
+
   it('defaults mode to append when the model omits it', async () => {
     setNotepadFeatures({ isAllow: true, isActive: true });
 
@@ -175,6 +262,31 @@ describe('notepad_write', () => {
     await executeNotepadWriteTool({ mode: 'append', markdown: '# Notes' });
 
     expect(dispatch).not.toHaveBeenCalledWith({ type: 'side-panel', payload: 'SHARED_NOTEPAD' });
+  });
+
+  it('does not take the side-panel slot when the central notepad workspace opens', async () => {
+    setNotepadFeatures(
+      { isAllow: true, isActive: true },
+      { isSharedNotepadDocked: false, activeSidePanel: 'CHAT' },
+      centralWorkspaceMetadata,
+    );
+
+    await executeNotepadWriteTool({ mode: 'append', markdown: '# Notes' });
+
+    expect(dispatch).toHaveBeenCalledWith({ type: 'notepad-active', payload: true });
+    expect(dispatch).not.toHaveBeenCalledWith({ type: 'side-panel', payload: 'SHARED_NOTEPAD' });
+  });
+
+  it('reopens a manually chosen side panel inside the notepad-only AI workspace', async () => {
+    setNotepadFeatures(
+      { isAllow: true, isActive: true },
+      { isSharedNotepadDocked: true, activeSidePanel: 'PARTICIPANTS' },
+      centralWorkspaceMetadata,
+    );
+
+    await executeNotepadWriteTool({ mode: 'append', markdown: '# Notes' });
+
+    expect(dispatch).toHaveBeenCalledWith({ type: 'side-panel', payload: 'SHARED_NOTEPAD' });
   });
 
   it('waits for the lazily mounted editor to register its applier', async () => {
@@ -231,6 +343,62 @@ describe('notepad_write', () => {
       error: 'block_id is required when mode is replace_block.',
     });
     expect(controller.applyExternalWrite).not.toHaveBeenCalled();
+  });
+
+  it('refuses a diagram Mermaid cannot parse and never touches the notepad', async () => {
+    setNotepadFeatures({ isAllow: true, isActive: true });
+    renderDiagram.mockResolvedValue({ error: 'Parse error on line 2' });
+
+    const res = await executeNotepadWriteTool({
+      mode: 'append',
+      markdown: '# Chart\n\n```mermaid\nxychart-beta\n  y-axis "y" [0, 1, 4]\n```',
+    });
+
+    expect(res).toMatchObject({ ok: false, length: 0, mode: 'append' });
+    expect(String(res.error)).toContain(
+      'Mermaid parse error in the diagram: Parse error on line 2',
+    );
+    expect(String(res.error)).toContain('call notepad_write again');
+    expect(renderDiagram).toHaveBeenCalledWith('xychart-beta\n  y-axis "y" [0, 1, 4]');
+    // The pad is neither opened nor written when the source does not parse.
+    expect(controller.sync).not.toHaveBeenCalled();
+    expect(controller.applyExternalWrite).not.toHaveBeenCalled();
+    expect(beginTool).not.toHaveBeenCalled();
+  });
+
+  it('writes a diagram Mermaid parses like any other markdown', async () => {
+    setNotepadFeatures({ isAllow: true, isActive: true });
+    const markdown = '```mermaid\ngraph TD\n  A --> B\n```';
+
+    const res = await executeNotepadWriteTool({ mode: 'append', markdown });
+
+    expect(renderDiagram).toHaveBeenCalledWith('graph TD\n  A --> B');
+    expect(controller.applyExternalWrite).toHaveBeenCalledWith(
+      'append',
+      markdown,
+      undefined,
+      undefined,
+    );
+    expect(res).toMatchObject({ ok: true, length: 12, mode: 'append' });
+  });
+
+  it('does not validate markdown without a mermaid fence', async () => {
+    setNotepadFeatures({ isAllow: true, isActive: true });
+
+    const res = await executeNotepadWriteTool({ mode: 'append', markdown: '# Notes\n\n- item' });
+
+    expect(renderDiagram).not.toHaveBeenCalled();
+    expect(res).toMatchObject({ ok: true, length: 12, mode: 'append' });
+  });
+
+  it('ignores a mermaid fence inside another code block', async () => {
+    setNotepadFeatures({ isAllow: true, isActive: true });
+    const markdown = ['````markdown', '```mermaid', 'xychart-beta', '```', '````'].join('\n');
+
+    const res = await executeNotepadWriteTool({ mode: 'append', markdown });
+
+    expect(renderDiagram).not.toHaveBeenCalled();
+    expect(res).toMatchObject({ ok: true, length: 12 });
   });
 
   it('fails instead of writing into an editor that never opened', async () => {
@@ -324,6 +492,18 @@ describe('notepad_read', () => {
     expect(dispatch).not.toHaveBeenCalled();
     expect(pushScene).not.toHaveBeenCalled();
     vi.useRealTimers();
+  });
+
+  it('reads without waiting for the notepad lock', async () => {
+    setNotepadFeatures({ isAllow: true, isActive: true }, undefined, {
+      defaultLockSettings: { lockSharedNotepad: false },
+    });
+    controller.readContent.mockReturnValue(snapshot);
+
+    const res = await executeNotepadReadTool({});
+
+    expect(res).toMatchObject({ ok: true, markdown: '# Notes', participant_count: 1 });
+    expect(String(res.error ?? '')).not.toContain('not locked');
   });
 
   it('returns the blocks split by author without opening the pad', async () => {

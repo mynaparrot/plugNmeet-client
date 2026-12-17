@@ -1,4 +1,5 @@
-import { COLORS_DEFAULT } from '@blocknote/core';
+import { COLORS_DEFAULT, exportImageToDataURL } from '@blocknote/core';
+import { renderDiagramToImage } from '@blocknote/diagram-block';
 
 import { UNKNOWN_ERROR_MSG_KEY } from '../../../helpers/api/apiError';
 import {
@@ -238,6 +239,52 @@ const normalizeElement = (element: Element, doc: Document): void => {
   removeEditorAttributes(element);
 };
 
+/** The LaTeX source of an exported display formula: TeX annotation, alttext, or its text. */
+const readNotepadMathSource = (math: Element): string => {
+  for (const annotation of Array.from(math.getElementsByTagName('annotation'))) {
+    if (annotation.getAttribute('encoding') !== 'application/x-tex') {
+      continue;
+    }
+    const latex = annotation.textContent?.trim();
+    if (latex) {
+      return latex;
+    }
+  }
+  return (math.getAttribute('alttext') ?? math.textContent ?? '').trim();
+};
+
+/** The readable `$$` source block a formula falls back to when it cannot be printed as a figure. */
+const toNotepadMathSourceBlock = (doc: Document, source: string): HTMLElement => {
+  const block = doc.createElement('p');
+  ['$$', ...source.split(/\r?\n/), '$$'].forEach((line, index) => {
+    if (index > 0) {
+      block.append(doc.createElement('br'));
+    }
+    block.append(doc.createTextNode(line));
+  });
+  return block;
+};
+
+/**
+ * Replaces every exported display formula with its readable `$$` source block,
+ * because the PDF/DOCX converters cannot render MathML. HTML without a display
+ * formula is returned unchanged, so existing note exports stay as they are.
+ */
+export const replaceNotepadMathWithSource = (html: string): string => {
+  if (!/<math[\s/>]/i.test(html)) {
+    return html;
+  }
+
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  for (const math of Array.from(doc.body.querySelectorAll('math'))) {
+    if (math.getAttribute('display') !== 'block') {
+      continue;
+    }
+    math.replaceWith(toNotepadMathSourceBlock(doc, readNotepadMathSource(math)));
+  }
+  return doc.body.innerHTML;
+};
+
 /**
  * Turns BlockNote's semantic HTML into markup a converter can render: alignment and
  * palette colors become inline declarations, editor attributes are removed, and a
@@ -404,12 +451,371 @@ const normalizeNotepadImageLayout = (doc: Document): void => {
   }
 };
 
+/** Class and language attribute a Mermaid diagram block exports with. */
+const NOTEPAD_DIAGRAM_CLASS = 'language-mermaid';
+const NOTEPAD_DIAGRAM_LANGUAGE = 'mermaid';
+
+/** The only description of a diagram a converter can show. */
+const NOTEPAD_DIAGRAM_ALT = 'Diagram';
+
+/**
+ * Diagrams are rasterized at twice their natural size to stay sharp in print;
+ * the renderer still reports the natural dimensions.
+ */
+const NOTEPAD_DIAGRAM_SCALE = 2;
+
+/** Server policy: at most 25 Mpx per figure and 50 Mpx across the export. */
+const NOTEPAD_FIGURE_MAX_PIXELS = 25_000_000;
+const NOTEPAD_FIGURE_MAX_TOTAL_PIXELS = 50_000_000;
+
+/**
+ * Base64 grows an image by a third, so 3 MB of data URLs keep the export HTML
+ * inside the server's 4 MiB bound and its decoded images far below 8 MiB.
+ */
+const NOTEPAD_FIGURE_MAX_TOTAL_DATA_URL = 3_000_000;
+
+/** A diagram rasterized to a data URL, with the natural size of the diagram. */
+export interface NotepadRenderedDiagram {
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
+/** Renders Mermaid source at `scale` times its natural size; null when it cannot. */
+export type NotepadDiagramRenderer = (
+  source: string,
+  scale: number,
+) => Promise<NotepadRenderedDiagram | null>;
+
+/** Draws with BlockNote's browser renderer, which is the only one that can run Mermaid. */
+const renderNotepadDiagram: NotepadDiagramRenderer = async (source, scale) => {
+  try {
+    const result = await renderDiagramToImage(source, scale);
+    if (!('image' in result)) {
+      return null;
+    }
+    const { width, height } = result.image;
+    const dataUrl = exportImageToDataURL(result.image);
+    return EMBEDDED_IMAGE.test(dataUrl) ? { dataUrl, width, height } : null;
+  } catch {
+    return null;
+  }
+};
+
+/** A figure that cannot be rendered stays the readable source it was. */
+const renderNotepadFigureSafely = async (
+  source: string,
+  renderFigure: NotepadDiagramRenderer,
+  scale: number,
+): Promise<NotepadRenderedDiagram | null> => {
+  if (!source) {
+    return null;
+  }
+  try {
+    return await renderFigure(source, scale);
+  } catch {
+    return null;
+  }
+};
+
+/** What an export has spent so far of the images the server allows it to carry. */
+export interface NotepadFigureBudget {
+  pixels: number;
+  dataUrlLength: number;
+}
+
+/** Reserves the room a figure needs; false when the export cannot carry it. */
+const reserveNotepadFigureBudget = (
+  figure: NotepadRenderedDiagram,
+  budget: NotepadFigureBudget,
+  scale: number,
+): boolean => {
+  const pixels = Math.round(figure.width * scale) * Math.round(figure.height * scale);
+  const dataUrlLength = budget.dataUrlLength + figure.dataUrl.length;
+  const totalPixels = budget.pixels + pixels;
+  if (
+    pixels > NOTEPAD_FIGURE_MAX_PIXELS ||
+    totalPixels > NOTEPAD_FIGURE_MAX_TOTAL_PIXELS ||
+    dataUrlLength > NOTEPAD_FIGURE_MAX_TOTAL_DATA_URL
+  ) {
+    return false;
+  }
+  budget.pixels = totalPixels;
+  budget.dataUrlLength = dataUrlLength;
+  return true;
+};
+
+/** A `code` element of the diagram block; the language is in the class or the attribute. */
+const isNotepadDiagramCode = (element: Element): boolean =>
+  element.classList.contains(NOTEPAD_DIAGRAM_CLASS) ||
+  element.getAttribute('data-language')?.trim().toLowerCase() === NOTEPAD_DIAGRAM_LANGUAGE;
+
+/** A centered figure holding the PNG, which is the only shape the sanitizer keeps. */
+const toNotepadFigure = (
+  doc: Document,
+  figure: NotepadRenderedDiagram,
+  size: NotepadImageSize,
+  alt: string,
+): HTMLElement => {
+  const block = toNotepadBlock(doc, 'center');
+  const image = doc.createElement('img');
+  image.setAttribute('src', figure.dataUrl);
+  image.setAttribute('width', String(size.width));
+  image.setAttribute('height', String(size.height));
+  image.setAttribute('alt', alt);
+  block.append(image);
+  return block;
+};
+
+/**
+ * Replaces every exported Mermaid diagram with a centered PNG figure, because
+ * the PDF/DOCX converters cannot draw Mermaid. The class and `data-language`
+ * attribute naming a diagram are dropped by the normalization that follows, so
+ * this runs before it. A diagram that cannot be rendered, does not fit the page
+ * or does not fit the image budgets the server allows keeps its readable source.
+ */
+export const replaceNotepadDiagramsWithImages = async (
+  html: string,
+  renderDiagram: NotepadDiagramRenderer,
+  budget: NotepadFigureBudget = { pixels: 0, dataUrlLength: 0 },
+): Promise<string> => {
+  if (!/mermaid/i.test(html)) {
+    return html;
+  }
+
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const codes = Array.from(doc.body.querySelectorAll('code')).filter(isNotepadDiagramCode);
+  if (!codes.length) {
+    return html;
+  }
+
+  for (const code of codes) {
+    const source = code.textContent?.trim() ?? '';
+    const diagram = await renderNotepadFigureSafely(source, renderDiagram, NOTEPAD_DIAGRAM_SCALE);
+    const size =
+      diagram &&
+      calculateNotepadImageSize({ naturalWidth: diagram.width, naturalHeight: diagram.height });
+    if (!diagram || !size || !reserveNotepadFigureBudget(diagram, budget, NOTEPAD_DIAGRAM_SCALE)) {
+      continue;
+    }
+    (code.closest('pre') ?? code).replaceWith(
+      toNotepadFigure(doc, diagram, size, NOTEPAD_DIAGRAM_ALT),
+    );
+  }
+  return doc.body.innerHTML;
+};
+
+/** The only description of a rendered formula a converter can show. */
+const NOTEPAD_MATH_ALT = 'Formula';
+
+/** A TeX display formula has the same figure contract as a diagram. */
+export type NotepadMathRenderer = NotepadDiagramRenderer;
+
+/**
+ * MathJax measures its SVG output in 1000 units per em, so a viewBox of
+ * `0 -1342 3171 2028` is a formula 51 x 33 CSS px large at the print font size.
+ */
+const NOTEPAD_MATH_EM_UNITS = 1000;
+
+/** 16px is the 12pt body text the converters print a notepad export at. */
+const NOTEPAD_MATH_FONT_SIZE = 16;
+
+/** Formulas are rasterized sharper than diagrams, because their glyphs are thin strokes. */
+const NOTEPAD_MATH_SCALE = 3;
+
+/** TeX the notepad can export; every package registers itself when its module is imported. */
+// oxfmt-ignore
+const NOTEPAD_MATH_TEX_PACKAGES = ['base', 'ams', 'boldsymbol', 'braket', 'cancel', 'color', 'mathtools', 'newcommand', 'noundefined', 'textmacros', 'unicode'];
+
+interface NotepadMathJax {
+  adaptor: {
+    kind(node: unknown): string;
+    firstChild(node: unknown): unknown;
+    getAttribute(node: unknown, name: string): string | null;
+    outerHTML(node: unknown): string;
+  };
+  document: { convert(tex: string, options: { display: boolean }): unknown };
+}
+
+let notepadMathJax: Promise<NotepadMathJax> | null = null;
+
+/** Loads MathJax the first time an export carries a formula, and keeps it for the next one. */
+const loadNotepadMathJax = (): Promise<NotepadMathJax> => {
+  notepadMathJax ??= (async () => {
+    const [{ liteAdaptor }, { RegisterHTMLHandler }, { TeX }, { SVG }, { mathjax }] =
+      await Promise.all([
+        import('@mathjax/src/js/adaptors/liteAdaptor.js'),
+        import('@mathjax/src/js/handlers/html.js'),
+        import('@mathjax/src/js/input/tex.js'),
+        import('@mathjax/src/js/output/svg.js'),
+        import('@mathjax/src/js/mathjax.js'),
+      ]);
+    // A TeX package is a module that registers its macros when it is imported.
+    await Promise.all([
+      import('@mathjax/src/js/input/tex/ams/AmsConfiguration.js'),
+      import('@mathjax/src/js/input/tex/boldsymbol/BoldsymbolConfiguration.js'),
+      import('@mathjax/src/js/input/tex/braket/BraketConfiguration.js'),
+      import('@mathjax/src/js/input/tex/cancel/CancelConfiguration.js'),
+      import('@mathjax/src/js/input/tex/color/ColorConfiguration.js'),
+      import('@mathjax/src/js/input/tex/mathtools/MathtoolsConfiguration.js'),
+      import('@mathjax/src/js/input/tex/newcommand/NewcommandConfiguration.js'),
+      import('@mathjax/src/js/input/tex/noundefined/NoUndefinedConfiguration.js'),
+      import('@mathjax/src/js/input/tex/textmacros/TextMacrosConfiguration.js'),
+      import('@mathjax/src/js/input/tex/unicode/UnicodeConfiguration.js'),
+    ]);
+
+    const adaptor = liteAdaptor();
+    RegisterHTMLHandler(adaptor);
+    return {
+      adaptor,
+      document: mathjax.document('', {
+        InputJax: new TeX({
+          packages: NOTEPAD_MATH_TEX_PACKAGES,
+          // A formula MathJax cannot typeset must fail, so that its source stays in the export.
+          formatError: (_jax: unknown, error: unknown) => {
+            throw error;
+          },
+        }),
+        // The glyphs are inlined as paths, so the rasterized SVG needs no webfont.
+        OutputJax: new SVG({ fontCache: 'none' }),
+      }),
+    };
+  })();
+  return notepadMathJax;
+};
+
+/** Typesets a TeX display formula to a standalone SVG of glyph paths. */
+const typesetNotepadMath = async (source: string): Promise<string | null> => {
+  const { adaptor, document: mathDocument } = await loadNotepadMathJax();
+  const svg = adaptor.firstChild(mathDocument.convert(source, { display: true }));
+  return adaptor.kind(svg) === 'svg' ? adaptor.outerHTML(svg) : null;
+};
+
+/** The print size of a formula, read from the viewBox MathJax writes in thousandths of an em. */
+const readNotepadMathSize = (svg: Element): NotepadImageSize | null => {
+  const box = (svg.getAttribute('viewBox') ?? '')
+    .trim()
+    .split(/[\s,]+/)
+    .map(Number);
+  if (box.length !== 4 || box.some((value) => !Number.isFinite(value))) {
+    return null;
+  }
+  const [, , width, height] = box;
+  const toPixels = (units: number): number =>
+    Math.ceil((units * NOTEPAD_MATH_FONT_SIZE) / NOTEPAD_MATH_EM_UNITS);
+  const size = { width: toPixels(width), height: toPixels(height) };
+  return size.width > 0 && size.height > 0 ? size : null;
+};
+
+/**
+ * Draws a typeset formula on a canvas and returns the PNG, because the converters
+ * cannot read SVG. The SVG is serialized with a pixel size first, as MathJax
+ * measures it in `ex`, which a browser cannot resolve without the webfont the
+ * glyph paths replace.
+ */
+const rasterizeNotepadMath = async (
+  svg: Element,
+  size: NotepadImageSize,
+  scale: number,
+): Promise<string | null> => {
+  svg.setAttribute('width', String(size.width * scale));
+  svg.setAttribute('height', String(size.height * scale));
+  const markup = new XMLSerializer().serializeToString(svg).replace(/currentColor/g, '#000000');
+  const image = new Image();
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
+  await image.decode();
+
+  const canvas = document.createElement('canvas');
+  canvas.width = size.width * scale;
+  canvas.height = size.height * scale;
+  const context = canvas.getContext('2d');
+  if (!context) {
+    return null;
+  }
+  // A formula is printed on the white page the converter lays out.
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+  const dataUrl = canvas.toDataURL('image/png');
+  return EMBEDDED_IMAGE.test(dataUrl) ? dataUrl : null;
+};
+
+/** Typesets a display formula with MathJax and rasterizes it on a canvas at `scale`. */
+const renderNotepadMath: NotepadMathRenderer = async (source, scale) => {
+  try {
+    const markup = await typesetNotepadMath(source);
+    if (!markup) {
+      return null;
+    }
+    // MathJax writes the TeX into `data-latex` attributes unescaped, which only an
+    // HTML parser reads back as written; serializing restores the XML an
+    // `image/svg+xml` data URL needs.
+    const svg = new DOMParser().parseFromString(markup, 'text/html').body.querySelector('svg');
+    if (!svg) {
+      return null;
+    }
+    const size = readNotepadMathSize(svg);
+    if (!size) {
+      return null;
+    }
+    const dataUrl = await rasterizeNotepadMath(svg, size, scale);
+    return dataUrl ? { dataUrl, width: size.width, height: size.height } : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Replaces every exported display formula with a centered PNG figure, because the
+ * PDF/DOCX converters cannot render MathML either. This runs before the
+ * normalization that strips `class` and `data-*`, and shares the figure budget of
+ * the export with the diagrams. A formula that cannot be rendered, does not fit
+ * the page or does not fit the budgets keeps the `$$` source block. Inline math is
+ * not part of the notepad schema and is left untouched.
+ */
+export const replaceNotepadMathWithImages = async (
+  html: string,
+  renderMath: NotepadMathRenderer,
+  budget: NotepadFigureBudget = { pixels: 0, dataUrlLength: 0 },
+): Promise<string> => {
+  if (!/<math[\s/>]/i.test(html)) {
+    return html;
+  }
+
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const formulas = Array.from(doc.body.querySelectorAll('math')).filter(
+    (math) => math.getAttribute('display') === 'block',
+  );
+  if (!formulas.length) {
+    return html;
+  }
+
+  for (const math of formulas) {
+    const source = readNotepadMathSource(math);
+    const formula = await renderNotepadFigureSafely(source, renderMath, NOTEPAD_MATH_SCALE);
+    const size =
+      formula &&
+      calculateNotepadImageSize({ naturalWidth: formula.width, naturalHeight: formula.height });
+    math.replaceWith(
+      formula && size && reserveNotepadFigureBudget(formula, budget, NOTEPAD_MATH_SCALE)
+        ? toNotepadFigure(doc, formula, size, NOTEPAD_MATH_ALT)
+        : toNotepadMathSourceBlock(doc, source),
+    );
+  }
+  return doc.body.innerHTML;
+};
+
 export interface PrepareNotepadExportOptions extends NotepadImagePolicy {
   /** Text of the placeholder that replaces an image which cannot be embedded. */
   placeholderLabel: string;
   fetchImpl?: typeof fetch;
   /** Measures an embedded image; defaults to the decoder of the browser. */
   loadImageSize?: NotepadImageSizeLoader;
+  /** Renders a Mermaid diagram; defaults to BlockNote's browser renderer. */
+  renderDiagram?: NotepadDiagramRenderer;
+  /** Renders a TeX display formula; defaults to MathJax rasterized on a canvas. */
+  renderMath?: NotepadMathRenderer;
 }
 
 export interface NotepadExportHTML {
@@ -420,19 +826,34 @@ export interface NotepadExportHTML {
 
 /**
  * Rewrites the notepad HTML snapshot so the backend only ever sees embedded
- * images of a known size. Each image is then measured and exported with both
- * dimensions, its alignment moves onto a block around it, and a caption becomes
- * emphasised text. Images that cannot be embedded or measured are replaced by a
- * visible placeholder instead of being dropped silently, leaked to the server as
- * a remote URL, or rendered as a broken image.
+ * images of a known size. Display formulas and Mermaid diagrams become PNG
+ * figures first, because the converters can draw neither; each image is then
+ * measured and exported with both dimensions, its alignment moves onto a block
+ * around it, and a caption becomes emphasised text. Images that cannot be
+ * embedded or measured are replaced by a visible placeholder instead of being
+ * dropped silently, leaked to the server as a remote URL, or rendered as a
+ * broken image.
  */
 export const prepareNotepadExportHTML = async (
   html: string,
   options: PrepareNotepadExportOptions,
 ): Promise<NotepadExportHTML> => {
-  const doc = new DOMParser().parseFromString(normalizeNotepadExportHTML(html), 'text/html');
   const fetchImpl = options.fetchImpl ?? fetch;
   const loadImageSize = options.loadImageSize ?? decodeNotepadImageSize;
+  const renderDiagram = options.renderDiagram ?? renderNotepadDiagram;
+  const renderMath = options.renderMath ?? renderNotepadMath;
+  // The server bounds the figures of the whole export, not of one kind.
+  const budget: NotepadFigureBudget = { pixels: 0, dataUrlLength: 0 };
+  const doc = new DOMParser().parseFromString(
+    normalizeNotepadExportHTML(
+      await replaceNotepadDiagramsWithImages(
+        await replaceNotepadMathWithImages(html, renderMath, budget),
+        renderDiagram,
+        budget,
+      ),
+    ),
+    'text/html',
+  );
   let unavailableImages = 0;
 
   const replaceWithPlaceholder = (image: Element): void => {

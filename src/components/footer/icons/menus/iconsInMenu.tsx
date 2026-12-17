@@ -18,7 +18,11 @@ import { AiIconSVG } from '../../../../assets/Icons/AiIconSVG';
 import { ShareScreenIconSVG } from '../../../../assets/Icons/ShareScreenIconSVG';
 import { addUserNotification } from '../../../../store/slices/roomSettingsSlice';
 import { selectIsInsightsAiTextChatEnabled } from '../../../insights-ai/featureGate';
-import { isWorkspaceControlledByAIAgent } from '../../../../helpers/aiAgentSession';
+import {
+  getSharedNotepadPlacement,
+  isWorkspaceControlledByAIAgent,
+  resolveSharedNotepadToggle,
+} from '../../../../helpers/aiAgentSession';
 import {
   canAccessBreakoutRooms,
   isAgenticSessionsMode,
@@ -94,52 +98,48 @@ const IconsInMenu = () => {
   const isActiveSharedNotePad = useAppSelector(
     (state) => state.bottomIconsActivity.isActiveSharedNotePad,
   );
-  const isSharedNotepadDocked = useAppSelector(
-    (state) => state.bottomIconsActivity.isSharedNotepadDocked,
-  );
   const activeSidePanel = useAppSelector((state) => state.bottomIconsActivity.activeSidePanel);
+  const placement = useAppSelector(getSharedNotepadPlacement);
   const isNotepadVisibleByPresenter = useAppSelector(
     (state) => !!state.session.currentRoom.metadata?.roomFeatures?.sharedNotePadFeatures?.visible,
   );
   // Docked, the pad shares the panel slot, so the item mirrors the panel like Chat does.
   const isNotepadShown =
-    isActiveSharedNotePad && (!isSharedNotepadDocked || activeSidePanel === 'SHARED_NOTEPAD');
+    isActiveSharedNotePad && (placement !== 'side' || activeSidePanel === 'SHARED_NOTEPAD');
   const isPresenterPadInProgress = !isPresenter && isNotepadVisibleByPresenter;
   const toggleSharedNotePad = useCallback(() => {
-    // An AI-run workspace only drives the side panel slot: room-wide visibility stays with the agent.
-    if (isAiWorkspaceControlled) {
-      if (!isActiveSharedNotePad) {
+    const action = resolveSharedNotepadToggle({
+      isAiWorkspaceControlled,
+      placement,
+      isActiveSharedNotePad,
+      activeSidePanel,
+      isPresenterPadInProgress,
+    });
+    switch (action) {
+      case 'open-side-panel':
+        dispatch(setActiveSidePanel('SHARED_NOTEPAD'));
+        break;
+      case 'activate-local':
         dispatch(updateIsActiveSharedNotePad(true));
-      } else {
-        dispatch(setActiveSidePanel('SHARED_NOTEPAD'));
-      }
-      return;
+        break;
+      case 'warn-in-progress':
+        dispatch(
+          addUserNotification({
+            message: t('footer.notice.notepad-in-progress'),
+            typeOption: 'warning',
+          }),
+        );
+        break;
+      default:
+        dispatch(updateIsActiveSharedNotePad(!isActiveSharedNotePad));
     }
-    // Docked, the pad shares the panel slot: reopen it, or let the click fall through
-    // to the room-wide visibility request when this user may close the pad.
-    if (isSharedNotepadDocked && isActiveSharedNotePad) {
-      if (activeSidePanel !== 'SHARED_NOTEPAD' || isPresenterPadInProgress) {
-        dispatch(setActiveSidePanel('SHARED_NOTEPAD'));
-        return;
-      }
-    }
-    if (isPresenterPadInProgress) {
-      dispatch(
-        addUserNotification({
-          message: t('footer.notice.notepad-in-progress'),
-          typeOption: 'warning',
-        }),
-      );
-      return;
-    }
-    dispatch(updateIsActiveSharedNotePad(!isActiveSharedNotePad));
   }, [
     dispatch,
     activeSidePanel,
     isActiveSharedNotePad,
     isPresenterPadInProgress,
     isAiWorkspaceControlled,
-    isSharedNotepadDocked,
+    placement,
     t,
   ]);
 

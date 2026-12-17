@@ -2,6 +2,7 @@ import { AIAgentSessionMode } from 'plugnmeet-protocol-js';
 
 import type { RootState } from '../store';
 import type { IRoomMetadata } from '../store/slices/interfaces/session';
+import { participantsSelector } from '../store/slices/participantSlice';
 
 /** Prefixes of the synthetic participants b-server creates for agents. */
 export const AGENT_USER_ID_PREFIX = 'pnm_agent-';
@@ -137,3 +138,148 @@ export const isAIAgentSessionExportParticipant = (
  */
 export const isWorkspaceControlledByAIAgent = (state: RootState): boolean =>
   isAIAgentSessionRoom(state.session.currentRoom?.metadata) || state.aiAgent?.agent != null;
+
+/** The lock setting a workspace surface reads from the room and user metadata. */
+export type WorkspaceLockKey = 'lockWhiteboard' | 'lockSharedNotepad';
+
+/**
+ * Whether Redux confirms a workspace surface lock: the room default lock and the
+ * lock of every relevant online human participant. The lock settings decide,
+ * never the presenter role, and internal participants (bots, the agent itself)
+ * are never writing humans.
+ */
+export const isWorkspaceLockConfirmed = (state: RootState, key: WorkspaceLockKey): boolean => {
+  const roomLock = state.session.currentRoom.metadata?.defaultLockSettings?.[key];
+  if (roomLock !== true) {
+    return false;
+  }
+  // The delegate's own client must be locked too, whether or not this user is
+  // part of the participants slice.
+  if ((state.session.currentUser?.metadata?.lockSettings?.[key] ?? roomLock) !== true) {
+    return false;
+  }
+  return participantsSelector.selectAll(state).every((participant) => {
+    if (
+      !participant.isOnline ||
+      participant.metadata?.waitForApproval ||
+      isInternalParticipant(participant.userId)
+    ) {
+      return true;
+    }
+    return participant.metadata?.lockSettings?.[key] ?? roomLock;
+  });
+};
+
+/** The AI-controlled workspace with the whiteboard unavailable. */
+export const isCentralNotepadWorkspace = (state: RootState): boolean =>
+  isWorkspaceControlledByAIAgent(state) &&
+  state.session.currentRoom?.metadata?.roomFeatures?.whiteboardFeatures?.isAllow === false;
+
+export type SharedNotepadPlacement = 'central' | 'side' | 'floating';
+
+/**
+ * Derived from the existing dock flag: the notepad-only AI workspace defaults
+ * to central, a whiteboard-enabled AI workspace stays docked, and non-AI rooms
+ * keep their floating/docked toggle.
+ */
+export const getSharedNotepadPlacement = (state: RootState): SharedNotepadPlacement => {
+  const isDocked = !!state.bottomIconsActivity?.isSharedNotepadDocked;
+  if (!isWorkspaceControlledByAIAgent(state)) {
+    return isDocked ? 'side' : 'floating';
+  }
+  return isCentralNotepadWorkspace(state) && !isDocked ? 'central' : 'side';
+};
+
+export interface ICentralNotepadVisibility {
+  placement: SharedNotepadPlacement;
+  isActiveSharedNotePad: boolean;
+  hasScreenShareSubscribers: boolean;
+  isActiveWhiteboard: boolean;
+  isActiveExternalMediaPlayer?: boolean;
+  isActiveDisplayExternalLink?: boolean;
+}
+
+/** A central pad only takes over the main view when no higher-priority content is active. */
+export const isCentralNotepadVisible = ({
+  placement,
+  isActiveSharedNotePad,
+  hasScreenShareSubscribers,
+  isActiveWhiteboard,
+  isActiveExternalMediaPlayer,
+  isActiveDisplayExternalLink,
+}: ICentralNotepadVisibility): boolean =>
+  placement === 'central' &&
+  isActiveSharedNotePad &&
+  !hasScreenShareSubscribers &&
+  !isActiveWhiteboard &&
+  !isActiveExternalMediaPlayer &&
+  !isActiveDisplayExternalLink;
+
+export type SharedNotepadToggleAction =
+  | 'toggle-local'
+  | 'activate-local'
+  | 'open-side-panel'
+  | 'warn-in-progress';
+
+export interface ISharedNotepadToggleState {
+  isAiWorkspaceControlled: boolean;
+  placement: SharedNotepadPlacement;
+  isActiveSharedNotePad: boolean;
+  activeSidePanel?: string | null;
+  isPresenterPadInProgress: boolean;
+}
+
+/** Resolves what a footer or mobile-menu shared-notepad click should do. */
+export const resolveSharedNotepadToggle = ({
+  isAiWorkspaceControlled,
+  placement,
+  isActiveSharedNotePad,
+  activeSidePanel,
+  isPresenterPadInProgress,
+}: ISharedNotepadToggleState): SharedNotepadToggleAction => {
+  // The agent owns room-wide visibility: an AI workspace only moves the local
+  // surface, with the central pad toggling locally.
+  if (isAiWorkspaceControlled) {
+    if (placement === 'central') {
+      return 'toggle-local';
+    }
+    return isActiveSharedNotePad ? 'open-side-panel' : 'activate-local';
+  }
+  // Docked, the pad shares the panel slot: reopen it before hiding the pad.
+  if (placement === 'side' && isActiveSharedNotePad) {
+    if (activeSidePanel !== 'SHARED_NOTEPAD' || isPresenterPadInProgress) {
+      return 'open-side-panel';
+    }
+  }
+  if (isPresenterPadInProgress) {
+    return 'warn-in-progress';
+  }
+  return 'toggle-local';
+};
+
+export interface ISharedNotepadCloseState {
+  placement: SharedNotepadPlacement;
+  isAiWorkspaceControlled: boolean;
+  isPresenter: boolean;
+  isNotepadVisibleByPresenter: boolean;
+}
+
+/** Resolves whether the in-notepad close button closes the side panel or hides the pad. */
+export const resolveSharedNotepadClose = ({
+  placement,
+  isAiWorkspaceControlled,
+  isPresenter,
+  isNotepadVisibleByPresenter,
+}: ISharedNotepadCloseState): 'hide-pad' | 'close-side-panel' => {
+  // The central pad is always locally closable, even while an agent owns the room.
+  if (placement === 'central') {
+    return 'hide-pad';
+  }
+  if (
+    isAiWorkspaceControlled ||
+    (placement === 'side' && !isPresenter && isNotepadVisibleByPresenter)
+  ) {
+    return 'close-side-panel';
+  }
+  return 'hide-pad';
+};

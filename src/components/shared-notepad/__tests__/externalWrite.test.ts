@@ -1,6 +1,8 @@
+// @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { toast } from 'react-toastify';
-import type { Block, BlockNoteEditor } from '@blocknote/core';
+import { BlockNoteEditor } from '@blocknote/core';
+import type { Block } from '@blocknote/core';
 
 import {
   createExternalWriteApplier,
@@ -10,6 +12,7 @@ import {
 } from '../helpers/externalWrite';
 import { executeNotepadAI } from '../helpers/notepadAI';
 import { runNotepadAI } from '../helpers/notepadAIActions';
+import { notepadSchema } from '../helpers/utils';
 
 vi.mock('react-toastify', () => ({
   toast: { loading: vi.fn(() => 'toast-id'), update: vi.fn() },
@@ -421,6 +424,120 @@ describe('normalizeAgentMarkdown', () => {
   });
 });
 
+describe('display math and diagrams', () => {
+  const realEditor = (): BlockNoteEditor =>
+    BlockNoteEditor.create({ schema: notepadSchema }) as unknown as BlockNoteEditor;
+
+  const parsed = (markdown: string): Block[] => parseMarkdownWithUnderline(realEditor(), markdown);
+
+  it('parses same-line display math into a math block', () => {
+    const blocks = parsed('$$x^2$$');
+
+    expect(blocks.map((block) => block.type)).toEqual(['mathBlock']);
+    expect(blockTextOf(blocks[0])).toBe('x^2');
+  });
+
+  it('parses multiline display math and keeps its newlines and LaTeX', () => {
+    const source = '\\begin{aligned}\nx &= 1 \\\\\ny &= 2\n\\end{aligned}';
+    const blocks = parsed(`$$\n${source}\n$$`);
+
+    expect(blocks.map((block) => block.type)).toEqual(['mathBlock']);
+    expect(blockTextOf(blocks[0])).toBe(source);
+  });
+
+  it('protects formula source from the literal newline and HTML passes', () => {
+    const blocks = parsed('$$\nHello\\nworld <u>x</u>\n$$');
+
+    expect(blocks.map((block) => block.type)).toEqual(['mathBlock']);
+    expect(blockTextOf(blocks[0])).toBe('Hello\\nworld <u>x</u>');
+    // `<u>` inside a formula is source, not underline styling.
+    expect((blocks[0].content as { styles?: Record<string, unknown> }[])[0].styles).toEqual({});
+  });
+
+  it('leaves $$ inside fenced and inline code alone', () => {
+    const editor = makeEditor([]);
+    const fence = ['```ts', 'const math = "$$x^2$$";', '```'].join('\n');
+    const markdown = `${fence}\n\nInline \`$$y^2$$\` stays.\n\n$$\nz^2\n$$`;
+
+    parseMarkdownWithUnderline(asEditor(editor), markdown);
+
+    const parsedMarkdown = editor.tryParseMarkdownToBlocks.mock.calls[0][0] as string;
+    expect(parsedMarkdown).toContain(fence);
+    expect(parsedMarkdown).toContain('Inline `$$y^2$$` stays.');
+    expect(parsedMarkdown).not.toContain('$$\nz^2');
+    expect(parsedMarkdown).toMatch(/<math[^>]*display="block"/);
+  });
+
+  it('keeps a $$ pair inside a sentence as prose', () => {
+    const blocks = parsed('Use $$x^2$$ inline.');
+
+    expect(blocks.map((block) => String(block.type))).not.toContain('mathBlock');
+  });
+
+  it('keeps an unparsable formula as an editable math block with its source', () => {
+    const blocks = parsed('$$\n\\frac{1\n$$');
+
+    expect(blocks.map((block) => block.type)).toEqual(['mathBlock']);
+    expect(blockTextOf(blocks[0])).toBe('\\frac{1');
+  });
+
+  it('keeps an invalid Mermaid diagram as a diagram block with its source', () => {
+    const blocks = parsed('```mermaid\nnot a diagram\n```');
+
+    expect(blocks.map((block) => block.type)).toEqual(['diagram']);
+    expect(blockTextOf(blocks[0])).toBe('not a diagram');
+  });
+
+  it('round-trips display math and Mermaid diagrams through markdown', () => {
+    const editor = realEditor();
+    const markdown = [
+      '$$',
+      'x^2 + y^2',
+      '$$',
+      '',
+      '```mermaid',
+      'graph TD',
+      '  A --> B',
+      '```',
+    ].join('\n');
+
+    const blocks = parseMarkdownWithUnderline(editor, markdown);
+    expect(blocks.map((block) => block.type)).toEqual(['mathBlock', 'diagram']);
+    expect(blockTextOf(blocks[0])).toBe('x^2 + y^2');
+    expect(blockTextOf(blocks[1])).toBe('graph TD\n  A --> B');
+
+    editor.replaceBlocks(editor.document, blocks);
+    const exported = editor.blocksToMarkdownLossy();
+    expect(exported).toContain('$$\nx^2 + y^2\n$$');
+    expect(exported).toContain('```mermaid\ngraph TD\n  A --> B\n```');
+
+    const reparsed = parseMarkdownWithUnderline(editor, exported);
+    expect(reparsed.map((block) => block.type)).toEqual(['mathBlock', 'diagram']);
+    expect(blockTextOf(reparsed[0])).toBe('x^2 + y^2');
+  });
+
+  it('writes, tracks and reads math and diagram blocks in a real editor', () => {
+    const editor = realEditor();
+    const written = createExternalWriteApplier(editor)({
+      mode: 'append',
+      markdown: '$$\nx^2\n$$\n\n```mermaid\ngraph TD\n  A --> B\n```',
+    });
+
+    // The diagram keeps its lines; only the indentation inside them collapses.
+    expect(written.map((block) => block.text)).toEqual(['x^2', 'graph TD\nA --> B']);
+
+    const content = createNotepadContentReader(
+      editor,
+      (id) => written.find((block) => block.id === id)?.text ?? null,
+    )();
+
+    expect(content.externalBlocks.map((block) => [block.type, block.markdown])).toEqual([
+      ['mathBlock', '$$\nx^2\n$$'],
+      ['diagram', '```mermaid\ngraph TD\n  A --> B\n```'],
+    ]);
+  });
+});
+
 describe('runNotepadAI', () => {
   it('renders the finished text once more after the stream ends', async () => {
     const source = textBlock('src-1', 'source');
@@ -507,6 +624,46 @@ describe('createNotepadContentReader', () => {
     const content = read([underlined]);
 
     expect(content.blocks[0].markdown).toBe('I <u>went</u>');
+  });
+
+  it('reads and attributes a block whose plain source is a string', () => {
+    const sourceBlock = (id: string, type: string, source: string): StubBlock => ({
+      id,
+      type,
+      props: {},
+      children: [],
+      content: source as unknown as StubBlock['content'],
+    });
+    const content = read(
+      [sourceBlock('m1', 'mathBlock', 'x^2'), sourceBlock('d1', 'diagram', 'graph TD')],
+      { m1: 'x^2' },
+    );
+
+    expect(content.blocks).toEqual([
+      { id: 'm1', type: 'mathBlock', text: 'x^2', markdown: 'x^2', author: 'external' },
+      { id: 'd1', type: 'diagram', text: 'graph TD', markdown: 'graph TD', author: 'participant' },
+    ]);
+  });
+
+  it('keeps the line structure of diagram and math sources but collapses prose', () => {
+    const sourceBlock = (id: string, type: string, source: string): StubBlock => ({
+      id,
+      type,
+      props: {},
+      children: [],
+      content: source as unknown as StubBlock['content'],
+    });
+    const content = read([
+      textBlock('p1', 'wrapped   over\n   lines'),
+      sourceBlock('d1', 'diagram', 'xychart-beta\n   y-axis "y" 0 --> 9\n\n  bar [1, 2]'),
+      sourceBlock('m1', 'mathBlock', '\\begin{aligned}\n  x &= 1 \\\\\n  y &= 2\n\\end{aligned}'),
+    ]);
+
+    expect(content.blocks.map((block) => block.text)).toEqual([
+      'wrapped over lines',
+      'xychart-beta\ny-axis "y" 0 --> 9\n\nbar [1, 2]',
+      '\\begin{aligned}\nx &= 1 \\\\\ny &= 2\n\\end{aligned}',
+    ]);
   });
 
   it('ignores whitespace-only blocks and keeps nested ones', () => {

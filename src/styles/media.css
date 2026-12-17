@@ -508,6 +508,12 @@
 .portrait-device.is-mobile .middle-fullscreen-wrapper .excalidraw-wrapper {
   @apply m-0 p-2 h-full;
 }
+/* Same framing as the whiteboard wrapper above: the central notepad keeps the
+   whiteboard's `mt-9` / `h-[calc(100%-50px)]` offset in JSX, which is dropped
+   here so the pad does not touch the screen edges on phones. */
+.portrait-device.is-mobile .middle-fullscreen-wrapper .notepad-central {
+  @apply m-0 p-2 h-full;
+}
 
 .landscape-device.is-tablet
   #main-area.fullWidthMainArea

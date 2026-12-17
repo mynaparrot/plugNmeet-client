@@ -1,4 +1,5 @@
 import type { Block, BlockNoteEditor } from '@blocknote/core';
+import { latexToHTMLString } from '@blocknote/math-block';
 
 import type {
   NotepadBlockSummary,
@@ -11,8 +12,15 @@ type InlineItem = { type?: string; text?: string; styles?: Record<string, unknow
 const UNDERLINE_OPEN = '<u>';
 const UNDERLINE_CLOSE = '</u>';
 
+/** Blocks whose content is source code, so it is never styled as prose. */
+const SOURCE_BLOCK_TYPES = new Set(['codeBlock', 'mathBlock', 'diagram']);
+
 const blockText = (block: Block): string => {
   const content = (block as { content?: unknown }).content;
+  // Code, math and diagram blocks can carry their plain source as a string.
+  if (typeof content === 'string') {
+    return content;
+  }
   if (!Array.isArray(content)) {
     return '';
   }
@@ -80,8 +88,8 @@ const normalizeBlock = (block: Block): Block => {
   return {
     ...block,
     props: demote ? { ...block.props, level: 2 } : block.props,
-    // A code block holds raw text, so `<u>` there is content, not styling.
-    ...(Array.isArray(content) && block.type !== 'codeBlock'
+    // A code, math or diagram block holds raw source, so `<u>` there is content.
+    ...(Array.isArray(content) && !SOURCE_BLOCK_TYPES.has(block.type)
       ? { content: inlineWithUnderline(content) }
       : {}),
     children: block.children.map(normalizeBlock),
@@ -281,9 +289,145 @@ export const normalizeAgentMarkdown = (markdown: string): string =>
     .map((segment) => (segment.code ? segment.text : normalizeProseSegment(segment.text)))
     .join('');
 
-/** Markdown -> blocks, with real underline styles and H1 demoted to H2. */
+/*
+ * Display math
+ *
+ * BlockNote writes `$$` blocks back out of the editor but has no markdown rule
+ * for them on the way in: only the MathML of the official math block parses.
+ * The prose normalizer would also rewrite LaTeX escapes and tags inside a
+ * formula, so standalone `$$` blocks are swapped for placeholders while it
+ * runs, and the official MathML replaces them right before parsing.
+ */
+
+const MATH_DELIMITER = '$$';
+const BLANK_LINE_SPAN = /^[ \t]*$/;
+
+const lineEndFrom = (text: string, from: number): number => {
+  const newline = text.indexOf('\n', from);
+  return newline === -1 ? text.length : newline;
+};
+
+/** Index of a `$$` that ends its line, or -1 while the block is unclosed. */
+const findClosingDelimiter = (text: string, from: number): number => {
+  let index = text.indexOf(MATH_DELIMITER, from);
+  while (index !== -1) {
+    const end = lineEndFrom(text, index + MATH_DELIMITER.length);
+    if (BLANK_LINE_SPAN.test(text.slice(index + MATH_DELIMITER.length, end))) {
+      return index;
+    }
+    index = text.indexOf(MATH_DELIMITER, index + MATH_DELIMITER.length);
+  }
+  return -1;
+};
+
+interface DisplayMathBlock {
+  start: number;
+  end: number;
+  latex: string;
+}
+
+/** Standalone `$$` blocks of a prose run, same-line or multiline. */
+const findDisplayMath = (text: string): DisplayMathBlock[] => {
+  const found: DisplayMathBlock[] = [];
+  let cursor = 0;
+
+  for (;;) {
+    const open = text.indexOf(MATH_DELIMITER, cursor);
+    if (open === -1) {
+      return found;
+    }
+    const lineStart = text.lastIndexOf('\n', open - 1) + 1;
+    const standalone = BLANK_LINE_SPAN.test(text.slice(lineStart, open));
+    const close = standalone ? findClosingDelimiter(text, open + MATH_DELIMITER.length) : -1;
+    if (close === -1) {
+      cursor = open + MATH_DELIMITER.length;
+      continue;
+    }
+    found.push({
+      start: open,
+      end: close + MATH_DELIMITER.length,
+      latex: text.slice(open + MATH_DELIMITER.length, close).trim(),
+    });
+    cursor = close + MATH_DELIMITER.length;
+  }
+};
+
+const escapeHTML = (value: string): string =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** KaTeX's MathML for the formula, or null when the LaTeX does not parse. */
+const katexMathML = (latex: string): string | null => {
+  try {
+    const { htmlString } = latexToHTMLString(latex, false, true);
+    const start = htmlString.indexOf('<math');
+    const end = htmlString.lastIndexOf('</math>');
+    return start === -1 || end < start ? null : htmlString.slice(start, end + '</math>'.length);
+  } catch {
+    return null;
+  }
+};
+
+/** Keeps an unparsable formula as a math block with its source, in error state. */
+const unparsedMathML = (latex: string): string => {
+  const source = escapeHTML(latex);
+  return (
+    '<math xmlns="http://www.w3.org/1998/Math/MathML" display="block"' +
+    ` alttext="${source}">` +
+    `<annotation encoding="application/x-tex">${source}</annotation></math>`
+  );
+};
+
+/**
+ * The formula as an HTML block: the `<div>` makes BlockNote's markdown parser
+ * keep it as raw HTML, `&#10;` keeps a multiline source on one line there (the
+ * HTML parser turns it back into a newline), and the `<code>` keeps the parser's
+ * whitespace normalization from collapsing that newline to a space.
+ */
+const displayMathHTML = (latex: string): string => {
+  const mathml = katexMathML(latex) ?? unparsedMathML(latex);
+  return `<div><code>${mathml.replace(/\n/g, '&#10;')}</code></div>`;
+};
+
+/**
+ * Protects standalone `$$` blocks from the prose normalizer, then puts the
+ * MathML back for the parser. Code segments are never touched.
+ */
+const prepareMarkdownForParser = (markdown: string): string => {
+  let placeholderBase = 'NOTEPADMATH';
+  while (markdown.includes(placeholderBase)) {
+    placeholderBase += 'X';
+  }
+
+  const formulas: string[] = [];
+  const protectMath = (text: string): string => {
+    let out = '';
+    let cursor = 0;
+    for (const block of findDisplayMath(text)) {
+      out += text.slice(cursor, block.start);
+      out += `${placeholderBase}${formulas.length}END`;
+      formulas.push(block.latex);
+      cursor = block.end;
+    }
+    return out + text.slice(cursor);
+  };
+
+  const protectedMarkdown = splitCodeSegments(markdown)
+    .map((segment) => (segment.code ? segment.text : protectMath(segment.text)))
+    .join('');
+
+  return formulas.reduce(
+    (text, latex, index) =>
+      text.replace(`${placeholderBase}${index}END`, () => displayMathHTML(latex)),
+    normalizeAgentMarkdown(protectedMarkdown),
+  );
+};
+
+/**
+ * Markdown -> blocks, with real underline styles, H1 demoted to H2, and
+ * display math and Mermaid diagrams turned into their blocks.
+ */
 export const parseMarkdownWithUnderline = (editor: BlockNoteEditor, markdown: string): Block[] =>
-  editor.tryParseMarkdownToBlocks(normalizeAgentMarkdown(markdown)).map(normalizeBlock);
+  editor.tryParseMarkdownToBlocks(prepareMarkdownForParser(markdown)).map(normalizeBlock);
 
 /** Plain text of the runs BlockNote marked as underlined. */
 const underlinedTexts = (block: Block): string[] => {
@@ -311,8 +455,23 @@ const blockToMarkdownWithUnderline = (editor: BlockNoteEditor, block: Block): st
   );
 };
 
+/** Blocks whose source spans lines that whitespace collapsing would break. */
+const MULTILINE_SOURCE_BLOCK_TYPES = new Set(['diagram', 'mathBlock']);
+
 /** Whitespace-insensitive text, so re-wrapping a line never reads as an edit. */
-const normalizedBlockText = (block: Block): string => blockText(block).replace(/\s+/g, ' ').trim();
+const normalizedBlockText = (block: Block): string => {
+  const text = blockText(block);
+  // A diagram or formula reads back as the source the agent would rewrite, so
+  // its line structure stays: only runs inside a line collapse.
+  if (MULTILINE_SOURCE_BLOCK_TYPES.has(block.type)) {
+    return text
+      .split('\n')
+      .map((line) => line.replace(/[^\S\n]+/g, ' ').trim())
+      .join('\n')
+      .trim();
+  }
+  return text.replace(/\s+/g, ' ').trim();
+};
 
 const flattenBlocks = (blocks: Block[]): Block[] =>
   blocks.flatMap((block) => [block, ...flattenBlocks(block.children)]);

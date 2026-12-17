@@ -1,8 +1,14 @@
+import { renderDiagramToSVG } from '@blocknote/diagram-block';
+
 import { store } from '../../../../store';
 import {
   setActiveSidePanel,
   updateIsActiveSharedNotePad,
 } from '../../../../store/slices/bottomIconsActivitySlice';
+import {
+  getSharedNotepadPlacement,
+  isWorkspaceLockConfirmed,
+} from '../../../../helpers/aiAgentSession';
 import {
   getNotepadController,
   type NotepadBlockSummary,
@@ -29,8 +35,74 @@ const NOT_ALLOWED = 'The shared notepad is not allowed in this room.';
 const NOT_OPENED = 'The shared notepad could not be opened in this room.';
 const NOT_READABLE = 'The shared notepad could not be read right now.';
 
+/**
+ * The lock broadcast and the delegated tool call travel on different subjects,
+ * so a write waits a moment for the lock to reach this client.
+ */
+const LOCK_TIMEOUT_MS = 3000;
+const LOCK_POLL_MS = 100;
+
+export const NOTEPAD_LOCK_MISSING_ERROR =
+  'The shared notepad is not locked for the participant yet; retry the same tool once.';
+
 const isWriteMode = (value: unknown): value is NotepadExternalWriteMode =>
   typeof value === 'string' && (WRITE_MODES as string[]).includes(value);
+
+/** A code fence line: the fence run plus an optional info string. */
+const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})[ \t]*(.*)$/;
+
+/**
+ * The Mermaid source of every `mermaid` fenced block in the agent's markdown.
+ * A fence inside another code block is content, not a diagram, and a fence the
+ * model never closed still becomes a diagram block in the editor.
+ */
+const mermaidSources = (markdown: string): string[] => {
+  const sources: string[] = [];
+  let open: { fence: string; mermaid: boolean; lines: string[] } | null = null;
+
+  for (const line of markdown.split('\n')) {
+    const fence = FENCE_LINE.exec(line);
+    const run = fence?.[1] ?? '';
+    const info = fence?.[2]?.trim() ?? '';
+    if (open) {
+      // A closing fence repeats the opening character, is at least as long and
+      // carries no info string.
+      if (run.startsWith(open.fence[0]) && run.length >= open.fence.length && !info) {
+        if (open.mermaid) {
+          sources.push(open.lines.join('\n'));
+        }
+        open = null;
+      } else {
+        open.lines.push(line);
+      }
+      continue;
+    }
+    if (fence) {
+      open = {
+        fence: run,
+        mermaid: info.split(/\s+/)[0].toLowerCase() === 'mermaid',
+        lines: [],
+      };
+    }
+  }
+  if (open?.mermaid) {
+    sources.push(open.lines.join('\n'));
+  }
+  return sources;
+};
+
+/**
+ * Mermaid's own parse error for one diagram source, or null when it parses.
+ * `renderDiagramToSVG` validates the source without rasterizing it; anything it
+ * throws is an environment failure, so the write is not blocked on it.
+ */
+const mermaidParseError = async (source: string): Promise<string | null> => {
+  try {
+    return (await renderDiagramToSVG(source)).error ?? null;
+  } catch {
+    return null;
+  }
+};
 
 const notepadFeatures = () =>
   store.getState().session.currentRoom.metadata?.roomFeatures?.sharedNotePadFeatures;
@@ -75,6 +147,22 @@ const prepareController = async (
   return true;
 };
 
+/**
+ * Waits (bounded) until the notepad lock is confirmed on this client. Returns
+ * the reason a write must not start, or null once the pad is locked for the
+ * participants; an already locked pad passes on the first check.
+ */
+const waitForNotepadLock = async (): Promise<string | null> => {
+  const deadline = Date.now() + LOCK_TIMEOUT_MS;
+  while (!isWorkspaceLockConfirmed(store.getState(), 'lockSharedNotepad')) {
+    if (Date.now() >= deadline) {
+      return NOTEPAD_LOCK_MISSING_ERROR;
+    }
+    await new Promise((resolve) => setTimeout(resolve, LOCK_POLL_MS));
+  }
+  return null;
+};
+
 /** Activates the pad for this client and waits until it can be written. */
 const openNotepad = async (
   ready: (controller: NotepadController) => boolean,
@@ -92,10 +180,14 @@ const openNotepad = async (
 
   store.dispatch(updateIsActiveSharedNotePad(true));
 
-  // A docked pad lives in the side panel slot, so a participant who switched to
-  // participants/polls must see it come back instead of just turning active.
-  const activity = store.getState().bottomIconsActivity;
-  if (activity?.isSharedNotepadDocked && activity.activeSidePanel !== 'SHARED_NOTEPAD') {
+  // A side-docked pad lives in the side panel slot, so a participant who switched
+  // to participants/polls must see it come back instead of just turning active.
+  // The central pad must never steal that slot.
+  const state = store.getState();
+  if (
+    getSharedNotepadPlacement(state) === 'side' &&
+    state.bottomIconsActivity?.activeSidePanel !== 'SHARED_NOTEPAD'
+  ) {
     store.dispatch(setActiveSidePanel('SHARED_NOTEPAD'));
   }
 
@@ -154,6 +246,27 @@ export const executeNotepadWriteTool = async (
       mode,
       error: 'block_id is required when mode is replace_block.',
     };
+  }
+
+  // The model cannot see the rendered diagram, so a syntax error would only
+  // show up in the participant's UI: check every Mermaid block before writing.
+  for (const source of mermaidSources(markdown)) {
+    const parseError = await mermaidParseError(source);
+    if (parseError) {
+      return {
+        ok: false,
+        length: 0,
+        mode,
+        error: `Mermaid parse error in the diagram: ${parseError}. Fix the diagram syntax and call notepad_write again.`,
+      };
+    }
+  }
+
+  // b-server locks the pad before dispatching this call, but the lock broadcast
+  // may still be in flight: writing first would race the participant's editor.
+  const lockError = await waitForNotepadLock();
+  if (lockError) {
+    return { ok: false, length: 0, mode, error: lockError };
   }
 
   // Opening the pad mounts and hydrates it, which looks like a participant edit

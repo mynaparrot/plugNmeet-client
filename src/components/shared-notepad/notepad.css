@@ -18,6 +18,13 @@
   line-height: 1.5;
 }
 
+/* The central workspace fills its frame; only the gutters below keep the text
+   off the frame border. */
+.notepad-central .bn-container.notepad-editor .bn-editor {
+  width: 100%;
+  padding-inline: clamp(18px, 4vw, 40px);
+}
+
 .bn-container.notepad-editor .bn-block-content {
   padding-block: 2px;
   font-size: 0.875rem;
@@ -28,6 +35,10 @@
   --level: 1.25rem;
   font-weight: 600;
   line-height: 1.35;
+  /* The compact `padding-block: 2px` above replaces BlockNote's own 18px
+     heading top padding, which is what separates a new topic from the block
+     before it. Restore that gap at the notepad's smaller type scale. */
+  padding-top: 0.75rem;
   margin-top: 0.35rem;
   margin-bottom: 0.15rem;
 }
@@ -59,6 +70,119 @@
 .bn-container.notepad-editor code {
   font-size: 0.8125rem;
   line-height: 1.45;
+}
+
+/*
+  Math and Mermaid previews share BlockNote's source-preview wrapper. `min-width: 0`
+  lets the flex wrappers shrink below their content, so a wide formula or diagram
+  stays inside its own block instead of widening the side panel or floating card.
+*/
+.bn-container.notepad-editor {
+  --notepad-diagram-max-height: min(45vh, 340px);
+}
+
+.bn-container.notepad-editor .bn-preview-with-source-popup,
+.bn-container.notepad-editor .bn-preview-container {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* A long equation scrolls inside its block instead of creating editor overflow. */
+.bn-container.notepad-editor .bn-preview-container {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/*
+  Mermaid draws an SVG that fills its container (`width: 100%` plus a `max-width`
+  of the diagram's own viewBox width), so a wide diagram is scaled down to the
+  panel until its labels are unreadable, and CSS cannot read that width back.
+  NotepadEditor copies the viewBox width onto the SVG as a `min-width`, so the
+  drawing renders at `max(available width, natural width)` and scrolls locally
+  instead of shrinking.
+  The wrapper below is the block's own centered flex box: growing it with the
+  diagram keeps the centering from pushing the left half of a wide diagram out of
+  reach, while a diagram that fits still centers in the block.
+  A taller diagram scrolls inside its own block: capping the SVG itself
+  letterboxes the drawing down to an illegible size instead of trimming it.
+*/
+.bn-container.notepad-editor
+  .bn-block-content[data-content-type='diagram']
+  .bn-preview-container
+  > div:has(> svg) {
+  width: max-content;
+  min-width: 100%;
+}
+
+.bn-container.notepad-editor
+  .bn-block-content[data-content-type='diagram']
+  .bn-preview-container {
+  max-height: var(--notepad-diagram-max-height);
+  overflow-y: auto;
+}
+
+.bn-container.notepad-editor
+  .bn-block-content[data-content-type='diagram']
+  .bn-preview-container
+  svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+
+/*
+  The central workspace has the height, so its diagrams render at their natural
+  width instead: no height cap, no local scroll, and the SVG fits the frame
+  width. NotepadEditor skips the inline `min-width` there, and `min-width: 0`
+  lets the flex wrapper shrink a wide drawing instead of overflowing the editor.
+*/
+.notepad-central .bn-container.notepad-editor {
+  --notepad-diagram-max-height: none;
+}
+
+.notepad-central
+  .bn-container.notepad-editor
+  .bn-block-content[data-content-type='diagram']
+  .bn-preview-container {
+  overflow: visible;
+}
+
+.notepad-central
+  .bn-container.notepad-editor
+  .bn-block-content[data-content-type='diagram']
+  .bn-preview-container
+  > div:has(> svg) {
+  width: auto;
+  min-width: 0;
+}
+
+.notepad-central
+  .bn-container.notepad-editor
+  .bn-block-content[data-content-type='diagram']
+  .bn-preview-container
+  svg {
+  min-width: 0;
+}
+
+/* The source popup is positioned inside the block: keep it, its source and its
+   error text within the block so they stay usable on narrow layouts. */
+.bn-container.notepad-editor .bn-source-block-popup,
+.bn-container.notepad-editor .bn-code-block-source-popup-body {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.bn-container.notepad-editor .bn-code-block-source-popup-body > pre {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.bn-container.notepad-editor .bn-code-block-source-error {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 /*

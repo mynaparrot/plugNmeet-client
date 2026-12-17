@@ -7,6 +7,7 @@ import {
   setActiveSidePanel,
   updateIsEnabledExtendedVerticalCamView,
 } from '../../store/slices/bottomIconsActivitySlice';
+import { getSharedNotepadPlacement, isCentralNotepadVisible } from '../../helpers/aiAgentSession';
 
 import { useMainAreaState } from './hooks/useMainAreaState';
 import { useMainAreaCustomCSS } from './hooks/useMainAreaCustomCSS';
@@ -54,13 +55,23 @@ const MainArea = () => {
     columnCameraPosition,
     activeSidePanel,
     isActiveSharedNotePad,
-    isSharedNotepadDocked,
     hasScreenShareSubscribers,
     hasVideoSubscribers,
     isActiveWhiteboard,
     isActiveExternalMediaPlayer,
     isActiveDisplayExternalLink,
   } = useMainAreaState();
+
+  const sharedNotepadPlacement = useAppSelector(getSharedNotepadPlacement);
+  const isCentralNotepad = sharedNotepadPlacement === 'central';
+  const centralNotepadVisible = isCentralNotepadVisible({
+    placement: sharedNotepadPlacement,
+    isActiveSharedNotePad,
+    hasScreenShareSubscribers,
+    isActiveWhiteboard,
+    isActiveExternalMediaPlayer: !!isActiveExternalMediaPlayer,
+    isActiveDisplayExternalLink: !!isActiveDisplayExternalLink,
+  });
 
   useEffect(() => {
     if (!roomFeatures?.chatFeatures?.isAllow) {
@@ -87,6 +98,7 @@ const MainArea = () => {
     isActiveWhiteboard,
     isActiveExternalMediaPlayer,
     isActiveDisplayExternalLink,
+    isActiveCentralNotepad: centralNotepadVisible,
     isRecorder,
   });
 
@@ -129,6 +141,12 @@ const MainArea = () => {
   });
 
   const sharedNotepadElm = useSharedNotepad();
+  const centralNotepadElm =
+    isCentralNotepad && sharedNotepadElm ? (
+      <div className={centralNotepadVisible ? 'h-full w-full min-w-0 flex-1' : 'hidden'}>
+        {sharedNotepadElm}
+      </div>
+    ) : null;
 
   const anyPanelActive = activeSidePanel !== null;
   const mainAreaClasses = `plugNmeet-app-main-area overflow-hidden relative flex flex-1 w-full ${customCSS} column-camera-width-${columnCameraWidth} column-camera-position-${columnCameraPosition} ${isResizing ? 'side-panel-resizing' : ''}`;
@@ -138,7 +156,7 @@ const MainArea = () => {
 
   return (
     <div id="main-area" className={mainAreaClasses}>
-      <div className="inner flex justify-between flex-1">
+      <div className="inner flex justify-between flex-1 min-w-0">
         <div className={middleAreaClasses}>
           <div className="absolute top-2 start-1/2 ltr:-translate-x-1/2 rtl:translate-x-1/2 z-[9999] pointer-events-none w-full [will-change:transform] [backface-visibility:hidden]">
             <ActiveSpeakers activeSidePanel={activeSidePanel} />
@@ -150,17 +168,19 @@ const MainArea = () => {
             isActiveDisplayExternalLink={!!isActiveDisplayExternalLink}
             hasScreenShareSubscribers={hasScreenShareSubscribers}
             hasVideoSubscribers={hasVideoSubscribers}
+            isCentralNotepadVisible={centralNotepadVisible}
+            centralNotepadElm={centralNotepadElm}
           />
         </div>
-        {sharedNotepadElm && (
+        {sharedNotepadElm && !isCentralNotepad && (
           <SidePanel
             isActive={
-              isSharedNotepadDocked
+              sharedNotepadPlacement === 'side'
                 ? isActiveSharedNotePad && activeSidePanel === 'SHARED_NOTEPAD'
                 : isActiveSharedNotePad
             }
             unmount={false}
-            isFloating={!isSharedNotepadDocked}
+            isFloating={sharedNotepadPlacement === 'floating'}
             panelClass="shared-notepad-panel notepadMainParent"
             ariaLabel={t('footer.modal.shared-notepad').toString()}
             onToggle={handleSidePanelToggled}

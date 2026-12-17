@@ -1,6 +1,17 @@
-import type { Dictionary } from '@blocknote/core';
+import { BlockNoteSchema, defaultBlockSpecs, type Dictionary } from '@blocknote/core';
+import { createReactDiagramBlockSpec } from '@blocknote/diagram-block';
+import { createReactMathBlockSpec } from '@blocknote/math-block';
 // oxfmt-ignore
 import { en, de, fr, es, ar, fa, he,  hr,  is, it, ja, ko, nl, no, pl, pt, ru, sk, uk, vi, zh, zhTW } from '@blocknote/core/locales';
+
+/** The notepad schema: default blocks plus display math and Mermaid diagrams. */
+export const notepadSchema = BlockNoteSchema.create({
+  blockSpecs: {
+    ...defaultBlockSpecs,
+    mathBlock: createReactMathBlockSpec(),
+    diagram: createReactDiagramBlockSpec(),
+  },
+});
 
 // oxfmt-ignore
 const blockNoteLocales: Record<string, Dictionary> = {

@@ -12,10 +12,13 @@ import {
   getNotepadExportMode,
   normalizeNotepadExportHTML,
   prepareNotepadExportHTML,
+  replaceNotepadMathWithSource,
   toNotepadExportResult,
   toNotepadHandoffResult,
   toNotepadImagePlaceholder,
+  type NotepadDiagramRenderer,
   type NotepadImageSizeLoader,
+  type NotepadMathRenderer,
   type PrepareNotepadExportOptions,
 } from '../helpers/notepadExport';
 
@@ -366,6 +369,47 @@ const blockedFetch = (async () => {
   throw new TypeError('Failed to fetch');
 }) as unknown as typeof fetch;
 
+/** Measures every embedded image as the raster of the diagram it was rendered from. */
+const measuringImages =
+  (sizes: Record<string, { width: number; height: number }>): NotepadImageSizeLoader =>
+  async (dataUrl) =>
+    sizes[dataUrl] ?? null;
+
+/** A diagram of the given natural size; the rendered PNG is empty, so any bytes do. */
+const renderedDiagram = (
+  width: number,
+  height: number,
+  dataUrl = 'data:image/png;base64,QUJD',
+) => ({
+  dataUrl,
+  width,
+  height,
+});
+
+/** The diagram block as `toExternalHTML` writes it, with the source as it appears in the HTML. */
+const diagramBlock = (
+  source = 'graph TD\n  A --- B',
+  attributes = 'class="language-mermaid" data-language="mermaid"',
+): string => `<pre><code ${attributes}>${source}</code></pre>`;
+
+/** Answers each render call with the next diagram of the list. */
+const renderingDiagrams =
+  (...diagrams: { dataUrl: string; width: number; height: number }[]): NotepadDiagramRenderer =>
+  async () =>
+    diagrams.shift() ?? null;
+
+/** A formula of the given natural size, on the same figure contract as a diagram. */
+const renderedFormula = renderedDiagram;
+
+/** Answers each render call with the next formula of the list. */
+const renderingFormulas = renderingDiagrams;
+
+/** A TeX display formula as the math block exports it: MathML with its TeX annotation. */
+const mathBlock = (source = 'x^2', alttext = 'x^2'): string =>
+  `<math xmlns="http://www.w3.org/1998/Math/MathML" display="block" alttext="${alttext}">` +
+  '<semantics><mrow><msup><mi>x</mi><mn>2</mn></msup></mrow>' +
+  `<annotation encoding="application/x-tex">${source}</annotation></semantics></math>`;
+
 describe('prepareNotepadExportHTML', () => {
   it('exports both dimensions and leaves a bare image unwrapped', async () => {
     const prepared = await prepare(`<img src="${EMBEDDED_IMAGE}" alt="shot">`);
@@ -458,6 +502,17 @@ describe('prepareNotepadExportHTML', () => {
     expect(prepared.unavailableImages).toBe(1);
   });
 
+  it('exports a display formula as readable source instead of MathML', async () => {
+    const prepared = await prepare(
+      '<p>before</p><math xmlns="http://www.w3.org/1998/Math/MathML" display="block" alttext="x^2">' +
+        '<semantics><mrow><msup><mi>x</mi><mn>2</mn></msup></mrow>' +
+        '<annotation encoding="application/x-tex">x^2 &amp; y</annotation></semantics></math>',
+    );
+
+    expect(prepared.html).toBe('<p>before</p><p>$$<br>x^2 &amp; y<br>$$</p>');
+    expect(prepared.html).not.toContain('<math');
+  });
+
   it('sizes an image it had to fetch and embeds it as a data URL', async () => {
     vi.stubGlobal('FileReader', FakeFileReader);
     try {
@@ -477,6 +532,228 @@ describe('prepareNotepadExportHTML', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('exports a Mermaid diagram as a centered PNG figure the sanitizer keeps', async () => {
+    const renderDiagram = vi.fn(
+      renderingDiagrams(renderedDiagram(1000, 500)),
+    ) as NotepadDiagramRenderer;
+
+    const prepared = await prepare(diagramBlock('graph TD\n  A --&gt; B'), {
+      renderDiagram,
+      loadImageSize: measuringImages({
+        'data:image/png;base64,QUJD': { width: 2000, height: 1000 },
+      }),
+    });
+
+    expect(prepared.html).toBe(
+      '<div style="text-align: center">' +
+        '<img src="data:image/png;base64,QUJD" width="660" height="330" alt="Diagram"></div>',
+    );
+    expect(prepared.html).not.toMatch(/class=|data-|mermaid/i);
+    expect(prepared.unavailableImages).toBe(0);
+    // The escaped source of the code block reaches Mermaid decoded.
+    expect(renderDiagram).toHaveBeenCalledWith('graph TD\n  A --> B', 2);
+  });
+
+  it('exports every diagram of a document, each clamped on its own', async () => {
+    const wide = 'data:image/png;base64,QQ==';
+    const small = 'data:image/png;base64,Qg==';
+
+    const prepared = await prepare(
+      `<p>before</p>${diagramBlock('graph TD\n  A --- B', 'data-language="mermaid" class="language-mermaid"')}` +
+        diagramBlock('graph LR\n  C --- D'),
+      {
+        renderDiagram: renderingDiagrams(
+          renderedDiagram(1000, 500, wide),
+          renderedDiagram(300, 200, small),
+        ),
+        loadImageSize: measuringImages({
+          [wide]: { width: 2000, height: 1000 },
+          [small]: { width: 600, height: 400 },
+        }),
+      },
+    );
+
+    expect(prepared.html).toBe(
+      `<p>before</p><div style="text-align: center"><img src="${wide}" width="660" height="330" alt="Diagram"></div>` +
+        `<div style="text-align: center"><img src="${small}" width="300" height="200" alt="Diagram"></div>`,
+    );
+    expect(prepared.unavailableImages).toBe(0);
+  });
+
+  it('keeps the readable source of a diagram that cannot be rendered', async () => {
+    const source = 'graph TD\n  A --- B';
+
+    const failed = await prepare(diagramBlock(source), {
+      renderDiagram: async () => null,
+    });
+    const thrown = await prepare(diagramBlock(source), {
+      renderDiagram: async () => {
+        throw new Error('Canvas produced no PNG data');
+      },
+    });
+    const empty = await prepare(diagramBlock('   '), {
+      renderDiagram: renderingDiagrams(renderedDiagram(1000, 500)),
+    });
+
+    expect(failed.html).toBe(`<pre><code>${source}</code></pre>`);
+    expect(thrown.html).toBe(`<pre><code>${source}</code></pre>`);
+    expect(empty.html).toBe('<pre><code>   </code></pre>');
+  });
+
+  it('keeps the readable source of a diagram that does not fit the image budgets', async () => {
+    const source = 'graph TD\n  A --- B';
+    const huge = `data:image/png;base64,${'A'.repeat(3_000_000)}`;
+
+    const tooManyPixels = await prepare(diagramBlock(source), {
+      renderDiagram: renderingDiagrams(renderedDiagram(5000, 5000)),
+    });
+    const tooMuchData = await prepare(diagramBlock(source), {
+      renderDiagram: renderingDiagrams(renderedDiagram(1000, 500, huge)),
+    });
+
+    expect(tooManyPixels.html).toBe(`<pre><code>${source}</code></pre>`);
+    expect(tooMuchData.html).toBe(`<pre><code>${source}</code></pre>`);
+  });
+
+  it('leaves a document without a diagram untouched and never renders', async () => {
+    const renderDiagram = vi.fn(renderingDiagrams(renderedDiagram(1000, 500)));
+
+    const prepared = await prepare(`<p>plain</p><img src="${EMBEDDED_IMAGE}" alt="shot">`, {
+      renderDiagram,
+    });
+
+    expect(prepared.html).toBe(
+      `<p>plain</p><img src="${EMBEDDED_IMAGE}" alt="shot" width="660" height="440">`,
+    );
+    expect(renderDiagram).not.toHaveBeenCalled();
+  });
+
+  it('exports a display formula as a centered PNG figure the sanitizer keeps', async () => {
+    const renderMath = vi.fn(renderingFormulas(renderedFormula(700, 350))) as NotepadMathRenderer;
+
+    const prepared = await prepare(mathBlock('x^2 + \\frac{1}{2}', 'x^2 + 1/2'), {
+      renderMath,
+      loadImageSize: measuringImages({
+        'data:image/png;base64,QUJD': { width: 2100, height: 1050 },
+      }),
+    });
+
+    expect(prepared.html).toBe(
+      '<div style="text-align: center">' +
+        '<img src="data:image/png;base64,QUJD" width="660" height="330" alt="Formula"></div>',
+    );
+    expect(prepared.html).not.toMatch(/class=|data-|<math|annotation/i);
+    expect(prepared.unavailableImages).toBe(0);
+    // The TeX of the annotation reaches the renderer, not the MathML around it.
+    expect(renderMath).toHaveBeenCalledWith('x^2 + \\frac{1}{2}', 3);
+  });
+
+  it('keeps the readable source of a formula that cannot be rendered', async () => {
+    const formula = mathBlock('x^2 &amp; y');
+
+    const failed = await prepare(formula, { renderMath: async () => null });
+    const thrown = await prepare(formula, {
+      renderMath: async () => {
+        throw new Error('MathJax produced no SVG');
+      },
+    });
+
+    expect(failed.html).toBe('<p>$$<br>x^2 &amp; y<br>$$</p>');
+    expect(thrown.html).toBe('<p>$$<br>x^2 &amp; y<br>$$</p>');
+    // The fallback is exactly the source block the replacement writes on its own.
+    expect(failed.html).toBe(replaceNotepadMathWithSource(formula));
+  });
+
+  it('keeps the readable source of a formula that does not fit the image budgets', async () => {
+    const source = 'x^2';
+    const huge = `data:image/png;base64,${'A'.repeat(3_000_000)}`;
+
+    const unmeasurable = await prepare(mathBlock(source), {
+      renderMath: renderingFormulas(renderedFormula(0, 0)),
+    });
+    const tooTall = await prepare(mathBlock(source), {
+      renderMath: renderingFormulas(renderedFormula(1, 100000)),
+    });
+    const tooManyPixels = await prepare(mathBlock(source), {
+      renderMath: renderingFormulas(renderedFormula(660, 9999)),
+    });
+    const tooMuchData = await prepare(mathBlock(source), {
+      renderMath: renderingFormulas(renderedFormula(100, 100, huge)),
+    });
+
+    for (const prepared of [unmeasurable, tooTall, tooManyPixels, tooMuchData]) {
+      expect(prepared.html).toBe(`<p>$$<br>${source}<br>$$</p>`);
+    }
+  });
+
+  it('exports a formula and a Mermaid diagram of the same document', async () => {
+    const prepared = await prepare(`${mathBlock('x^2')}${diagramBlock('graph TD\n  A --&gt; B')}`, {
+      renderMath: renderingFormulas(renderedFormula(320, 160)),
+      renderDiagram: renderingDiagrams(renderedDiagram(1000, 500)),
+      loadImageSize: measuringImages({
+        'data:image/png;base64,QUJD': { width: 960, height: 480 },
+      }),
+    });
+
+    expect(prepared.html).toBe(
+      '<div style="text-align: center">' +
+        '<img src="data:image/png;base64,QUJD" width="320" height="160" alt="Formula"></div>' +
+        '<div style="text-align: center">' +
+        '<img src="data:image/png;base64,QUJD" width="660" height="330" alt="Diagram"></div>',
+    );
+    expect(prepared.unavailableImages).toBe(0);
+  });
+
+  it('leaves a document without a display formula untouched and never renders math', async () => {
+    const renderMath = vi.fn(renderingFormulas(renderedFormula(320, 160)));
+
+    const prepared = await prepare(`<p>plain</p><img src="${EMBEDDED_IMAGE}" alt="shot">`, {
+      renderMath,
+    });
+
+    expect(prepared.html).toBe(
+      `<p>plain</p><img src="${EMBEDDED_IMAGE}" alt="shot" width="660" height="440">`,
+    );
+    expect(renderMath).not.toHaveBeenCalled();
+  });
+});
+
+describe('replaceNotepadMathWithSource', () => {
+  it('replaces a display formula with its TeX annotation as readable source', () => {
+    const html =
+      '<p>before</p><math xmlns="http://www.w3.org/1998/Math/MathML" display="block" alttext="x^2">' +
+      '<semantics><mrow><msup><mi>x</mi><mn>2</mn></msup></mrow>' +
+      '<annotation encoding="application/x-tex">x^2 + \\frac{1}{2}</annotation></semantics></math>' +
+      '<p>after</p>';
+
+    expect(replaceNotepadMathWithSource(html)).toBe(
+      '<p>before</p><p>$$<br>x^2 + \\frac{1}{2}<br>$$</p><p>after</p>',
+    );
+  });
+
+  it('falls back to alttext and then to the formula text', () => {
+    expect(replaceNotepadMathWithSource('<math display="block" alttext="a&lt;b"></math>')).toBe(
+      '<p>$$<br>a&lt;b<br>$$</p>',
+    );
+    expect(replaceNotepadMathWithSource('<math display="block">x^2</math>')).toBe(
+      '<p>$$<br>x^2<br>$$</p>',
+    );
+  });
+
+  it('keeps a multiline formula as separate source lines', () => {
+    expect(
+      replaceNotepadMathWithSource(
+        '<math display="block"><annotation encoding="application/x-tex">a\nb</annotation></math>',
+      ),
+    ).toBe('<p>$$<br>a<br>b<br>$$</p>');
+  });
+
+  it('leaves HTML without a display formula untouched', () => {
+    const html = '<p>plain</p><hr>';
+
+    expect(replaceNotepadMathWithSource(html)).toBe(html);
   });
 });
 

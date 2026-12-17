@@ -12,7 +12,11 @@ import { addUserNotification } from '../../../store/slices/roomSettingsSlice';
 import { SharedNotepadIconSVG } from '../../../assets/Icons/SharedNotepadIconSVG';
 import sendAPIRequest from '../../../helpers/api/plugNmeetAPI';
 import { participantsSelector } from '../../../store/slices/participantSlice';
-import { isWorkspaceControlledByAIAgent } from '../../../helpers/aiAgentSession';
+import {
+  getSharedNotepadPlacement,
+  isWorkspaceControlledByAIAgent,
+  resolveSharedNotepadToggle,
+} from '../../../helpers/aiAgentSession';
 
 const SharedNotePadIcon = () => {
   const { t } = useTranslation();
@@ -34,10 +38,9 @@ const SharedNotePadIcon = () => {
   const isActiveSharedNotePad = useAppSelector(
     (state) => state.bottomIconsActivity.isActiveSharedNotePad,
   );
-  const isSharedNotepadDocked = useAppSelector(
-    (state) => state.bottomIconsActivity.isSharedNotepadDocked,
-  );
   const activeSidePanel = useAppSelector((state) => state.bottomIconsActivity.activeSidePanel);
+  const placement = useAppSelector(getSharedNotepadPlacement);
+  const isNotepadSide = placement === 'side';
   const isNotepadEnabled = useAppSelector(
     (state) => !!state.session.currentRoom.metadata?.roomFeatures?.sharedNotePadFeatures?.isActive,
   );
@@ -113,53 +116,53 @@ const SharedNotePadIcon = () => {
 
   // Docked, the pad is one of the side panels: the icon mirrors the panel, like Chat.
   const isNotepadShown =
-    isActiveSharedNotePad && (!isSharedNotepadDocked || activeSidePanel === 'SHARED_NOTEPAD');
+    isActiveSharedNotePad && (!isNotepadSide || activeSidePanel === 'SHARED_NOTEPAD');
+  const isFloatingPadInProgress = isPresenterPadInProgress && placement === 'floating';
 
   const toggle = useCallback(() => {
-    // An AI-run workspace only drives the side panel slot: room-wide visibility stays with the agent.
-    if (isAiWorkspaceControlled) {
-      if (!isActiveSharedNotePad) {
+    const action = resolveSharedNotepadToggle({
+      isAiWorkspaceControlled,
+      placement,
+      isActiveSharedNotePad,
+      activeSidePanel,
+      isPresenterPadInProgress,
+    });
+    switch (action) {
+      case 'open-side-panel':
+        dispatch(setActiveSidePanel('SHARED_NOTEPAD'));
+        break;
+      case 'activate-local':
         dispatch(updateIsActiveSharedNotePad(true));
-      } else {
-        dispatch(setActiveSidePanel('SHARED_NOTEPAD'));
-      }
-      return;
+        break;
+      case 'warn-in-progress':
+        dispatch(
+          addUserNotification({
+            message: t('footer.notice.notepad-in-progress'),
+            typeOption: 'warning',
+          }),
+        );
+        break;
+      default:
+        if (!isAiWorkspaceControlled) {
+          isLocalAction.current = !isActiveSharedNotePad;
+        }
+        dispatch(updateIsActiveSharedNotePad(!isActiveSharedNotePad));
     }
-    // Docked, the pad shares the panel slot: reopen it, or let the click fall through
-    // to the room-wide visibility request when this user may close the pad.
-    if (isSharedNotepadDocked && isActiveSharedNotePad) {
-      if (activeSidePanel !== 'SHARED_NOTEPAD' || isPresenterPadInProgress) {
-        dispatch(setActiveSidePanel('SHARED_NOTEPAD'));
-        return;
-      }
-    }
-    if (isPresenterPadInProgress) {
-      dispatch(
-        addUserNotification({
-          message: t('footer.notice.notepad-in-progress'),
-          typeOption: 'warning',
-        }),
-      );
-      return;
-    }
-    isLocalAction.current = !isActiveSharedNotePad;
-    dispatch(updateIsActiveSharedNotePad(!isActiveSharedNotePad));
   }, [
     activeSidePanel,
     isActiveSharedNotePad,
     isAiWorkspaceControlled,
     isPresenterPadInProgress,
-    isSharedNotepadDocked,
+    placement,
     dispatch,
     t,
   ]);
 
-  const tooltipText =
-    isPresenterPadInProgress && !isSharedNotepadDocked
-      ? t('footer.notice.notepad-in-progress')
-      : isNotepadShown
-        ? t('footer.icons.hide-shared-notepad')
-        : t('footer.icons.show-shared-notepad');
+  const tooltipText = isFloatingPadInProgress
+    ? t('footer.notice.notepad-in-progress')
+    : isNotepadShown
+      ? t('footer.icons.hide-shared-notepad')
+      : t('footer.icons.show-shared-notepad');
 
   return (
     shouldRenderIcon && (
@@ -177,7 +180,7 @@ const SharedNotePadIcon = () => {
           } ${isNotepadShown ? 'bg-gray-100 dark:bg-Gray-700' : 'bg-white dark:bg-Gray-800'}`}
         >
           <span className="tooltip">{tooltipText}</span>
-          {isPresenterPadInProgress && !isSharedNotepadDocked && (
+          {isFloatingPadInProgress && (
             <i
               aria-hidden="true"
               className="pnm-lock primaryColor absolute top-1 end-1 text-[10px]"

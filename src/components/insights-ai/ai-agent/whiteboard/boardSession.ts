@@ -2,13 +2,12 @@ import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { ExcalidrawElementSkeleton } from '@excalidraw/excalidraw/element/transform';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 
-import { isInternalParticipant } from '../../../../helpers/aiAgentSession';
+import { isWorkspaceLockConfirmed } from '../../../../helpers/aiAgentSession';
 import { store } from '../../../../store';
 import {
   updateIsActiveSharedNotePad,
   updateIsActiveWhiteboard,
 } from '../../../../store/slices/bottomIconsActivitySlice';
-import { participantsSelector } from '../../../../store/slices/participantSlice';
 import { getWhiteboardController } from '../../../whiteboard/collab';
 import { WHITEBOARD_READY_PROBE_ID as READY_PROBE_ID } from '../../../whiteboard/helpers/constants';
 import { getWhiteboardExcalidrawAPI } from '../../../whiteboard/helpers/liveScene';
@@ -54,34 +53,9 @@ export const boardMounted = (): boolean => {
   return ready;
 };
 
-/**
- * Whether Redux confirms the room default whiteboard lock and the lock of every
- * relevant online human participant. The lock settings decide, never the
- * presenter role, and internal participants (bots, the agent itself) are never
- * writing humans.
- */
-export const whiteboardLockConfirmed = (): boolean => {
-  const state = store.getState();
-  const roomLock = state.session.currentRoom.metadata?.defaultLockSettings?.lockWhiteboard;
-  if (roomLock !== true) {
-    return false;
-  }
-  // The delegate's own client must be locked too, whether or not this user is
-  // part of the participants slice.
-  if ((state.session.currentUser?.metadata?.lockSettings?.lockWhiteboard ?? roomLock) !== true) {
-    return false;
-  }
-  return participantsSelector.selectAll(state).every((participant) => {
-    if (
-      !participant.isOnline ||
-      participant.metadata?.waitForApproval ||
-      isInternalParticipant(participant.userId)
-    ) {
-      return true;
-    }
-    return participant.metadata?.lockSettings?.lockWhiteboard ?? roomLock;
-  });
-};
+/** Whether Redux confirms the whiteboard lock for every writing human. */
+export const whiteboardLockConfirmed = (): boolean =>
+  isWorkspaceLockConfirmed(store.getState(), 'lockWhiteboard');
 
 /**
  * Waits (bounded) until the lock is confirmed on this client. Returns the reason
