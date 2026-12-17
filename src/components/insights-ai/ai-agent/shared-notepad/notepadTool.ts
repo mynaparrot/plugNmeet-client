@@ -16,6 +16,7 @@ import {
   type NotepadExternalWriteMode,
 } from '../../../shared-notepad/NotepadController';
 import { beginAgentNotepadTool, endAgentNotepadTool, pushNotepadScene } from './notepadSync';
+import { highlightNotepadWrite } from './notepadWriteCue';
 
 const WRITE_MODES: NotepadExternalWriteMode[] = [
   'replace',
@@ -312,6 +313,10 @@ export const executeNotepadWriteTool = async (
       typeof heading === 'string' && heading.trim() ? heading : undefined,
       mode === 'replace_block' ? blockId : undefined,
     );
+    // Local-only cue; the block ids stay out of the model-facing result.
+    if (res.ok) {
+      highlightNotepadWrite(res.blockIds ?? []);
+    }
     const content = res.ok ? controller.readContent() : null;
 
     return {

@@ -64,6 +64,8 @@ export interface NotepadExternalWriteResult {
   ok: boolean;
   length: number;
   error?: string;
+  /** The blocks the write produced, so the local UI can cue them. Success only. */
+  blockIds?: string[];
 }
 
 /** A block an external write produced, with its normalized plain text. */
@@ -309,6 +311,8 @@ export class NotepadController {
     }
 
     const targetBlockId = blockId?.trim();
+    // Read out of the transaction so the ids are only reported on success.
+    let blockIds: string[] = [];
     try {
       this.externalWriteActive = true;
       this.doc.transact(() => {
@@ -326,6 +330,7 @@ export class NotepadController {
         for (const block of written) {
           this.externalBlocksMap?.set(block.id, block.text);
         }
+        blockIds = written.map((block) => block.id);
       }, EXTERNAL_WRITE_ORIGIN);
     } catch (e) {
       console.error('[NotepadController] external write failed', e);
@@ -337,7 +342,7 @@ export class NotepadController {
     // An external write must survive a reload even when the local user is
     // neither presenter nor admin, so persistence is forced here.
     void this.saveNow(true, true);
-    return { ok: true, length: markdown.length };
+    return { ok: true, length: markdown.length, blockIds };
   };
 
   private async setup() {

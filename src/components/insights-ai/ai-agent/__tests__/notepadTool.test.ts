@@ -13,6 +13,7 @@ const hoisted = vi.hoisted(() => ({
   pushScene: vi.fn(() => true),
   beginTool: vi.fn(),
   endTool: vi.fn(),
+  highlightWrite: vi.fn(),
   renderDiagram: vi.fn(
     async (): Promise<
       { image: { data: string; width: number; height: number } } | { error: string }
@@ -24,12 +25,26 @@ const hoisted = vi.hoisted(() => ({
     sync: vi.fn(async () => undefined),
     isReadyForExternalWrite: vi.fn(() => true),
     isReadyForExternalRead: vi.fn(() => true),
-    applyExternalWrite: vi.fn(() => ({ ok: true, length: 12 })),
+    applyExternalWrite: vi.fn(
+      (): { ok: boolean; length: number; error?: string; blockIds?: string[] } => ({
+        ok: true,
+        length: 12,
+      }),
+    ),
     readContent: vi.fn((): unknown => null),
   },
 }));
 
-const { roomState, dispatch, controller, pushScene, beginTool, endTool, renderDiagram } = hoisted;
+const {
+  roomState,
+  dispatch,
+  controller,
+  pushScene,
+  beginTool,
+  endTool,
+  highlightWrite,
+  renderDiagram,
+} = hoisted;
 
 type NotepadFeatures = { isAllow: boolean; isActive: boolean };
 
@@ -127,6 +142,10 @@ vi.mock('../shared-notepad/notepadSync', () => ({
   pushNotepadScene: hoisted.pushScene,
   beginAgentNotepadTool: hoisted.beginTool,
   endAgentNotepadTool: hoisted.endTool,
+}));
+
+vi.mock('../shared-notepad/notepadWriteCue', () => ({
+  highlightNotepadWrite: hoisted.highlightWrite,
 }));
 
 import { executeNotepadReadTool, executeNotepadWriteTool } from '../shared-notepad/notepadTool';
@@ -234,6 +253,30 @@ describe('notepad_write', () => {
       undefined,
     );
     expect(res).toMatchObject({ ok: true, length: 12, mode: 'append' });
+  });
+
+  it('cues the written blocks locally without exposing their ids to the model', async () => {
+    setNotepadFeatures({ isAllow: true, isActive: true });
+    controller.applyExternalWrite.mockReturnValue({
+      ok: true,
+      length: 12,
+      blockIds: ['b1', 'b2'],
+    });
+
+    const res = await executeNotepadWriteTool({ mode: 'append', markdown: '# Notes' });
+
+    expect(highlightWrite).toHaveBeenCalledWith(['b1', 'b2']);
+    expect(res).not.toHaveProperty('blockIds');
+  });
+
+  it('cues nothing when the write fails', async () => {
+    setNotepadFeatures({ isAllow: true, isActive: true });
+    controller.applyExternalWrite.mockReturnValue({ ok: false, length: 0, error: 'nope' });
+
+    const res = await executeNotepadWriteTool({ mode: 'append', markdown: '# Notes' });
+
+    expect(res).toMatchObject({ ok: false, error: 'nope' });
+    expect(highlightWrite).not.toHaveBeenCalled();
   });
 
   it('reopens a docked pad that another side panel had replaced', async () => {

@@ -178,7 +178,7 @@ describe('NotepadController.applyExternalWrite', () => {
 
     const res = controller.applyExternalWrite('append', 'agent notes', 'Summary');
 
-    expect(res).toEqual({ ok: true, length: 'agent notes'.length });
+    expect(res).toEqual({ ok: true, length: 'agent notes'.length, blockIds: [] });
     expect(calls).toEqual([{ mode: 'append', markdown: 'agent notes', heading: 'Summary' }]);
 
     // the blocked participant still publishes to peers and saves on the server
@@ -252,6 +252,21 @@ describe('NotepadController.applyExternalWrite', () => {
     expect(controller.isExternalBlock('a2')).toBe(true);
     expect(controller.getExternalBlockText('unknown')).toBeNull();
     expect(controller.isExternalBlock('unknown')).toBe(false);
+  });
+
+  it('reports the produced block ids only on success', async () => {
+    const controller = await makeController();
+    controller.setExternalWriteApplier(fakeApplier([], ['a1', 'a2']));
+
+    const res = controller.applyExternalWrite('append', 'agent notes');
+    expect(res.blockIds).toEqual(['a1', 'a2']);
+
+    controller.setExternalWriteApplier(() => {
+      throw new Error('boom');
+    });
+    const failed = controller.applyExternalWrite('append', 'again');
+    expect(failed.ok).toBe(false);
+    expect(failed.blockIds).toBeUndefined();
   });
 
   it('forgets the previous authorship on a replace write', async () => {
