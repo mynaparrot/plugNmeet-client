@@ -30,6 +30,8 @@ const WAIT_STEP_MS = 50;
 const WAIT_TIMEOUT_MS = 8000;
 /** Fallback so the frame wait still resolves in a background tab. */
 const FRAME_FALLBACK_MS = 50;
+/** One deadline for the whole Mermaid validation of a write. */
+const MERMAID_VALIDATION_TIMEOUT_MS = 8000;
 
 const NOT_ALLOWED = 'The shared notepad is not allowed in this room.';
 const NOT_OPENED = 'The shared notepad could not be opened in this room.';
@@ -42,7 +44,7 @@ const NOT_READABLE = 'The shared notepad could not be read right now.';
 const LOCK_TIMEOUT_MS = 3000;
 const LOCK_POLL_MS = 100;
 
-export const NOTEPAD_LOCK_MISSING_ERROR =
+const NOTEPAD_LOCK_MISSING_ERROR =
   'The shared notepad is not locked for the participant yet; retry the same tool once.';
 
 const isWriteMode = (value: unknown): value is NotepadExternalWriteMode =>
@@ -101,6 +103,34 @@ const mermaidParseError = async (source: string): Promise<string | null> => {
     return (await renderDiagramToSVG(source)).error ?? null;
   } catch {
     return null;
+  }
+};
+
+/** Validates every diagram source in order; the first parse error ends the run. */
+const mermaidParseErrorIn = async (sources: string[]): Promise<string | null> => {
+  for (const source of sources) {
+    const parseError = await mermaidParseError(source);
+    if (parseError) {
+      return parseError;
+    }
+  }
+  return null;
+};
+
+/**
+ * Validates the diagram sources under one overall deadline, so a hung or very
+ * slow renderer cannot stall the tool call: a validation that runs out of time
+ * is skipped and the write proceeds, as it does on an environment failure.
+ */
+const validateMermaidSources = async (sources: string[]): Promise<string | null> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), MERMAID_VALIDATION_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([mermaidParseErrorIn(sources), timeout]);
+  } finally {
+    clearTimeout(timer);
   }
 };
 
@@ -250,16 +280,14 @@ export const executeNotepadWriteTool = async (
 
   // The model cannot see the rendered diagram, so a syntax error would only
   // show up in the participant's UI: check every Mermaid block before writing.
-  for (const source of mermaidSources(markdown)) {
-    const parseError = await mermaidParseError(source);
-    if (parseError) {
-      return {
-        ok: false,
-        length: 0,
-        mode,
-        error: `Mermaid parse error in the diagram: ${parseError}. Fix the diagram syntax and call notepad_write again.`,
-      };
-    }
+  const parseError = await validateMermaidSources(mermaidSources(markdown));
+  if (parseError) {
+    return {
+      ok: false,
+      length: 0,
+      mode,
+      error: `Mermaid parse error in the diagram: ${parseError}. Fix the diagram syntax and call notepad_write again.`,
+    };
   }
 
   // b-server locks the pad before dispatching this call, but the lock broadcast

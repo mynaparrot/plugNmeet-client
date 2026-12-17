@@ -266,26 +266,6 @@ const toNotepadMathSourceBlock = (doc: Document, source: string): HTMLElement =>
 };
 
 /**
- * Replaces every exported display formula with its readable `$$` source block,
- * because the PDF/DOCX converters cannot render MathML. HTML without a display
- * formula is returned unchanged, so existing note exports stay as they are.
- */
-export const replaceNotepadMathWithSource = (html: string): string => {
-  if (!/<math[\s/>]/i.test(html)) {
-    return html;
-  }
-
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  for (const math of Array.from(doc.body.querySelectorAll('math'))) {
-    if (math.getAttribute('display') !== 'block') {
-      continue;
-    }
-    math.replaceWith(toNotepadMathSourceBlock(doc, readNotepadMathSource(math)));
-  }
-  return doc.body.innerHTML;
-};
-
-/**
  * Turns BlockNote's semantic HTML into markup a converter can render: alignment and
  * palette colors become inline declarations, editor attributes are removed, and a
  * divider becomes the bordered paragraph LibreOffice keeps. The markup is parsed into

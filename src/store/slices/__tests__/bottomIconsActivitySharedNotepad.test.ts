@@ -315,15 +315,7 @@ describe('central shared notepad visibility and toggle intent', () => {
     ).toBe('toggle-local');
   });
 
-  it('closes the central pad locally while keeping AI side-panel close behavior', () => {
-    expect(
-      resolveSharedNotepadClose({
-        placement: 'central',
-        isAiWorkspaceControlled: true,
-        isPresenter: false,
-        isNotepadVisibleByPresenter: true,
-      }),
-    ).toBe('hide-pad');
+  it('keeps AI side-panel close behavior and hides a pad this user may close', () => {
     expect(
       resolveSharedNotepadClose({
         placement: 'side',

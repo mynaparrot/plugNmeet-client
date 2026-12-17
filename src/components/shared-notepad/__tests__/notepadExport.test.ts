@@ -12,7 +12,6 @@ import {
   getNotepadExportMode,
   normalizeNotepadExportHTML,
   prepareNotepadExportHTML,
-  replaceNotepadMathWithSource,
   toNotepadExportResult,
   toNotepadHandoffResult,
   toNotepadImagePlaceholder,
@@ -662,8 +661,6 @@ describe('prepareNotepadExportHTML', () => {
 
     expect(failed.html).toBe('<p>$$<br>x^2 &amp; y<br>$$</p>');
     expect(thrown.html).toBe('<p>$$<br>x^2 &amp; y<br>$$</p>');
-    // The fallback is exactly the source block the replacement writes on its own.
-    expect(failed.html).toBe(replaceNotepadMathWithSource(formula));
   });
 
   it('keeps the readable source of a formula that does not fit the image budgets', async () => {
@@ -720,40 +717,40 @@ describe('prepareNotepadExportHTML', () => {
   });
 });
 
-describe('replaceNotepadMathWithSource', () => {
-  it('replaces a display formula with its TeX annotation as readable source', () => {
+/** The source block a formula an export cannot typeset falls back to. */
+describe('math source fallback', () => {
+  const exportedSource = async (html: string): Promise<string> =>
+    (await prepare(html, { renderMath: async () => null })).html;
+
+  it('replaces a display formula with its TeX annotation as readable source', async () => {
     const html =
       '<p>before</p><math xmlns="http://www.w3.org/1998/Math/MathML" display="block" alttext="x^2">' +
       '<semantics><mrow><msup><mi>x</mi><mn>2</mn></msup></mrow>' +
       '<annotation encoding="application/x-tex">x^2 + \\frac{1}{2}</annotation></semantics></math>' +
       '<p>after</p>';
 
-    expect(replaceNotepadMathWithSource(html)).toBe(
+    expect(await exportedSource(html)).toBe(
       '<p>before</p><p>$$<br>x^2 + \\frac{1}{2}<br>$$</p><p>after</p>',
     );
   });
 
-  it('falls back to alttext and then to the formula text', () => {
-    expect(replaceNotepadMathWithSource('<math display="block" alttext="a&lt;b"></math>')).toBe(
+  it('falls back to alttext and then to the formula text', async () => {
+    expect(await exportedSource('<math display="block" alttext="a&lt;b"></math>')).toBe(
       '<p>$$<br>a&lt;b<br>$$</p>',
     );
-    expect(replaceNotepadMathWithSource('<math display="block">x^2</math>')).toBe(
-      '<p>$$<br>x^2<br>$$</p>',
-    );
+    expect(await exportedSource('<math display="block">x^2</math>')).toBe('<p>$$<br>x^2<br>$$</p>');
   });
 
-  it('keeps a multiline formula as separate source lines', () => {
+  it('keeps a multiline formula as separate source lines', async () => {
     expect(
-      replaceNotepadMathWithSource(
+      await exportedSource(
         '<math display="block"><annotation encoding="application/x-tex">a\nb</annotation></math>',
       ),
     ).toBe('<p>$$<br>a<br>b<br>$$</p>');
   });
 
-  it('leaves HTML without a display formula untouched', () => {
-    const html = '<p>plain</p><hr>';
-
-    expect(replaceNotepadMathWithSource(html)).toBe(html);
+  it('invents no source block in HTML without a display formula', async () => {
+    expect(await exportedSource('<p>plain</p>')).toBe('<p>plain</p>');
   });
 });
 

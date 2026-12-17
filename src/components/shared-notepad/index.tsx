@@ -149,9 +149,8 @@ const SharedNotepad = () => {
     }
   }, [isActiveSharedNotePad]);
 
-  // Closing a central pad hides it locally; a pad this user may not close
-  // (agent-run side dock, or a remote presenter's dock) only closes the panel;
-  // otherwise the close applies to the whole room.
+  // A pad this user may not close (agent-run side dock, or a remote presenter's
+  // dock) only closes the panel; otherwise the close applies to the whole room.
   const minimizePad = useCallback(() => {
     const action = resolveSharedNotepadClose({
       placement,
@@ -192,7 +191,7 @@ const SharedNotepad = () => {
   const padNode = (
     <div
       className={modeClass(
-        'notepad-central-surface h-full w-full relative pointer-events-auto',
+        'h-full w-full relative pointer-events-auto',
         'h-full w-full relative pointer-events-auto',
         'h-[calc(100%-80px)] w-full max-w-[550px] max-h-[500px] relative pointer-events-auto rounded-xl',
       )}

@@ -264,17 +264,16 @@ export interface ISharedNotepadCloseState {
   isNotepadVisibleByPresenter: boolean;
 }
 
-/** Resolves whether the in-notepad close button closes the side panel or hides the pad. */
+/**
+ * Resolves whether the in-notepad close button closes the side panel or hides the pad.
+ * A central pad renders no close button; the footer toggle hides it.
+ */
 export const resolveSharedNotepadClose = ({
   placement,
   isAiWorkspaceControlled,
   isPresenter,
   isNotepadVisibleByPresenter,
 }: ISharedNotepadCloseState): 'hide-pad' | 'close-side-panel' => {
-  // The central pad is always locally closable, even while an agent owns the room.
-  if (placement === 'central') {
-    return 'hide-pad';
-  }
   if (
     isAiWorkspaceControlled ||
     (placement === 'side' && !isPresenter && isNotepadVisibleByPresenter)

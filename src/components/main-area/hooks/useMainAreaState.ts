@@ -13,9 +13,6 @@ export const useMainAreaState = () => {
   const isActiveSharedNotePad = useAppSelector(
     (state) => state.bottomIconsActivity.isActiveSharedNotePad,
   );
-  const isSharedNotepadDocked = useAppSelector(
-    (state) => state.bottomIconsActivity.isSharedNotepadDocked,
-  );
   const isActiveScreenSharingView = useAppSelector(
     (state) => state.roomSettings.activeScreenSharingView,
   );
@@ -58,7 +55,6 @@ export const useMainAreaState = () => {
     columnCameraPosition,
     activeSidePanel,
     isActiveSharedNotePad,
-    isSharedNotepadDocked,
     isActiveScreenSharingView,
     hasScreenShareSubscribers,
     isActiveWebcamsView,

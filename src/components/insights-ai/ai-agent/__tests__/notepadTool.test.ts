@@ -366,6 +366,27 @@ describe('notepad_write', () => {
     expect(beginTool).not.toHaveBeenCalled();
   });
 
+  it('writes the diagram when Mermaid validation never answers', async () => {
+    vi.useFakeTimers();
+    setNotepadFeatures({ isAllow: true, isActive: true });
+    renderDiagram.mockImplementation(() => new Promise<never>(() => {}));
+    const markdown = '```mermaid\ngraph TD\n  A --> B\n```';
+
+    const pending = executeNotepadWriteTool({ mode: 'append', markdown });
+    // The validation is given one deadline for the whole call, then skipped.
+    await vi.advanceTimersByTimeAsync(8000);
+    const res = await pending;
+    vi.useRealTimers();
+
+    expect(controller.applyExternalWrite).toHaveBeenCalledWith(
+      'append',
+      markdown,
+      undefined,
+      undefined,
+    );
+    expect(res).toMatchObject({ ok: true, length: 12, mode: 'append' });
+  });
+
   it('writes a diagram Mermaid parses like any other markdown', async () => {
     setNotepadFeatures({ isAllow: true, isActive: true });
     const markdown = '```mermaid\ngraph TD\n  A --> B\n```';
