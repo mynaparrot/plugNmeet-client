@@ -917,12 +917,8 @@
       const forbidden = csv('forbidden_topics');
       if (forbidden.length) features.forbidden_topics = forbidden;
 
-      const spoken = value('spoken_lang');
-      if (spoken) features.spoken_lang = spoken;
-      const target = value('target_lang');
-      if (target) features.target_lang = target;
-      const instruction = value('instruction_lang');
-      if (instruction) features.instruction_lang = instruction;
+      const agentLang = value('agent_lang');
+      if (agentLang) features.agent_lang = agentLang;
       const voice = value('voice');
       if (voice) features.voice = voice;
       features.speaking_rate = Number($('speaking_rate').value);
@@ -1209,8 +1205,7 @@
         promptBaseline = preset.prompt;
         $('allowed_subtopics').value = preset.subtopics || '';
         $('forbidden_topics').value = preset.forbidden || '';
-        $('target_lang').value = preset.target_lang || '';
-        $('instruction_lang').value = preset.instruction_lang || '';
+        $('agent_lang').value = preset.agent_lang || '';
         const rules = preset.rules || {};
         $('min_whiteboard_drawings').value = rules.min_whiteboard_drawings || 0;
         $('min_quizzes').value = rules.min_quizzes || 0;

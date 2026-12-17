@@ -317,32 +317,28 @@
                 </section>
 
                 <section class="tab-panel" id="agent-panel-voice" role="tabpanel" aria-labelledby="agent-tab-voice">
-                  <datalist id="lang-options">
-                    <option value="en-US"></option>
-                    <option value="en-GB"></option>
-                    <option value="es-ES"></option>
-                    <option value="fr-FR"></option>
-                    <option value="de-DE"></option>
-                    <option value="pt-BR"></option>
-                    <option value="ar-SA"></option>
-                    <option value="hi-IN"></option>
-                    <option value="bn-BD"></option>
-                    <option value="ja-JP"></option>
-                    <option value="ko-KR"></option>
-                    <option value="zh-CN"></option>
-                  </datalist>
                   <div class="grid grid-2">
                     <div class="field">
-                      <label for="spoken_lang">Spoken language</label>
-                      <input type="text" id="spoken_lang" list="lang-options" value="en-US" placeholder="en-US" />
-                    </div>
-                    <div class="field">
-                      <label for="target_lang">Target language</label>
-                      <input type="text" id="target_lang" list="lang-options" placeholder="Optional (language learning)" />
-                    </div>
-                    <div class="field">
-                      <label for="instruction_lang">Instruction language</label>
-                      <input type="text" id="instruction_lang" list="lang-options" placeholder="Defaults to spoken language" />
+                      <label for="agent_lang">Agent language</label>
+                      <select id="agent_lang">
+                        <option value="">English (default)</option>
+                        <option value="en-US">English (US) — en-US</option>
+                        <option value="en-GB">English (UK) — en-GB</option>
+                        <option value="es-ES">Spanish (Spain) — es-ES</option>
+                        <option value="fr-FR">French (France) — fr-FR</option>
+                        <option value="de-DE">German (Germany) — de-DE</option>
+                        <option value="pt-BR">Portuguese (Brazil) — pt-BR</option>
+                        <option value="ar-SA">Arabic (Saudi Arabia) — ar-SA</option>
+                        <option value="hi-IN">Hindi (India) — hi-IN</option>
+                        <option value="bn-BD">Bengali (Bangladesh) — bn-BD</option>
+                        <option value="ja-JP">Japanese (Japan) — ja-JP</option>
+                        <option value="ko-KR">Korean (Korea) — ko-KR</option>
+                        <option value="zh-CN">Chinese (China) — zh-CN</option>
+                      </select>
+                      <p class="sub">
+                        Default language for the agent's speech and text. Empty uses English; the agent still follows
+                        explicit language requests from the host or the participant.
+                      </p>
                     </div>
                     <div class="field">
                       <label for="voice">Voice</label>
