@@ -28,7 +28,11 @@ import { useTranslation } from 'react-i18next';
 import { useAppSelector } from '../../store';
 import { participantsSelector } from '../../store/slices/participantSlice';
 import { getNotepadController, type NotepadSnapshot } from './NotepadController';
-import { createExternalWriteApplier, createNotepadContentReader } from './helpers/externalWrite';
+import {
+  createExternalWriteApplier,
+  createNotepadContentReader,
+  removeLegacyEmptyInitialBlock,
+} from './helpers/externalWrite';
 import NotepadAIToolbarButton from './helpers/NotepadAIToolbarButton';
 import NotepadAIMenu from './helpers/NotepadAIMenu';
 import NotepadAIDisabledNotice from './helpers/NotepadAIDisabledNotice';
@@ -188,6 +192,13 @@ const NotepadEditor = forwardRef<NotepadEditorHandle, INotepadEditorProps>(
         controller.setExternalWriteApplier(null);
         controller.setContentReader(null);
       };
+    }, [editor]);
+
+    // Cleans legacy empty default paragraphs, including ones hydrated later.
+    // Also runs in read-only mode: the removal is programmatic on purpose.
+    useEffect(() => {
+      removeLegacyEmptyInitialBlock(editor);
+      return editor.onChange(() => removeLegacyEmptyInitialBlock(editor));
     }, [editor]);
 
     const scrollContainerRef = useRef<HTMLDivElement>(null);

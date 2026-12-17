@@ -495,11 +495,38 @@ const findSectionEnd = (blocks: Block[], headingIndex: number): number => {
   return end;
 };
 
+/** BlockNote's id for the empty paragraph a fresh document starts with. */
+const INITIAL_BLOCK_ID = 'initialBlockId';
+
+const isEmptyParagraph = (block: Block): boolean =>
+  block.type === 'paragraph' && block.children.length === 0 && blockText(block).trim() === '';
+
 const insertAtEnd = (editor: BlockNoteEditor, blocks: Block[]) => {
   const document = editor.document;
   const last = document[document.length - 1];
-  if (last) {
-    editor.insertBlocks(blocks, last, 'after');
+  if (!last) {
+    return;
+  }
+  // A first write replaces the default empty paragraph instead of keeping it.
+  if (document.length === 1 && isEmptyParagraph(last)) {
+    editor.replaceBlocks([last], blocks);
+    return;
+  }
+  editor.insertBlocks(blocks, last, 'after');
+};
+
+/**
+ * Drops a legacy BlockNote default paragraph left above real content, so old
+ * hydrated snapshots do not keep a stray blank line at the top.
+ */
+export const removeLegacyEmptyInitialBlock = (editor: BlockNoteEditor): void => {
+  const document = editor.document;
+  if (document.length <= 1) {
+    return;
+  }
+  const initial = document.find((block) => block.id === INITIAL_BLOCK_ID);
+  if (initial && isEmptyParagraph(initial)) {
+    editor.removeBlocks([initial]);
   }
 };
 

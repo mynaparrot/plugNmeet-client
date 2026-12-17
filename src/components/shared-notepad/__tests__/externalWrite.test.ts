@@ -9,6 +9,7 @@ import {
   createNotepadContentReader,
   normalizeAgentMarkdown,
   parseMarkdownWithUnderline,
+  removeLegacyEmptyInitialBlock,
 } from '../helpers/externalWrite';
 import { executeNotepadAI } from '../helpers/notepadAI';
 import { runNotepadAI } from '../helpers/notepadAIActions';
@@ -113,6 +114,10 @@ const makeEditor = (document: StubBlock[]) => {
         ...editor.document.slice(index + 1),
       ];
     }),
+    removeBlocks: vi.fn((blocks: (StubBlock | string)[]) => {
+      const ids = new Set(blocks.map((block) => (typeof block === 'string' ? block : block.id)));
+      editor.document = editor.document.filter((block) => !ids.has(block.id));
+    }),
     getTextCursorPosition: vi.fn(() => ({ block: editor.document[0] })),
     setTextCursorPosition: vi.fn(),
     focus: vi.fn(),
@@ -135,6 +140,23 @@ describe('createExternalWriteApplier', () => {
 
     expect(written.map((block) => block.id)).toEqual(['new-1', 'new-2']);
     expect(written.every((block) => !block.id.startsWith('old-'))).toBe(true);
+  });
+
+  it('replaces the sole empty paragraph on the first append', () => {
+    const editor = makeEditor([textBlock('initialBlockId', '')]);
+
+    const written = createExternalWriteApplier(asEditor(editor))({
+      mode: 'append',
+      markdown: 'first note',
+    });
+
+    expect(editor.replaceBlocks).toHaveBeenCalledWith(
+      [expect.objectContaining({ id: 'initialBlockId' })],
+      [expect.objectContaining({ id: 'new-1' })],
+    );
+    expect(editor.insertBlocks).not.toHaveBeenCalled();
+    expect(editor.document.map((block) => block.id)).toEqual(['new-1']);
+    expect(written).toEqual([{ id: 'new-1', text: 'first note' }]);
   });
 
   it('returns the normalized text of every followed block', () => {
@@ -271,6 +293,43 @@ describe('createExternalWriteApplier', () => {
     expect(editor.document[1].content).toEqual([
       { type: 'text', text: 'very wrong', styles: { bold: true, underline: true } },
     ]);
+  });
+});
+
+describe('removeLegacyEmptyInitialBlock', () => {
+  it('removes legacy empty initialBlockId only when real content exists', () => {
+    const editor = makeEditor([textBlock('initialBlockId', ''), textBlock('b1', 'real')]);
+
+    removeLegacyEmptyInitialBlock(asEditor(editor));
+    // A repeated call is a no-op, so the change listener cannot loop.
+    removeLegacyEmptyInitialBlock(asEditor(editor));
+
+    expect(editor.removeBlocks).toHaveBeenCalledTimes(1);
+    expect(editor.removeBlocks).toHaveBeenCalledWith([
+      expect.objectContaining({ id: 'initialBlockId' }),
+    ]);
+    expect(editor.document.map((block) => block.id)).toEqual(['b1']);
+  });
+
+  it('keeps a sole empty block', () => {
+    const editor = makeEditor([textBlock('initialBlockId', '')]);
+
+    removeLegacyEmptyInitialBlock(asEditor(editor));
+
+    expect(editor.removeBlocks).not.toHaveBeenCalled();
+    expect(editor.document.map((block) => block.id)).toEqual(['initialBlockId']);
+  });
+
+  it('keeps a non-empty initialBlockId paragraph', () => {
+    const editor = makeEditor([
+      textBlock('initialBlockId', 'participant note'),
+      textBlock('b1', 'more'),
+    ]);
+
+    removeLegacyEmptyInitialBlock(asEditor(editor));
+
+    expect(editor.removeBlocks).not.toHaveBeenCalled();
+    expect(editor.document.map((block) => block.id)).toEqual(['initialBlockId', 'b1']);
   });
 });
 
