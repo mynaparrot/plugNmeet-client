@@ -591,6 +591,8 @@
       "export-notepad": "匯出 Markdown",
       "notepad-side-panel": "Dock to side panel",
       "notepad-floating": "Floating window",
+      "notepad-move-to-side-panel": "Move to side panel",
+      "notepad-move-to-main-area": "Move to main area",
       "notepad-export-menu": "Export notepad",
       "notepad-export-pdf": "Export PDF",
       "notepad-export-docx": "Export DOCX",
