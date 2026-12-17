@@ -798,7 +798,7 @@ describe('normalizeNotepadExportHTML', () => {
         '<table><tbody><tr><td data-text-color="blue" data-background-color="yellow">x</td></tr></tbody></table>',
       ),
     ).toBe(
-      '<table><tbody><tr><td style="color: #0b6e99; background-color: #fbf3db">x</td></tr></tbody></table>',
+      '<table><tbody><tr><td style="color: #006d9a; background-color: #f0e8cb">x</td></tr></tbody></table>',
     );
   });
 
@@ -808,7 +808,7 @@ describe('normalizeNotepadExportHTML', () => {
         '<span data-style-type="textColor" data-value="brown">brown</span><span data-style-type="backgroundColor" data-value="red">red</span>',
       ),
     ).toBe(
-      '<span style="color: #64473a">brown</span><span style="background-color: #fbe4e4">red</span>',
+      '<span style="color: #7b5540">brown</span><span style="background-color: #ffdfd6">red</span>',
     );
   });
 
@@ -879,13 +879,13 @@ describe('normalizeNotepadExportHTML', () => {
 
     expect(normalized).toContain('<h2 style="text-align: center">Report</h2>');
     expect(normalized).toContain(
-      '<span style="color: #64473a">brown</span> and <span style="color: #e03e3e">red</span>',
+      '<span style="color: #7b5540">brown</span> and <span style="color: #994a37">red</span>',
     );
     expect(normalized).toContain(
       '<li style="text-align: right"><p>item</p><ul><li><p>nested</p></li></ul></li>',
     );
     expect(normalized).toContain(
-      '<td colspan="2" style="color: #0b6e99; background-color: #fbf3db"><p>cell</p></td>',
+      '<td colspan="2" style="color: #006d9a; background-color: #f0e8cb"><p>cell</p></td>',
     );
     expect(normalized).toContain('<p style="border-top: 1px solid #cccccc">&nbsp;</p>');
     expect(normalized).not.toMatch(/data-|class=|contenteditable|draggable/);

@@ -102,7 +102,6 @@ export default class ConnectLivekit extends EventEmitter implements IConnectLive
   private reconnectingToastTimer: ReturnType<typeof setTimeout> | undefined = undefined;
   private wasNormalDisconnected: boolean = false;
   private syncingLocalMediaState: boolean = false;
-  private serverInfo: MediaServerConnInfo | undefined = undefined;
   private readonly turnFallback: TurnFallbackController = new TurnFallbackController(
     () => this._room,
     () => this.adaptiveMediaController.getPolicySnapshot(),
@@ -204,7 +203,6 @@ export default class ConnectLivekit extends EventEmitter implements IConnectLive
   }
 
   public initializeConnection = async (serverInfo: MediaServerConnInfo): Promise<boolean> => {
-    this.serverInfo = serverInfo;
     this.turnFallback.configure(serverInfo.turnCredentials);
 
     try {
