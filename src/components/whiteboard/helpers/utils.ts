@@ -225,8 +225,36 @@ export interface ResolvedPageInfo {
   pageHeight?: number;
 }
 
+const readStampedPageInfo = (element: ExcalidrawElement): ResolvedPageInfo | null => {
+  const cd = element.customData as
+    | {
+        pageOrientation?: string;
+        pageWidth?: number;
+        pageHeight?: number;
+      }
+    | undefined;
+  if (!cd) {
+    return null;
+  }
+  if (cd.pageWidth && cd.pageHeight) {
+    return {
+      orientation: resolvePageOrientation(cd.pageOrientation),
+      pageWidth: cd.pageWidth,
+      pageHeight: cd.pageHeight,
+    };
+  }
+  if (cd.pageOrientation === 'landscape' || cd.pageOrientation === 'portrait') {
+    return { orientation: cd.pageOrientation };
+  }
+  return null;
+};
+
+const isLocalChromeElement = (element: ExcalidrawElement) =>
+  element.id === A4_BOUNDARY_GUIDE_ID || element.id === WHITEBOARD_READY_PROBE_ID;
+
 /**
  * Read page info stamped on scene elements (office image / boundary guide).
+ * Real page content wins over the local A4 guide regardless of array order.
  * Office pages stamp this from page_N_meta.json when the image is placed.
  * Default: portrait A4.
  */
@@ -234,25 +262,21 @@ export const resolvePageInfoFromElements = (
   elements: readonly ExcalidrawElement[],
 ): ResolvedPageInfo => {
   for (const el of elements) {
-    const cd = el.customData as
-      | {
-          pageOrientation?: string;
-          pageWidth?: number;
-          pageHeight?: number;
-        }
-      | undefined;
-    if (!cd) {
+    if (isLocalChromeElement(el)) {
       continue;
     }
-    if (cd.pageWidth && cd.pageHeight) {
-      return {
-        orientation: resolvePageOrientation(cd.pageOrientation),
-        pageWidth: cd.pageWidth,
-        pageHeight: cd.pageHeight,
-      };
+    const info = readStampedPageInfo(el);
+    if (info) {
+      return info;
     }
-    if (cd.pageOrientation === 'landscape' || cd.pageOrientation === 'portrait') {
-      return { orientation: cd.pageOrientation };
+  }
+  for (const el of elements) {
+    if (el.id !== A4_BOUNDARY_GUIDE_ID) {
+      continue;
+    }
+    const info = readStampedPageInfo(el);
+    if (info) {
+      return info;
     }
   }
   return { orientation: DEFAULT_PAGE_ORIENTATION };
