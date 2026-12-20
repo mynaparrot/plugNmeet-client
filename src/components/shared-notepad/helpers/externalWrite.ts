@@ -129,6 +129,7 @@ const BOLD_TAG = /<(strong|b)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi;
 const ITALIC_TAG = /<(em|i)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi;
 const BLOCK_TAG = /<\/?(?:p|div|h[1-6]|blockquote)\b[^>]*>/gi;
 const UNDERLINE_OPEN_TAG = /<u\b[^>]*>/gi;
+const NBSP_ENTITY = /&nbsp;|&#160;|&#xa0;/gi;
 const UNDERLINE_CLOSE_TAG = /<\/u\s*>/gi;
 /** Any other complete tag is dropped; `<u>` is kept for the underline pass. */
 const OTHER_TAG = /<\/?(?!u\b)[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]*)?\/?>/gi;
@@ -142,9 +143,10 @@ const unescapeLiteralNewlines = (text: string): string =>
     command.startsWith('n') && !LATEX_N_COMMANDS.has(command) ? `\n${command.slice(1)}` : match,
   );
 
-/** Inline HTML of one prose run: breaks, emphasis, `<u>`, then leftover tags. */
+/** Inline HTML of one prose run: non-breaking spaces, breaks, emphasis, `<u>`, then leftover tags. */
 const normalizeInlineHtml = (text: string): string =>
   text
+    .replace(NBSP_ENTITY, ' ')
     .replace(BR_TAG, '\n')
     .replace(BOLD_TAG, (_match, _tag: string, inner: string) => `**${inner}**`)
     .replace(ITALIC_TAG, (_match, _tag: string, inner: string) => `*${inner}*`)

@@ -434,6 +434,29 @@ describe('normalizeAgentMarkdown', () => {
     expect(normalizeAgentMarkdown('I <U class="x">went</U> home')).toBe('I <u>went</u> home');
   });
 
+  it('turns non-breaking space entities into ordinary spaces', () => {
+    expect(normalizeAgentMarkdown('a&nbsp;b')).toBe('a b');
+    expect(normalizeAgentMarkdown('a&#160;b')).toBe('a b');
+    expect(normalizeAgentMarkdown('a&#xA0;b')).toBe('a b');
+    expect(normalizeAgentMarkdown('a&#XA0;b&NBSP;c')).toBe('a b c');
+    expect(normalizeAgentMarkdown('a&nbsp;&nbsp;&nbsp;b')).toBe('a   b');
+  });
+
+  it('keeps every other entity exactly as written', () => {
+    const entities = '&amp; &lt; &gt; &#39; &quot; &copy; &#x2014;';
+    expect(normalizeAgentMarkdown(entities)).toBe(entities);
+  });
+
+  it('leaves non-breaking space entities inside code and LaTeX alone', () => {
+    const fenced = fence('```html', '<p>a&nbsp;b</p>', '```');
+    const inline = 'use `a&nbsp;b` and <code>c&nbsp;d</code> here';
+
+    expect(normalizeAgentMarkdown(fenced)).toBe(fenced);
+    expect(normalizeAgentMarkdown(inline)).toBe('use `a&nbsp;b` and `c&nbsp;d` here');
+    expect(normalizeAgentMarkdown('$\\nu$&nbsp;and $\\neq$')).toBe('$\\nu$ and $\\neq$');
+    expect(normalizeAgentMarkdown('I <u>went</u>&nbsp;home')).toBe('I <u>went</u> home');
+  });
+
   it('leaves comparison text with a bare less-than alone', () => {
     expect(normalizeAgentMarkdown('1 < 2 and 3 > 2')).toBe('1 < 2 and 3 > 2');
     expect(normalizeAgentMarkdown('if a < b then')).toBe('if a < b then');
@@ -448,6 +471,8 @@ describe('normalizeAgentMarkdown', () => {
       '<ul><li>one</li><li>two</li></ul>',
       'a <span>kept</span> and <b>bold</b>',
       '1 < 2 and 3 > 2',
+      'a&nbsp;b&#160;c&#xA0;d',
+      '<p>a&nbsp;b</p><p>c&nbsp;d</p>',
     ];
 
     for (const sample of samples) {
@@ -480,6 +505,30 @@ describe('normalizeAgentMarkdown', () => {
     expect(renders[1]).toBe('```js\nconst a = "x\\ny";');
     expect(renders[2]).toBe('```js\nconst a = "x\\ny";\n```');
     expect(renders[3]).toBe('```js\nconst a = "x\\ny";\n``` and **y**');
+  });
+});
+
+describe('non-breaking space entities', () => {
+  const realEditor = (): BlockNoteEditor =>
+    BlockNoteEditor.create({ schema: notepadSchema }) as unknown as BlockNoteEditor;
+
+  it('hands the parser ordinary spaces instead of &nbsp; entities', () => {
+    const editor = makeEditor([]);
+
+    parseMarkdownWithUnderline(asEditor(editor), 'Hello&nbsp;world&#160;again');
+
+    expect(editor.tryParseMarkdownToBlocks).toHaveBeenCalledWith('Hello world again');
+  });
+
+  it('parses a real editor write with &nbsp; into plain spaced text', () => {
+    const editor = realEditor();
+    const written = createExternalWriteApplier(editor)({
+      mode: 'append',
+      markdown: 'Hello&nbsp;world, this&nbsp;is&nbsp;plain prose.',
+    });
+
+    expect(written.map((block) => block.text)).toEqual(['Hello world, this is plain prose.']);
+    expect(editor.blocksToMarkdownLossy()).not.toContain('&nbsp;');
   });
 });
 
