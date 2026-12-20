@@ -51,8 +51,8 @@ importers:
         specifier: 0.4.2
         version: 0.4.2
       '@twilio/video-processors':
-        specifier: 3.2.1
-        version: 3.2.1
+        specifier: 3.2.2
+        version: 3.2.2
       axios:
         specifier: 1.22.0
         version: 1.22.0(debug@4.4.3)
@@ -2151,8 +2151,8 @@ packages:
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^17.0.0 || ^18.0.0 || ^19.0.0
 
-  '@twilio/video-processors@3.2.1':
-    resolution: {integrity: sha512-+bVNT4Ft8b7RlsgmzBaCxGLWClfvJSg4pQFHFrBW3jDEeBZbrEwTOOEHxkPGM4k8uB7yZbN6pzVAYiFtD3pHLA==}
+  '@twilio/video-processors@3.2.2':
+    resolution: {integrity: sha512-bZUD2RRL8cqQcJH4egGjwL/l8lErq3LQT1xipyMzWgg99XFGwLguZOCKBoGoCV+0PNJMk275vEp9NGMF3TJuqQ==}
     engines: {node: '>=18'}
 
   '@types/chai@5.2.3':
@@ -5605,7 +5605,7 @@ snapshots:
     transitivePeerDependencies:
       - '@floating-ui/dom'
 
-  '@twilio/video-processors@3.2.1':
+  '@twilio/video-processors@3.2.2':
     dependencies:
       comlink: 4.4.2
 
