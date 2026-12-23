@@ -198,6 +198,30 @@ const fitToA4 = (scale: number, scaled: Size, frame: BBox): number =>
     maxA4ContentHeight(frame) / Math.max(scaled.height, 1),
   );
 
+const MIN_LEGIBLE_SCALE = 0.7;
+const TOO_BIG_TO_READ =
+  'Not drawn: at page width this diagram would be too small to read. Keep it a diagram: use short labels and draw it as two or three smaller diagrams (about 6 boxes per row, 15 boxes each), one call per part.';
+const tooSmallToRead = (fitted: number, requested: number) =>
+  fitted < requested && fitted < MIN_LEGIBLE_SCALE;
+
+const FLOWCHART_HEADER = /^(\s*(?:flowchart|graph))\b(?:[ \t]+(TD|TB|BT|LR|RL))?/im;
+// TD <-> LR, or null when the markup is not a flowchart.
+const flipFlowchart = (mermaid: string): string | null =>
+  FLOWCHART_HEADER.test(mermaid)
+    ? mermaid.replace(
+        FLOWCHART_HEADER,
+        (_, head: string, dir?: string) => `${head} ${dir && /^(LR|RL)$/i.test(dir) ? 'TD' : 'LR'}`,
+      )
+    : null;
+
+const fitDiagram = (elements: readonly ExcalidrawElement[], scale: number, frame: BBox) => {
+  const raw = unionBBox(elements.map(toBBox));
+  return {
+    raw,
+    fitted: fitToA4(scale, { width: raw.width * scale, height: raw.height * scale }, frame),
+  };
+};
+
 /** Unscaled width the built-in flowchart layout needs at scale 1. */
 const flowchartUnitWidth = (
   direction: Diagram['direction'],
@@ -470,7 +494,7 @@ const buildFlowchart = async (
   layout: LayoutMode,
   anchor: BBox | null,
   anchorId: string | undefined,
-): Promise<ExcalidrawElement[]> => {
+): Promise<ExcalidrawElement[] | null> => {
   const ranks = rankNodes(diagram);
   const perRank = new Map<number, string[]>();
   for (const node of diagram.nodes) {
@@ -483,28 +507,33 @@ const buildFlowchart = async (
   // The node size comes from the labels, before anything is placed: a node that
   // grows later would tear the arrows apart.
   const base = baseNodeSize(diagram.nodes);
-  const scale = fitToA4(
-    requestedScale,
-    {
-      width:
-        flowchartUnitWidth(diagram.direction, maxPerRank, maxRank, base.width) * requestedScale,
-      height:
-        flowchartUnitHeight(diagram.direction, maxPerRank, maxRank, base.height) * requestedScale,
-    },
-    board.frame,
-  );
+  const fitFor = (direction: Diagram['direction']) =>
+    fitToA4(
+      requestedScale,
+      {
+        width: flowchartUnitWidth(direction, maxPerRank, maxRank, base.width) * requestedScale,
+        height: flowchartUnitHeight(direction, maxPerRank, maxRank, base.height) * requestedScale,
+      },
+      board.frame,
+    );
+  const flipped = diagram.direction === 'TD' ? 'LR' : 'TD';
+  const direction = fitFor(flipped) > fitFor(diagram.direction) ? flipped : diagram.direction;
+  const scale = fitFor(direction);
+  if (tooSmallToRead(scale, requestedScale)) {
+    return null;
+  }
   // Floored, so a fitted diagram always lands inside the A4 content width.
   const nodeWidth = Math.floor(base.width * scale);
   const nodeHeight = Math.floor(base.height * scale);
   const columnGap = Math.round(COLUMN_GAP * scale);
   const rowGap = Math.round(ROW_GAP * scale);
   const totalWidth = Math.round(
-    diagram.direction === 'TD'
+    direction === 'TD'
       ? maxPerRank * nodeWidth + (maxPerRank - 1) * columnGap
       : (maxRank + 1) * nodeWidth + maxRank * columnGap,
   );
   const totalHeight = Math.round(
-    diagram.direction === 'TD'
+    direction === 'TD'
       ? (maxRank + 1) * nodeHeight + maxRank * rowGap
       : maxPerRank * nodeHeight + (maxPerRank - 1) * rowGap,
   );
@@ -525,7 +554,7 @@ const buildFlowchart = async (
   // a branching tree spreads symmetrically around it.
   const positions = new Map<string, { x: number; y: number }>();
   for (const [rank, ids] of perRank) {
-    if (diagram.direction === 'TD') {
+    if (direction === 'TD') {
       const rankWidth = ids.length * nodeWidth + (ids.length - 1) * columnGap;
       const startX = origin.x + (totalWidth - rankWidth) / 2;
       ids.forEach((id, index) => {
@@ -644,12 +673,23 @@ export const executeWhiteboardDrawDiagramTool = withNoRoom(async (args) => {
 
   const native = await parseWithMermaidLibrary(mermaid);
   if ('elements' in native) {
-    const raw = unionBBox(native.elements.map(toBBox));
-    const effectiveScale = fitToA4(
-      scale,
-      { width: raw.width * scale, height: raw.height * scale },
-      board.frame,
-    );
+    let current = {
+      elements: native.elements,
+      files: native.files,
+      ...fitDiagram(native.elements, scale, board.frame),
+    };
+    const flippedMermaid = current.fitted < scale ? flipFlowchart(mermaid) : null;
+    const flipped = flippedMermaid ? await parseWithMermaidLibrary(flippedMermaid) : null;
+    if (flipped && 'elements' in flipped) {
+      const flippedFit = fitDiagram(flipped.elements, scale, board.frame);
+      if (flippedFit.fitted > current.fitted) {
+        current = { elements: flipped.elements, files: flipped.files, ...flippedFit };
+      }
+    }
+    if (tooSmallToRead(current.fitted, scale)) {
+      return invalid(TOO_BIG_TO_READ);
+    }
+    const { elements: drawn, files, raw, fitted: effectiveScale } = current;
     const origin = resolveExplicitOrFreePlacement(
       sceneBoxes(board.elements, anchorId),
       board.frame,
@@ -663,7 +703,7 @@ export const executeWhiteboardDrawDiagramTool = withNoRoom(async (args) => {
       anchor,
       { centered: true },
     );
-    const positioned = positionDiagram(native.elements, effectiveScale, origin);
+    const positioned = positionDiagram(drawn, effectiveScale, origin);
 
     if (
       !commitAgentElements(context, [...positioned, ...(shift?.changes ?? [])], {
@@ -674,7 +714,7 @@ export const executeWhiteboardDrawDiagramTool = withNoRoom(async (args) => {
     }
     // Diagram types rendered as a picture carry their bytes in the element, so
     // the image element has to be in the scene before its file is registered.
-    await registerAgentImageFiles(context.api, native.files);
+    await registerAgentImageFiles(context.api, files);
     return drawnResult(positioned, board.frame);
   }
 
@@ -695,6 +735,9 @@ export const executeWhiteboardDrawDiagramTool = withNoRoom(async (args) => {
     anchor,
     anchorId,
   );
+  if (!elements) {
+    return invalid(TOO_BIG_TO_READ);
+  }
   if (
     !commitAgentElements(context, [...elements, ...(shift?.changes ?? [])], {
       toolName: TOOL_NAME,

@@ -6881,6 +6881,53 @@ describe('whiteboard_draw_diagram', () => {
     expect(drawn.bottom).toBeLessThanOrEqual(frame.y + frame.height * MAX_A4_PAGES - FRAME_PADDING);
   });
 
+  it('flips a wide tree to LR instead of shrinking its labels away', async () => {
+    const leaves = Array.from({ length: 13 }, (_, index) => `  Root --> L${index}`);
+
+    const result = await executeWhiteboardDrawDiagramTool({
+      mermaid: `flowchart TD\n${leaves.join('\n')}`,
+    });
+
+    expect(result.ok).toBe(true);
+    const nodes = lastWritten().filter((el) => el.type === 'rectangle');
+    expect(nodes).toHaveLength(14);
+    // LR: one column per rank, the leaves beside the root instead of under it.
+    expect(new Set(nodes.map((el) => Number(el.x))).size).toBe(2);
+    const root = nodes.find((el) => (el.label as { text: string }).text === 'Root')!;
+    expect(nodes.every((el) => Number(el.x) >= Number(root.x))).toBe(true);
+    // Drawn at full size: 13 nodes in one TD row would fit at ~0.37.
+    expect(Number(root.width)).toBe(180);
+    expect((root.label as { fontSize: number }).fontSize).toBe(18);
+  });
+
+  it('draws nothing when a diagram is too big to read in either direction', async () => {
+    fullPage();
+    const chain = Array.from({ length: 12 }, (_, index) => `R${index}`);
+    const wide = Array.from({ length: 12 }, (_, index) => `  R11 --> L${index}`);
+
+    const result = await WHITEBOARD_AGENT_TOOLS.whiteboard_draw_diagram({
+      mermaid: `flowchart TD\n  ${chain.join(' --> ')}\n${wide.join('\n')}`,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(String(result.error)).toContain('two or three smaller diagrams');
+    expect(result.reason).toBeUndefined();
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+    expect(hoisted.broadcastPage).not.toHaveBeenCalled();
+  });
+
+  it('keeps a small diagram in its own direction at full scale', async () => {
+    await executeWhiteboardDrawDiagramTool({ mermaid: 'flowchart TD\n  A[One] --> B[Two]' });
+
+    const nodes = lastWritten().filter((el) => el.type === 'rectangle');
+    expect(nodes).toHaveLength(2);
+    // TD: one column, so both nodes share an x and stack down the page.
+    expect(new Set(nodes.map((el) => Number(el.x))).size).toBe(1);
+    expect(new Set(nodes.map((el) => Number(el.y))).size).toBe(2);
+    expect(Number(nodes[0].width)).toBe(180);
+    expect((nodes[0].label as { fontSize: number }).fontSize).toBe(18);
+  });
+
   it('reports no_room for a diagram anchored below a full page, writing nothing', async () => {
     fullPage();
 
