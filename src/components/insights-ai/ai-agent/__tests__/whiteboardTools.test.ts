@@ -38,6 +38,7 @@ const hoisted = vi.hoisted(() => {
     revealElementsInViewport: vi.fn((_elements: unknown[] = []) => true),
     revealBBoxInViewport: vi.fn((_bounds: unknown = null) => true),
     broadcastCurrentAppState: vi.fn(),
+    flushBeforeSwitch: vi.fn(async () => true),
     onParticipantSceneChange: vi.fn(() => () => undefined),
   };
   const board = {
@@ -70,6 +71,8 @@ const hoisted = vi.hoisted(() => {
         files?: Record<string, unknown>;
       }> => ({ elements: [] }),
     ),
+    saveLastPage: vi.fn(async (_fileId: string, _page: number) => undefined),
+    broadcastPage: vi.fn(async (_page: number) => undefined),
   };
 });
 
@@ -140,7 +143,14 @@ vi.mock('../../../../helpers/nats', () => ({ getNatsConn: () => conn }));
 
 vi.mock('../../../whiteboard/collab', () => ({
   getWhiteboardController: () => board.controller,
+  saveWhiteboardLastPage: hoisted.saveLastPage,
 }));
+
+vi.mock('../../../whiteboard/helpers/handleRequests', () => ({
+  broadcastCurrentPageNumber: hoisted.broadcastPage,
+}));
+
+vi.mock('../toolDispatcher', () => ({ registerAIAgentToolHandler: vi.fn() }));
 
 vi.mock('../../../whiteboard/helpers/liveScene', () => ({
   getWhiteboardExcalidrawAPI: () => board.api,
@@ -248,6 +258,8 @@ import {
   updateIsActiveSharedNotePad,
   updateIsActiveWhiteboard,
 } from '../../../../store/slices/bottomIconsActivitySlice';
+import { setWhiteboardCurrentPage } from '../../../../store/slices/whiteboard';
+import { WHITEBOARD_AGENT_TOOLS } from '../whiteboard';
 import {
   AGENT_FONT_FAMILY,
   boardWriteBlocker,
@@ -272,6 +284,8 @@ import {
   BLOCK_GAP,
   FRAME_PADDING,
   MAX_A4_PAGES,
+  NoRoomError,
+  a4ContentBounds,
   a4SectionBounds,
   centeredFreeSlot,
   clampToA4Bounds,
@@ -280,7 +294,9 @@ import {
   fitInsideAnchor,
   fitToA4Bounds,
   getBoardFrame,
+  maxA4ContentHeight,
   maxA4ContentWidth,
+  overlaps as boxesOverlap,
   resolveAnchoredLayout,
   resolveExplicitOrFreePlacement,
   resolvePlacement,
@@ -2083,6 +2099,34 @@ describe('whiteboard_write_content', () => {
       frame.y + frame.height * MAX_A4_PAGES - FRAME_PADDING,
     );
   });
+
+  /** More body blocks than the three printable pages can hold. */
+  const tooTallBlocks = () =>
+    Array.from({ length: 400 }, (_, index) => ({ text: `Line ${index + 1}` }));
+
+  it('refuses content taller than a whole page, writing nothing', async () => {
+    const result = await executeWhiteboardWriteContentTool({
+      style: 'body',
+      blocks: tooTallBlocks(),
+    });
+
+    expect(result.error).toContain('taller than a whole page');
+    expect(result).not.toHaveProperty('reason');
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+  });
+
+  it('fails such a call at once instead of switching pages on a used board', async () => {
+    board.scene = [element({ id: 'occupant', x: 100, y: 200, width: 200, height: 100 })];
+
+    const result = await WHITEBOARD_AGENT_TOOLS.whiteboard_write_content({
+      style: 'body',
+      blocks: tooTallBlocks(),
+    });
+
+    expect(String(result.error)).toContain('taller than a whole page');
+    expect(result).not.toHaveProperty('reason');
+    expect(hoisted.broadcastPage).not.toHaveBeenCalled();
+  });
 });
 
 describe('reconcileConvertedBlocks', () => {
@@ -2533,6 +2577,15 @@ describe('layoutEngine placement', () => {
     expect(placed.x).toBe(existing.x + existing.width + BLOCK_GAP);
   });
 
+  it('places an explicit x past the right edge automatically instead of failing', () => {
+    const existing = { x: 600, y: 200, width: 500, height: 100 };
+    // A tolerated guess beyond the right edge clamps back onto the existing row,
+    // so the block falls back to automatic placement and the page keeps its room.
+    const placed = resolveExplicitOrFreePlacement([existing], frame, size, frame.width + 100, 200);
+
+    expect(boxesOverlap({ ...placed, ...size }, existing, 0)).toBe(false);
+  });
+
   it('prefers the anchor a block is centred in over guessed coordinates', () => {
     const circle = { x: 100, y: 100, width: 200, height: 200 };
     const placed = resolveExplicitOrFreePlacement(
@@ -2648,6 +2701,15 @@ describe('layoutEngine placement', () => {
     );
   });
 
+  it('drops below the anchor when the space just above it is taken', () => {
+    const anchor = { x: 100, y: 400, width: 200, height: 80 };
+    const blocker = { x: 100, y: 200, width: 200, height: 100 };
+    const spot = resolvePlacement([anchor, blocker], frame, size, 'above_element', anchor);
+
+    expect(boxesOverlap({ ...spot, ...size }, anchor)).toBe(false);
+    expect(spot.y).toBe(anchor.y + anchor.height + BLOCK_GAP);
+  });
+
   it('places a block left of the anchor, falling back when the left edge is taken', () => {
     const anchor = { x: 600, y: 100, width: 200, height: 80 };
     expect(resolvePlacement([anchor], frame, size, 'left_of_element', anchor)).toEqual({
@@ -2662,12 +2724,26 @@ describe('layoutEngine placement', () => {
     });
   });
 
-  it('stacks below a column that runs three pages deep, inside the printable pages', () => {
-    const placed = resolvePlacement(stacked(24), frame, size);
-    const lastPageBottom = frame.y + frame.height * MAX_A4_PAGES - FRAME_PADDING - size.height;
+  it('refuses to stack below a column that runs three pages deep', () => {
+    expect(() => resolvePlacement(stacked(24), frame, size)).toThrow(NoRoomError);
+  });
 
-    expect(placed.x).toBe(40);
-    expect(placed.y).toBe(lastPageBottom);
+  it('refuses a below_element placement on a full page instead of clamping over work', () => {
+    const boxes = stacked(24);
+
+    expect(() =>
+      resolvePlacement(boxes, frame, size, 'below_element', boxes[boxes.length - 1]),
+    ).toThrow(NoRoomError);
+  });
+
+  it('keeps the intentional overlaps: inside_element and an explicit container coordinate', () => {
+    const anchor = { x: 100, y: 100, width: 400, height: 300 };
+    const inside = resolvePlacement([anchor], frame, size, 'inside_element', anchor);
+    expect(boxesOverlap({ ...inside, ...size }, anchor, 0)).toBe(true);
+
+    const container = { x: 40, y: 40, width: 400, height: 400 };
+    const placed = resolveExplicitOrFreePlacement([container], frame, size, 100, 100);
+    expect(boxesOverlap({ ...placed, ...size }, container, 0)).toBe(true);
   });
 
   it('centres a drawing and moves it left as it grows wider', () => {
@@ -6351,6 +6427,32 @@ describe('whiteboard_draw_freehand_svg', () => {
     expect(image).toMatchObject({ width: 1000, height: 563 });
   });
 
+  it('shrinks a drawing taller than a page into one printable page', async () => {
+    const content = a4ContentBounds(getBoardFrame([]));
+    const tall = '<svg viewBox="0 0 100 8000"><rect x="0" y="0" width="100" height="8000"/></svg>';
+
+    const drawn = [
+      await executeWhiteboardDrawFreehandSvgTool({ svg: tall, width: 900, x: 100, y: 200 }),
+      await executeWhiteboardDrawFreehandSvgTool({
+        svg: tall,
+        x: 100,
+        y: 200,
+        animate: false,
+        render_as: 'strokes',
+      }),
+    ];
+
+    for (const result of drawn) {
+      const bbox = result.bbox as { x: number; y: number; width: number; height: number };
+      expect(result.ok).toBe(true);
+      expect(bbox.height).toBeLessThanOrEqual(content.height);
+      expect(bbox.x).toBeGreaterThanOrEqual(content.x);
+      expect(bbox.y).toBeGreaterThanOrEqual(content.y);
+      expect(bbox.x + bbox.width).toBeLessThanOrEqual(content.x + content.width);
+      expect(bbox.y + bbox.height).toBeLessThanOrEqual(content.y + content.height);
+    }
+  });
+
   it('replaces a percentage root size with real pixels, so the data URL rasterizes sharp', async () => {
     const result = await executeWhiteboardDrawFreehandSvgTool({
       svg:
@@ -6690,6 +6792,27 @@ describe('whiteboard_draw_freehand_svg', () => {
 });
 
 describe('whiteboard_draw_diagram', () => {
+  /** A page with no printable room left, and an anchor to place relative to. */
+  const fullPage = () => {
+    const content = a4ContentBounds(getBoardFrame([]));
+    board.scene = [
+      element({
+        id: 'wall',
+        x: content.x,
+        y: content.y,
+        width: content.width,
+        height: content.height,
+      }),
+      element({
+        id: 'anchor',
+        x: content.x,
+        y: content.y + content.height - 100,
+        width: 200,
+        height: 100,
+      }),
+    ];
+  };
+
   it('parses a mermaid flowchart into nodes and edges', () => {
     const parsed = parseMermaidDiagram(
       'graph TD\n  A[Start] --> B{Choice}\n  B -->|yes| C((Done))',
@@ -6745,6 +6868,78 @@ describe('whiteboard_draw_diagram', () => {
     expect(nodes).toHaveLength(7);
     const right = Math.max(...nodes.map((el) => Number(el.x) + Number(el.width)));
     expect(right).toBeLessThanOrEqual(frame.x + frame.width - FRAME_PADDING);
+  });
+
+  it('scales a tall flowchart down so it fits inside the printable height', async () => {
+    const frame = getBoardFrame([]);
+    const chain = Array.from({ length: 40 }, (_, index) => `N${index}`).join(' --> ');
+
+    await executeWhiteboardDrawDiagramTool({ mermaid: `flowchart TD\n  ${chain}` });
+
+    const drawn = unionOf(lastWritten());
+    expect(drawn.bottom - drawn.y).toBeLessThanOrEqual(maxA4ContentHeight(frame));
+    expect(drawn.bottom).toBeLessThanOrEqual(frame.y + frame.height * MAX_A4_PAGES - FRAME_PADDING);
+  });
+
+  it('reports no_room for a diagram anchored below a full page, writing nothing', async () => {
+    fullPage();
+
+    const result = await executeWhiteboardDrawDiagramTool({
+      mermaid: 'flowchart LR\n  A[Input] --> B[Output]',
+      layout: 'below_element',
+      anchor_element_id: 'anchor',
+    });
+
+    expect(result).toMatchObject({ ok: false, reason: 'no_room' });
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
+  });
+
+  it('continues the same diagram on the next page when the page is full', async () => {
+    fullPage();
+    hoisted.dispatch.mockImplementationOnce((action: { type?: string; payload?: number }) => {
+      if (action.type === setWhiteboardCurrentPage.type) {
+        roomState.current = {
+          ...roomState.current,
+          whiteboard: {
+            ...(roomState.current.whiteboard as Record<string, unknown>),
+            currentPage: action.payload,
+          },
+        };
+        board.scene = [];
+      }
+    });
+
+    const result = await WHITEBOARD_AGENT_TOOLS.whiteboard_draw_diagram({
+      mermaid: 'flowchart LR\n  A[Input] --> B[Output]',
+      layout: 'below_element',
+      anchor_element_id: 'anchor',
+    });
+
+    expect(result).toMatchObject({ ok: true, page: 2, continued_on_new_page: true });
+    expect(hoisted.broadcastPage).toHaveBeenCalledWith(2);
+    expect(hoisted.saveLastPage).toHaveBeenCalledWith('default', 2);
+    expect(lastWritten().some((el) => el.type === 'rectangle')).toBe(true);
+  });
+
+  it('does not switch pages when an office file is on the board', async () => {
+    fullPage();
+    roomState.current = {
+      ...roomState.current,
+      whiteboard: {
+        ...(roomState.current.whiteboard as Record<string, unknown>),
+        currentWhiteboardOfficeFileId: 'file-1',
+      },
+    };
+
+    const result = await WHITEBOARD_AGENT_TOOLS.whiteboard_draw_diagram({
+      mermaid: 'flowchart LR\n  A[Input] --> B[Output]',
+      layout: 'below_element',
+      anchor_element_id: 'anchor',
+    });
+
+    expect(result).toMatchObject({ ok: false, reason: 'no_room' });
+    expect(hoisted.broadcastPage).not.toHaveBeenCalled();
+    expect(board.controller.applyExternalElements).not.toHaveBeenCalled();
   });
 
   it('strips a markdown fence before parsing the markup', async () => {
@@ -7388,6 +7583,16 @@ describe('whiteboard_manage_board', () => {
     });
     expect(cleared.ok).toBe(true);
     expect(lastWritten()[0]).toMatchObject({ id: 'drawn', isDeleted: true });
+  });
+
+  it('moves every participant when the agent switches page', async () => {
+    const result = await executeWhiteboardManageBoardTool({ action: 'switch_page', page: 2 });
+
+    expect(result.ok).toBe(true);
+    expect(board.controller.flushBeforeSwitch).toHaveBeenCalled();
+    expect(hoisted.saveLastPage).toHaveBeenCalledWith('default', 2);
+    expect(hoisted.dispatch).toHaveBeenCalledWith(setWhiteboardCurrentPage(2));
+    expect(hoisted.broadcastPage).toHaveBeenCalledWith(2);
   });
 
   it('keeps the A4 guide when clearing the board', async () => {

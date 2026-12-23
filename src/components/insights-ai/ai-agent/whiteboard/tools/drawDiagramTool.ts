@@ -15,12 +15,14 @@ import {
   rebalanceAnchorForSideBySide,
   registerAgentImageFiles,
   toExcalidrawElements,
+  withNoRoom,
   type BoardContext,
 } from '../agentElements';
 import {
   MIN_SIDE_STRIP,
   anchoredElementId,
   findAnchorBox,
+  maxA4ContentHeight,
   maxA4ContentWidth,
   readLayout,
   resolveExplicitOrFreePlacement,
@@ -29,6 +31,7 @@ import {
   unionBBox,
   type BBox,
   type LayoutMode,
+  type Size,
 } from '../layoutEngine';
 
 const TOOL_NAME = 'whiteboard_draw_diagram';
@@ -186,14 +189,14 @@ const readScale = (value: unknown): number => {
   return Number.isFinite(scale) && scale >= 0.3 && scale <= 2 ? scale : 1;
 };
 
-/**
- * A diagram wider than the A4 content width is scaled down, so even a wide
- * `flowchart LR` or `sequenceDiagram` never crosses the guide's right edge.
- */
-const fitToA4Width = (scale: number, scaledWidth: number, frame: BBox): number => {
-  const maxWidth = maxA4ContentWidth(frame);
-  return scaledWidth > maxWidth ? scale * (maxWidth / scaledWidth) : scale;
-};
+// A diagram bigger than the A4 content box is scaled down to stay inside the printable pages.
+const fitToA4 = (scale: number, scaled: Size, frame: BBox): number =>
+  scale *
+  Math.min(
+    1,
+    maxA4ContentWidth(frame) / Math.max(scaled.width, 1),
+    maxA4ContentHeight(frame) / Math.max(scaled.height, 1),
+  );
 
 /** Unscaled width the built-in flowchart layout needs at scale 1. */
 const flowchartUnitWidth = (
@@ -205,6 +208,17 @@ const flowchartUnitWidth = (
   direction === 'TD'
     ? maxPerRank * nodeWidth + Math.max(maxPerRank - 1, 0) * COLUMN_GAP
     : (maxRank + 1) * nodeWidth + maxRank * COLUMN_GAP;
+
+/** Unscaled height the built-in flowchart layout needs at scale 1. */
+const flowchartUnitHeight = (
+  direction: Diagram['direction'],
+  maxPerRank: number,
+  maxRank: number,
+  nodeHeight: number,
+): number =>
+  direction === 'TD'
+    ? (maxRank + 1) * nodeHeight + maxRank * ROW_GAP
+    : maxPerRank * nodeHeight + Math.max(maxPerRank - 1, 0) * ROW_GAP;
 
 /** Lines a node label needs when it wraps inside the node. */
 const labelLines = (label: string, fontSize: number, width: number): number =>
@@ -469,9 +483,14 @@ const buildFlowchart = async (
   // The node size comes from the labels, before anything is placed: a node that
   // grows later would tear the arrows apart.
   const base = baseNodeSize(diagram.nodes);
-  const scale = fitToA4Width(
+  const scale = fitToA4(
     requestedScale,
-    flowchartUnitWidth(diagram.direction, maxPerRank, maxRank, base.width) * requestedScale,
+    {
+      width:
+        flowchartUnitWidth(diagram.direction, maxPerRank, maxRank, base.width) * requestedScale,
+      height:
+        flowchartUnitHeight(diagram.direction, maxPerRank, maxRank, base.height) * requestedScale,
+    },
     board.frame,
   );
   // Floored, so a fitted diagram always lands inside the A4 content width.
@@ -598,9 +617,7 @@ const buildFlowchart = async (
  * `whiteboard_draw_diagram`: Mermaid markup becomes native Excalidraw shapes,
  * bound arrows and labels, placed in free space.
  */
-export const executeWhiteboardDrawDiagramTool = async (
-  args: Record<string, unknown>,
-): Promise<Record<string, unknown>> => {
+export const executeWhiteboardDrawDiagramTool = withNoRoom(async (args) => {
   const mermaid = typeof args.mermaid === 'string' ? stripFences(args.mermaid) : '';
   if (!mermaid) {
     return invalid('mermaid must be a non-empty Mermaid flowchart.');
@@ -628,7 +645,11 @@ export const executeWhiteboardDrawDiagramTool = async (
   const native = await parseWithMermaidLibrary(mermaid);
   if ('elements' in native) {
     const raw = unionBBox(native.elements.map(toBBox));
-    const effectiveScale = fitToA4Width(scale, raw.width * scale, board.frame);
+    const effectiveScale = fitToA4(
+      scale,
+      { width: raw.width * scale, height: raw.height * scale },
+      board.frame,
+    );
     const origin = resolveExplicitOrFreePlacement(
       sceneBoxes(board.elements, anchorId),
       board.frame,
@@ -683,4 +704,4 @@ export const executeWhiteboardDrawDiagramTool = async (
   }
 
   return drawnResult(elements, board.frame);
-};
+});

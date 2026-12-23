@@ -12,10 +12,12 @@ import {
   formatWhiteboardText,
   invalid,
   measureText,
+  noRoom,
   rebalanceAnchorForSideBySide,
   resolveContrastingStrokeColor,
   resolveFillColor,
   toExcalidrawElements,
+  withNoRoom,
   type BoardContext,
 } from '../agentElements';
 import {
@@ -874,9 +876,7 @@ const bottomEdgeGeometry = (box: BBox) => ({
  * "wrap this existing element" so the agent can circle participant work
  * without guessing coordinates.
  */
-export const executeWhiteboardDrawShapesTool = async (
-  args: Record<string, unknown>,
-): Promise<Record<string, unknown>> => {
+export const executeWhiteboardDrawShapesTool = withNoRoom(async (args) => {
   const parsed = readShapes(args.shapes);
   if ('error' in parsed) {
     return invalid(parsed.error);
@@ -1006,7 +1006,7 @@ export const executeWhiteboardDrawShapesTool = async (
     figure.map((member) => member.box),
   );
   if (figureDelta && 'blocked' in figureDelta) {
-    return invalid(FIGURE_NO_ROOM);
+    return noRoom(FIGURE_NO_ROOM);
   }
   const figurePositions = figureDelta
     ? new Map(figure.map((member) => [member.index, member.box]))
@@ -1269,4 +1269,4 @@ export const executeWhiteboardDrawShapesTool = async (
   }
 
   return drawnResult(elements, context.frame);
-};
+});

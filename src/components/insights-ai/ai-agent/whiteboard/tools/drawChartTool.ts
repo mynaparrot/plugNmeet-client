@@ -14,6 +14,7 @@ import {
   rebalanceAnchorForSideBySide,
   resolveStrokeColor,
   toExcalidrawElements,
+  withNoRoom,
   wrapTextToWidth,
   type BoardContext,
 } from '../agentElements';
@@ -689,9 +690,7 @@ const fitChartToContent = (
  * series. The model supplies the categories and values, never pixels; the client
  * owns the axes, the ticks, the bar and sector proportions, and the placement.
  */
-export const executeWhiteboardDrawChartTool = async (
-  args: Record<string, unknown>,
-): Promise<Record<string, unknown>> => {
+export const executeWhiteboardDrawChartTool = withNoRoom(async (args) => {
   const chartType = readChartType(args.chart_type);
   if (!chartType) {
     return invalid('chart_type must be "bar", "line" or "pie".');
@@ -794,4 +793,4 @@ export const executeWhiteboardDrawChartTool = async (
   }
 
   return drawnResult(elements, board.frame);
-};
+});

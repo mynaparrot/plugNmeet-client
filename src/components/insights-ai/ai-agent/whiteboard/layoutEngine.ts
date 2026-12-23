@@ -34,7 +34,7 @@ export const maxA4ContentWidth = (frame: BBox): number =>
   Math.max(200, Math.round(frame.width - FRAME_PADDING * 2));
 
 /** Height the A4 guide leaves for content: the three printable pages. */
-const maxA4ContentHeight = (frame: BBox): number => maxFrameY(frame) - minFrameY(frame);
+export const maxA4ContentHeight = (frame: BBox): number => maxFrameY(frame) - minFrameY(frame);
 
 /**
  * The printable content box the tools place into and report back: one A4 width
@@ -126,6 +126,35 @@ export const clampToA4Bounds = (pos: { x: number; y: number }, size: Size, frame
   const x = Math.min(Math.max(round(pos.x), minFrameX(frame)), maxFrameX(frame) - width);
   const y = Math.min(Math.max(round(pos.y), minFrameY(frame)), maxFrameY(frame) - height);
   return { x, y };
+};
+
+/** What a tool is told when the printable pages have no room left. */
+export const NO_ROOM_ERROR =
+  'There is no safe space left for this content: it would overlap existing work or cross the ' +
+  'third printable page. Clear space, write fewer or shorter blocks, or use a new page.';
+
+export class NoRoomError extends Error {
+  constructor() {
+    super(NO_ROOM_ERROR);
+  }
+}
+
+const isClear = (pos: { x: number; y: number }, size: Size, boxes: readonly BBox[]) =>
+  !boxes.some((other) =>
+    overlaps({ x: pos.x, y: pos.y, width: size.width, height: size.height }, other, 0),
+  );
+
+const clampClear = (
+  pos: { x: number; y: number },
+  size: Size,
+  frame: BBox,
+  boxes: readonly BBox[],
+) => {
+  const placed = clampToA4Bounds(pos, size, frame);
+  if (!isClear(placed, size, boxes)) {
+    throw new NoRoomError();
+  }
+  return placed;
 };
 
 /**
@@ -719,11 +748,13 @@ export const resolvePlacement = (
   }
   if (layout === 'above_element' && anchor) {
     const start = aboveBox(anchor, size);
-    const aboveFits = start.y >= minFrameY(frame);
-    return clampToA4Bounds(
-      avoidCollisions(freeBoxes, aboveFits ? start : belowBox(anchor), size),
+    const aboveFree =
+      start.y >= minFrameY(frame) && !freeBoxes.some((box) => overlaps({ ...start, ...size }, box));
+    return clampClear(
+      avoidCollisions(freeBoxes, aboveFree ? start : belowBox(anchor), size),
       size,
       frame,
+      freeBoxes,
     );
   }
   if (layout === 'left_of_element' && anchor) {
@@ -731,32 +762,38 @@ export const resolvePlacement = (
     const leftFits = start.x >= minFrameX(frame);
     const fallback =
       rightOfBox(anchor).x + size.width <= maxFrameX(frame) ? rightOfBox(anchor) : belowBox(anchor);
-    return clampToA4Bounds(
+    return clampClear(
       avoidCollisions(freeBoxes, leftFits ? start : fallback, size),
       size,
       frame,
+      freeBoxes,
     );
   }
   if (layout === 'below_element' && anchor) {
-    return clampToA4Bounds(avoidCollisions(freeBoxes, belowBox(anchor), size), size, frame);
+    return clampClear(avoidCollisions(freeBoxes, belowBox(anchor), size), size, frame, freeBoxes);
   }
   if (layout === 'right_of_element' && anchor) {
     // Placing beside the anchor must not push the block over the A4 right edge.
     const beside = rightOfBox(anchor);
     const start = beside.x + size.width <= maxFrameX(frame) ? beside : belowBox(anchor);
     // Minor adjustments stay on the anchor's row before the block drops below.
-    return clampToA4Bounds(avoidCollisions(freeBoxes, start, size, maxFrameX(frame)), size, frame);
+    return clampClear(
+      avoidCollisions(freeBoxes, start, size, maxFrameX(frame)),
+      size,
+      frame,
+      freeBoxes,
+    );
   }
   if (layout === 'page_center') {
     // The page centre is where a reader starts: horizontally centred, but at the
     // top of the A4 page, never in its vertical middle.
-    return clampToA4Bounds(centeredFreeSlot(boxes, frame, size), size, frame);
+    return clampClear(centeredFreeSlot(boxes, frame, size), size, frame, boxes);
   }
 
   // A new unanchored block is its own section: below the content that is
   // already there, filled from the left margin or centred on the page.
   const slot = options.centered ? centeredFreeSlot(boxes, frame, size) : nextFreeSlot(boxes, frame);
-  return clampToA4Bounds(slot, size, frame);
+  return clampClear(slot, size, frame, boxes);
 };
 
 /** Slack around the frame before a guessed x or top coordinate is simply wrong. */
@@ -860,11 +897,14 @@ export const resolveExplicitOrFreePlacement = (
       return clampToA4Bounds(topLeft, size, frame);
     }
     const collisions = options.explicitBoxes ?? boxes;
-    return clampToA4Bounds(
+    const placed = clampToA4Bounds(
       avoidCollisions(collisions, topLeft, size, maxFrameX(frame)),
       size,
       frame,
     );
+    if (isClear(placed, size, collisions)) {
+      return placed;
+    }
   }
 
   return resolvePlacement(boxes, frame, size, layout, anchor ?? undefined, options);

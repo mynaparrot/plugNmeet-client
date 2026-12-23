@@ -3,6 +3,8 @@ import { DataChannelMessage, DataMsgBodyType } from 'plugnmeet-protocol-js';
 import { store } from '../../store';
 import { getWhiteboardController } from '../../components/whiteboard/collab';
 import { participantsSelector } from '../../store/slices/participantSlice';
+import { isInternalParticipant } from '../aiAgentSession';
+import { isAIAgentUserId } from '../../components/insights-ai/ai-agent/constants';
 import {
   setWhiteboardCurrentPage,
   updateCurrentOfficeFilePages,
@@ -54,16 +56,18 @@ export default class HandleWhiteboard {
     }
   };
 
-  /**
-   * Only the presenter may drive page/file changes for everyone else, and a
-   * user never follows their own echo.
-   */
+  /** Page/file changes come from the presenter, or from the agent's tool runner while the AI agent presents. */
   private shouldApplyPageOrFileChange(fromUserId?: string) {
     if (this.isCurrentUserPresenter() || !fromUserId) {
       return false;
     }
-    return !!participantsSelector.selectAll(store.getState()).find((p) => p.userId === fromUserId)
-      ?.metadata?.isPresenter;
+    const participants = participantsSelector.selectAll(store.getState());
+    const isPresenter = (match: (userId: string) => boolean) =>
+      participants.some((p) => match(p.userId) && p.metadata?.isPresenter);
+    if (isPresenter((userId) => userId === fromUserId)) {
+      return true;
+    }
+    return !isInternalParticipant(fromUserId) && isPresenter(isAIAgentUserId);
   }
 
   private isCurrentUserPresenter() {

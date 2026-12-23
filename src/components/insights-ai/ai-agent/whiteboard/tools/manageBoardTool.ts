@@ -6,6 +6,8 @@ import {
   updateCurrentWhiteboardOfficeFileId,
 } from '../../../../../store/slices/whiteboard';
 import { A4_BOUNDARY_GUIDE_ID } from '../../../../whiteboard/helpers/constants';
+import { broadcastCurrentPageNumber } from '../../../../whiteboard/helpers/handleRequests';
+import { getWhiteboardController, saveWhiteboardLastPage } from '../../../../whiteboard/collab';
 import { boardWriteBlocker, ensureBoardOpen, type BoardContext } from '../agentElements';
 import {
   agentHistorySize,
@@ -49,7 +51,17 @@ const zoomToElements = (board: BoardContext, ids: string[]): Record<string, unkn
   return { ok: true, action: 'zoom_to_elements', element_ids: targets.map((el) => el.id) };
 };
 
-const switchPage = (args: Record<string, unknown>): Record<string, unknown> => {
+/** Switches every participant to `page`, the way the footer's page control does. */
+export const goToWhiteboardPage = async (page: number) => {
+  await getWhiteboardController().flushBeforeSwitch();
+  const { currentWhiteboardOfficeFileId } = store.getState().whiteboard;
+  await saveWhiteboardLastPage(currentWhiteboardOfficeFileId, page);
+  store.dispatch(setWhiteboardCurrentPage(page));
+  await broadcastCurrentPageNumber(page);
+  await ensureBoardOpen();
+};
+
+const switchPage = async (args: Record<string, unknown>): Promise<Record<string, unknown>> => {
   const page = Math.round(Number(args.page));
   const totalPages = store.getState().whiteboard.totalPages;
   if (!Number.isFinite(page) || page < 1) {
@@ -58,7 +70,7 @@ const switchPage = (args: Record<string, unknown>): Record<string, unknown> => {
   if (Number.isInteger(totalPages) && totalPages > 0 && page > totalPages) {
     return { ok: false, error: `page ${page} does not exist; the board has ${totalPages} pages.` };
   }
-  store.dispatch(setWhiteboardCurrentPage(page));
+  await goToWhiteboardPage(page);
   return { ok: true, action: 'switch_page', page };
 };
 
@@ -181,11 +193,7 @@ export const executeWhiteboardManageBoardTool = async (
   // Navigation does not need a mounted board, but the caller must not run the
   // next tool while the switch is still hydrating and painting.
   if (action === 'switch_page') {
-    const result = switchPage(args);
-    if (result.ok) {
-      await ensureBoardOpen();
-    }
-    return result;
+    return switchPage(args);
   }
   if (action === 'switch_office_file') {
     const result = switchOfficeFile(args);

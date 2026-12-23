@@ -18,6 +18,7 @@ import {
   registerAgentImageFiles,
   resolveStrokeColor,
   toExcalidrawElements,
+  withNoRoom,
   type BoardContext,
 } from '../agentElements';
 import { pushAgentAction } from '../agentHistory';
@@ -27,6 +28,7 @@ import {
   anchoredElementId,
   findAnchorBox,
   fitInside,
+  fitToA4Bounds,
   maxA4ContentWidth,
   readLayout,
   resolveExplicitOrFreePlacement,
@@ -690,7 +692,7 @@ const resolveSvgPlacement = (
 ): { x: number; y: number; width: number; height: number } => {
   const layout = readLayout(input.args.layout);
   const anchor = findAnchorBox(context.elements, input.args.anchor_element_id, layout);
-  const fitted = fitInside(size, layout, anchor);
+  const fitted = fitInside(fitToA4Bounds(size, context.frame), layout, anchor);
   const origin = resolveExplicitOrFreePlacement(
     sceneBoxes(context.elements, anchoredElementId(layout, input.args.anchor_element_id)),
     context.frame,
@@ -966,9 +968,7 @@ const drawSvgStrokes = async (
  * crisp SVG image, so an illustration lands complete. With render_as="strokes"
  * the primitives become animated hand-drawn freedraw strokes instead.
  */
-export const executeWhiteboardDrawFreehandSvgTool = async (
-  args: Record<string, unknown>,
-): Promise<Record<string, unknown>> => {
+export const executeWhiteboardDrawFreehandSvgTool = withNoRoom(async (args) => {
   // Sanitized once here, so both the image and the stroke path only ever see
   // markup that is safe to wrap and encode.
   const svg = sanitizeSvgMarkup(typeof args.svg === 'string' ? args.svg : '').trim();
@@ -1025,4 +1025,4 @@ export const executeWhiteboardDrawFreehandSvgTool = async (
     );
   }
   return drawSvgStrokes(board, input, moved);
-};
+});

@@ -31,10 +31,10 @@ vi.mock('../../../store/slices/whiteboard', () => ({
 
 import HandleWhiteboard from '../HandleWhiteboard';
 
-const setStoreState = (presenterIds: string[]) => {
+const setStoreState = (presenterIds: string[], extraIds: string[] = []) => {
   state.current = {
     session: { currentUser: { userId: 'me', metadata: {} } },
-    participants: ['me', 'peer1', 'peer2'].map((userId) => ({
+    participants: ['me', 'peer1', 'peer2', ...extraIds].map((userId) => ({
       userId,
       isOnline: true,
       metadata: { isPresenter: presenterIds.includes(userId) },
@@ -62,6 +62,18 @@ describe('presenter-only page/file changes', () => {
     setStoreState(['peer1']);
     await handler.handleWhiteboardMsg(msg(DataMsgBodyType.PAGE_CHANGE, 'peer1', '3'));
     expect(dispatch).toHaveBeenCalledWith({ type: 'set-page', page: 3 });
+  });
+
+  it('applies PAGE_CHANGE from a participant while the AI agent presents', async () => {
+    setStoreState(['pnm_agent-ai_agent-1'], ['pnm_agent-ai_agent-1']);
+    await handler.handleWhiteboardMsg(msg(DataMsgBodyType.PAGE_CHANGE, 'peer1', '3'));
+    expect(dispatch).toHaveBeenCalledWith({ type: 'set-page', page: 3 });
+  });
+
+  it('ignores PAGE_CHANGE from an internal id while the AI agent presents', async () => {
+    setStoreState(['pnm_agent-ai_agent-1'], ['pnm_agent-ai_agent-1']);
+    await handler.handleWhiteboardMsg(msg(DataMsgBodyType.PAGE_CHANGE, 'pnm_tts_agent-1', '3'));
+    expect(dispatch).not.toHaveBeenCalled();
   });
 
   it('ignores FILE_CHANGE from a non-presenter and applies the presenter one', async () => {

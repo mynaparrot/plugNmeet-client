@@ -11,11 +11,13 @@ import {
   formatWhiteboardText,
   invalid,
   measureText,
+  noRoom,
   rebalanceAnchorForSideBySide,
   resolveContrastingStrokeColor,
   resolveFillColor,
   resolveStrokeColor,
   toExcalidrawElements,
+  withNoRoom,
   wrapTextToWidth,
   type BoardContext,
 } from '../agentElements';
@@ -44,6 +46,9 @@ import {
 import { isAgentElement } from '../sceneGraph';
 
 const TOOL_NAME = 'whiteboard_write_content';
+
+const TOO_TALL =
+  'This content is taller than a whole page. Write it in smaller parts, one call per part.';
 
 type Block = {
   text: string;
@@ -92,10 +97,6 @@ const UNDERLINE_GAP = 4;
  * write over its own decoration.
  */
 const DECORATION_SLACK = 8;
-/** What the model is told when the content cannot be placed without damage. */
-const NO_ROOM =
-  'There is no safe space left for this content: it would overlap existing work or cross the ' +
-  'third printable page. Clear space, write fewer or shorter blocks, or use a new page.';
 
 const asString = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
@@ -710,9 +711,7 @@ const hitsScene = (
  * `whiteboard_write_content`: structured teaching content with automatic
  * layout, so the model never has to compute pixel coordinates.
  */
-export const executeWhiteboardWriteContentTool = async (
-  args: Record<string, unknown>,
-): Promise<Record<string, unknown>> => {
+export const executeWhiteboardWriteContentTool = withNoRoom(async (args) => {
   const style = (STYLES as readonly string[]).includes(String(args.style))
     ? String(args.style)
     : 'body';
@@ -743,6 +742,7 @@ export const executeWhiteboardWriteContentTool = async (
     return invalid(lookup.error);
   }
   const context = lookup.board;
+  const tooTall = (height: number) => height > a4ContentBounds(context.frame).height;
 
   // A relative layout with no anchor, or with "last"/"latest", is anchored to
   // the group drawn most recently; on an empty board there is nothing to sit
@@ -893,6 +893,10 @@ export const executeWhiteboardWriteContentTool = async (
   const contentHeight =
     cardFlow?.height ?? heights.reduce((sum, height, index) => sum + height + gapAfter(index), 0);
 
+  if (tooTall(contentHeight)) {
+    return invalid(TOO_TALL);
+  }
+
   const origin = place(
     { width: contentWidth, height: contentHeight },
     existingBoxes,
@@ -993,6 +997,9 @@ export const executeWhiteboardWriteContentTool = async (
     width: Math.max(contentWidth, measured.x + measured.width - origin.x),
     height: Math.max(contentHeight, measured.y + measured.height - origin.y),
   };
+  if (tooTall(size.height)) {
+    return invalid(TOO_TALL);
+  }
   const boxes = latestSceneBoxes();
   const slot = place(size, boxes, args.x, args.y);
   elements = translateElements(elements, slot.x - origin.x, slot.y - origin.y);
@@ -1005,7 +1012,7 @@ export const executeWhiteboardWriteContentTool = async (
     !withinPrintableBounds(committed, context.frame) ||
     hitsScene(committed, boxes, layout, anchor)
   ) {
-    return invalid(NO_ROOM);
+    return noRoom();
   }
 
   // A moved anchor group is committed with the new content: both groups land in
@@ -1020,4 +1027,4 @@ export const executeWhiteboardWriteContentTool = async (
   // Cards report how many actually landed on each row, which can be fewer than
   // requested once a wide card has to start a row of its own.
   return rows ? { ...result, card_rows: rows } : result;
-};
+});

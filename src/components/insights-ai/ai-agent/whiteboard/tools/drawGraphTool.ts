@@ -14,6 +14,7 @@ import {
   rebalanceAnchorForSideBySide,
   resolveStrokeColor,
   toExcalidrawElements,
+  withNoRoom,
   type BoardContext,
 } from '../agentElements';
 import {
@@ -520,9 +521,7 @@ const graphSkeletons = (
  * native polyline series and labelled points. The model samples its own
  * functions; there is no expression evaluator here.
  */
-export const executeWhiteboardDrawGraphTool = async (
-  args: Record<string, unknown>,
-): Promise<Record<string, unknown>> => {
+export const executeWhiteboardDrawGraphTool = withNoRoom(async (args) => {
   const domain = readDomain(args);
   if ('error' in domain) {
     return invalid(domain.error);
@@ -595,4 +594,4 @@ export const executeWhiteboardDrawGraphTool = async (
   }
 
   return drawnResult(elements, board.frame);
-};
+});

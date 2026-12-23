@@ -20,6 +20,8 @@ import {
 import {
   BLOCK_GAP,
   FRAME_PADDING,
+  NO_ROOM_ERROR,
+  NoRoomError,
   a4ContentBounds,
   batchIdOf,
   findComponentElements,
@@ -883,3 +885,20 @@ export const drawnResult = (elements: readonly ExcalidrawElement[], frame?: BBox
 };
 
 export const invalid = (error: string): { ok: false; error: string } => ({ ok: false, error });
+
+export const NO_ROOM_REASON = 'no_room';
+
+export const noRoom = (error = NO_ROOM_ERROR) => ({ ok: false, error, reason: NO_ROOM_REASON });
+
+export const withNoRoom =
+  (tool: (args: Record<string, unknown>) => Promise<Record<string, unknown>>) =>
+  async (args: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    try {
+      return await tool(args);
+    } catch (e) {
+      if (e instanceof NoRoomError) {
+        return noRoom();
+      }
+      throw e;
+    }
+  };
