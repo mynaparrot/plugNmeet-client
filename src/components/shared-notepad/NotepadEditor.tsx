@@ -132,6 +132,7 @@ const NotepadEditor = forwardRef<NotepadEditorHandle, INotepadEditorProps>(
       {
         schema: notepadSchema,
         dictionary,
+        tables: { headers: true },
         ...withCollaboration({
           collaboration: {
             provider: { awareness: snapshot.awareness ?? undefined },

@@ -34,7 +34,7 @@ const NOTEPAD_AI_PROMPTS: Record<Exclude<NotepadAIAction, 'custom'>, (text: stri
 };
 
 const MARKDOWN_FORMATTING_INSTRUCTION =
-  'Format your response using compact Markdown when it improves clarity: never use # (H1) headings — use ### (H3) or ## (H2) for section headings and **bold** for sub-labels, along with bullet or numbered lists, bold/italic emphasis, and fenced code blocks for code.';
+  'Format your response using compact Markdown when it improves clarity: never use # (H1) headings — use ### (H3) or ## (H2) for section headings and **bold** for sub-labels, along with bullet or numbered lists, bold/italic emphasis, fenced code blocks for code, and GFM pipe tables with header and separator rows when a table is clearer.';
 
 export const blockToPlainText = (block: Block<any, any, any>): string => {
   const content = block.content;

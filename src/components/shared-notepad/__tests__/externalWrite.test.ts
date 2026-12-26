@@ -383,6 +383,34 @@ describe('parseMarkdownWithUnderline', () => {
     ]);
     expect(blocks[1].content).toEqual([{ type: 'text', text: '' }]);
   });
+
+  it('applies the underline pass to each cell of an ordinary table', () => {
+    const editor = makeEditor([]);
+    // What the parser leaves when it keeps `<u>` as literal cell text.
+    editor.tryParseMarkdownToBlocks = vi.fn(() => [
+      {
+        ...textBlock('new-1', ''),
+        type: 'table',
+        content: {
+          type: 'tableContent',
+          rows: [
+            {
+              cells: [
+                { type: 'tableCell', content: [{ type: 'text', text: '<u>went</u>', styles: {} }] },
+              ],
+            },
+          ],
+        },
+      } as never,
+    ]) as never;
+
+    const blocks = parseMarkdownWithUnderline(asEditor(editor), 'x');
+
+    const rows = (blocks[0].content as { rows: { cells: { content: unknown }[] }[] }).rows;
+    expect(rows[0].cells[0].content).toEqual([
+      { type: 'text', text: 'went', styles: { underline: true } },
+    ]);
+  });
 });
 
 describe('normalizeAgentMarkdown', () => {
@@ -643,6 +671,104 @@ describe('display math and diagrams', () => {
       ['mathBlock', '$$\nx^2\n$$'],
       ['diagram', '```mermaid\ngraph TD\n  A --> B\n```'],
     ]);
+  });
+});
+
+describe('tables', () => {
+  const realEditor = (): BlockNoteEditor =>
+    BlockNoteEditor.create({ schema: notepadSchema }) as unknown as BlockNoteEditor;
+
+  const markdown = ['| Name | Age |', '| --- | --- |', '| Ann | 30 |', '| Bob | 25 |'].join('\n');
+
+  const writeTable = (editor: BlockNoteEditor) =>
+    createExternalWriteApplier(editor)({ mode: 'append', markdown });
+
+  const read = (editor: BlockNoteEditor, external: Record<string, string> = {}) =>
+    createNotepadContentReader(editor, (id) => external[id] ?? null)();
+
+  const tableRows = (editor: BlockNoteEditor) =>
+    (editor.document[0].content as { rows: { cells: { content: unknown[] }[] }[] }).rows;
+
+  it('reads a GFM markdown table as one block with its id, text and counts', () => {
+    const editor = realEditor();
+    const written = writeTable(editor);
+
+    expect(written.map((block) => block.text)).toEqual(['Name | Age Ann | 30 Bob | 25']);
+
+    const content = read(editor, { [written[0].id]: written[0].text });
+
+    expect(content.blocks).toHaveLength(1);
+    expect(content.blocks[0]).toMatchObject({
+      id: written[0].id,
+      type: 'table',
+      text: 'Name | Age Ann | 30 Bob | 25',
+      author: 'external',
+    });
+    expect(content.blocks[0].markdown).toContain('| Name');
+    expect(content.externalBlocks).toHaveLength(1);
+    expect(content.participantBlocks).toHaveLength(0);
+  });
+
+  it('turns a table with an edited cell into participant work and keeps the original text', () => {
+    const editor = realEditor();
+    const written = writeTable(editor);
+    const table = editor.document[0];
+    const rows = tableRows(editor).map((row, rowIndex) => ({
+      cells: row.cells.map((cell, colIndex) =>
+        rowIndex === 1 && colIndex === 0
+          ? { ...cell, content: [{ type: 'text', text: 'Anna', styles: {} }] }
+          : cell,
+      ),
+    }));
+    // A participant types into a body cell, which keeps the table's id.
+    editor.updateBlock(table.id, { content: { ...table.content, rows } } as never);
+
+    const content = read(editor, { [written[0].id]: written[0].text });
+
+    expect(content.participantBlocks).toEqual([
+      {
+        id: table.id,
+        type: 'table',
+        text: 'Name | Age Anna | 30 Bob | 25',
+        markdown: expect.stringContaining('| Anna'),
+        author: 'participant',
+        originalText: 'Name | Age Ann | 30 Bob | 25',
+      },
+    ]);
+    expect(content.externalBlocks).toHaveLength(0);
+  });
+
+  it('replaces a table by the id the reader returned', () => {
+    const editor = realEditor();
+    writeTable(editor);
+    const tableId = read(editor).blocks[0].id;
+
+    const written = createExternalWriteApplier(editor)({
+      mode: 'replace_block',
+      markdown: 'Summary line',
+      blockId: tableId,
+    });
+
+    expect(written.map((block) => block.text)).toEqual(['Summary line']);
+    expect(editor.document.map((block) => block.type)).toEqual(['paragraph']);
+  });
+
+  it('keeps <u> runs inside an ordinary table cell', () => {
+    const editor = realEditor();
+
+    createExternalWriteApplier(editor)({
+      mode: 'append',
+      markdown: '| Name |\n| --- |\n| I <u>went</u> home |',
+    });
+
+    expect(tableRows(editor)[1].cells[0].content).toEqual([
+      { type: 'text', text: 'I ', styles: {} },
+      { type: 'text', text: 'went', styles: { underline: true } },
+      { type: 'text', text: ' home', styles: {} },
+    ]);
+
+    // The read-back table markdown restores the tag the editor dropped.
+    expect(read(editor).blocks[0].markdown).toContain('| I <u>went</u> home |');
   });
 });
 

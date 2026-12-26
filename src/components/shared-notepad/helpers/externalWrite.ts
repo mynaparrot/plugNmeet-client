@@ -15,21 +15,45 @@ const UNDERLINE_CLOSE = '</u>';
 /** Blocks whose content is source code, so it is never styled as prose. */
 const SOURCE_BLOCK_TYPES = new Set(['codeBlock', 'mathBlock', 'diagram']);
 
+/** Inline runs of a content array, concatenated. */
+const inlineText = (content: unknown): string =>
+  Array.isArray(content)
+    ? content
+        .map((item) => {
+          const text = (item as { text?: unknown }).text;
+          return typeof text === 'string' ? text : '';
+        })
+        .join('')
+    : '';
+
+type TableCell = { content?: unknown };
+type TableRow = { cells?: TableCell[] };
+
+/** Rows of an ordinary `tableContent`; a `blockTable` holds nested blocks instead. */
+const asTableRows = (content: unknown): TableRow[] | null => {
+  const table = content as { type?: unknown; rows?: unknown };
+  return table?.type === 'tableContent' && Array.isArray(table.rows)
+    ? (table.rows as TableRow[])
+    : null;
+};
+
 const blockText = (block: Block): string => {
   const content = (block as { content?: unknown }).content;
   // Code, math and diagram blocks can carry their plain source as a string.
   if (typeof content === 'string') {
     return content;
   }
-  if (!Array.isArray(content)) {
+  if (Array.isArray(content)) {
+    return inlineText(content);
+  }
+  // A table holds its text per cell, so its rows read as one line each.
+  const rows = asTableRows(content);
+  if (!rows) {
     return '';
   }
-  return content
-    .map((item) => {
-      const text = (item as { text?: unknown }).text;
-      return typeof text === 'string' ? text : '';
-    })
-    .join('');
+  return rows
+    .map((row) => (row?.cells ?? []).map((cell) => inlineText(cell?.content)).join(' | '))
+    .join('\n');
 };
 
 /**
@@ -79,19 +103,37 @@ const inlineWithUnderline = (content: unknown[]): unknown[] => {
   return out;
 };
 
+/** A table cell whose `<u>` runs become underline styles. */
+const underlineCell = (cell: TableCell): TableCell =>
+  Array.isArray(cell?.content) ? { ...cell, content: inlineWithUnderline(cell.content) } : cell;
+
+/** A table row with every cell underlined. */
+const underlineRow = (row: TableRow): TableRow => ({
+  ...row,
+  cells: (row?.cells ?? []).map(underlineCell),
+});
+
+/** Underline pass for one block: its own runs, or each cell's for an ordinary table. */
+const underlineContent = (block: Block, content: unknown): unknown => {
+  if (Array.isArray(content)) {
+    // A code, math or diagram block holds raw source, so `<u>` there is content.
+    return SOURCE_BLOCK_TYPES.has(block.type) ? content : inlineWithUnderline(content);
+  }
+  const rows = asTableRows(content);
+  return rows ? { ...(content as object), rows: rows.map(underlineRow) } : content;
+};
+
 /** Rewrites `<u>` runs into inline styles and demotes H1 to H2, in one tree walk. */
 const normalizeBlock = (block: Block): Block => {
   const content = (block as { content?: unknown }).content;
   const level = (block.props as { level?: unknown }).level;
   const demote = block.type === 'heading' && level === 1;
+  const underlined = underlineContent(block, content);
 
   return {
     ...block,
     props: demote ? { ...block.props, level: 2 } : block.props,
-    // A code, math or diagram block holds raw source, so `<u>` there is content.
-    ...(Array.isArray(content) && !SOURCE_BLOCK_TYPES.has(block.type)
-      ? { content: inlineWithUnderline(content) }
-      : {}),
+    ...(underlined === content ? {} : { content: underlined }),
     children: block.children.map(normalizeBlock),
   } as Block;
 };
@@ -432,16 +474,22 @@ export const parseMarkdownWithUnderline = (editor: BlockNoteEditor, markdown: st
   editor.tryParseMarkdownToBlocks(prepareMarkdownForParser(markdown)).map(normalizeBlock);
 
 /** Plain text of the runs BlockNote marked as underlined. */
+const underlinedRuns = (content: unknown): string[] =>
+  Array.isArray(content)
+    ? content
+        .map((item) => item as InlineItem)
+        .filter((item) => item.styles?.underline === true && typeof item.text === 'string')
+        .map((item) => item.text as string)
+        .filter(Boolean)
+    : [];
+
 const underlinedTexts = (block: Block): string[] => {
   const content = (block as { content?: unknown }).content;
-  if (!Array.isArray(content)) {
-    return [];
-  }
-  return content
-    .map((item) => item as InlineItem)
-    .filter((item) => item.styles?.underline === true && typeof item.text === 'string')
-    .map((item) => item.text as string)
-    .filter(Boolean);
+  // A table holds its runs per cell instead of in a content array.
+  const rows = asTableRows(content);
+  return rows
+    ? rows.flatMap((row) => (row?.cells ?? []).flatMap((cell) => underlinedRuns(cell?.content)))
+    : underlinedRuns(content);
 };
 
 /**

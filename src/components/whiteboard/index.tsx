@@ -303,6 +303,7 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
           resolvePageInfoFromElements(reconciledElements),
         ),
         captureUpdate: init ? CaptureUpdateAction.IMMEDIATELY : CaptureUpdateAction.NEVER,
+        animateTransforms: !init,
       });
 
       // 9. Clear the history to ensure a clean state after the remote update.
