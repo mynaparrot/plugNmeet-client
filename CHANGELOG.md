@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.6.1](https://github.com/mynaparrot/plugNmeet-client/compare/v2.6.0...v2.6.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **ai-agent:** keep whiteboard diagrams readable by flipping direction or refusing tiny output ([43a6003](https://github.com/mynaparrot/plugNmeet-client/commit/43a6003a5d4ac1f25e37c2f6e3fc70e95e63af64))
+* **ai-agent:** prevent whiteboard overlap, continue on next page when full ([bde1b18](https://github.com/mynaparrot/plugNmeet-client/commit/bde1b187fcd16b0a3c888a0bd5cda82179739e05))
+* improve notepad tables and whiteboard collaboration + deps update ([f53d859](https://github.com/mynaparrot/plugNmeet-client/commit/f53d859ace9009f925b5780bc68972cbda23b828))
+
 ## [2.6.0](https://github.com/mynaparrot/plugNmeet-client/compare/v2.5.5...v2.6.0) (2026-12-21)
 
 
