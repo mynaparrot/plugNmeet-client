@@ -8,7 +8,7 @@ import { setReturningToMainRoom } from '../../../store/slices/breakoutRoomSlice'
 import { IRoomMetadata } from '../../../store/slices/interfaces/session';
 import i18n from '../../../helpers/i18n';
 import { isAutoPerUserAISessionRoom } from '../../../helpers/aiAgentSession';
-import { setSkipLandingOnce } from '../../landing/skipLandingOnce';
+import { setSkipLandingOnce } from '../../../engine/controllers/landing/skipLandingOnce';
 
 /**
  * Build the app URL for a fresh access token, reusing the current page's path

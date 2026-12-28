@@ -52,7 +52,7 @@ function getLocationSearch(): string {
   return typeof window === 'undefined' ? '' : window.location.search;
 }
 
-export function getRoomTemplateCandidates(search = getLocationSearch()): Array<string | undefined> {
+export function getTemplateCandidates(search = getLocationSearch()): Array<string | undefined> {
   return [
     new URLSearchParams(search).get('layout') ?? undefined,
     getConfigValue<string | undefined>('defaultLayout'),
@@ -62,5 +62,15 @@ export function getRoomTemplateCandidates(search = getLocationSearch()): Array<s
 export const templateRegistry = createTemplateRegistry(modules);
 
 export function resolveRoomTemplateId(registry: TemplateRegistry = templateRegistry): string {
-  return resolveTemplateId(registry, getRoomTemplateCandidates());
+  return resolveTemplateId(registry, getTemplateCandidates());
+}
+
+export function resolveStartupTemplateId(
+  registry: TemplateRegistry = templateRegistry,
+  options: { isRecorder?: boolean } = {},
+): string {
+  if (options.isRecorder) {
+    return DEFAULT_TEMPLATE_ID;
+  }
+  return resolveTemplateId(registry, getTemplateCandidates());
 }

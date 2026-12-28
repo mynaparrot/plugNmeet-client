@@ -1,41 +1,28 @@
-import React, { Dispatch, SubmitEvent } from 'react';
+import React, { SubmitEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
 
-import { addSelfInsertedE2EESecretKey } from '../../store/slices/roomSettingsSlice';
-import { useAppDispatch } from '../../store';
+import { useE2EEKeyController } from '../../engine/controllers/landing/useE2EEKeyController';
 
-export interface IInsertE2EEKeyProps {
-  setOpenConn: Dispatch<boolean>;
-}
-
-const InsertE2EEKey = ({ setOpenConn }: IInsertE2EEKeyProps) => {
-  const dispatch = useAppDispatch();
+const InsertE2EEKey = () => {
   const { t } = useTranslation();
+  const { submit } = useE2EEKeyController();
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     const data = new FormData(event.currentTarget);
     const secretKey = data.get('secretKey');
-    if (!secretKey) {
-      toast(t('notifications.e2ee-empty-key-msg'), {
+    const error = submit(typeof secretKey === 'string' ? secretKey : '');
+    if (error) {
+      toast(error, {
         type: 'error',
       });
-      return;
     }
-
-    // Pass the plain text secret. Key derivation will be handled later.
-    // this password will clean up as soon as key generation is completed
-    dispatch(addSelfInsertedE2EESecretKey(secretKey as string));
-    setOpenConn(true);
   };
 
   return (
-    <div
-      id="errorPage"
-      className="error-page h-screen w-full flex items-center justify-center relative bg-Gray-100 dark:bg-dark-primary"
-    >
+    <div className="error-page h-screen w-full flex items-center justify-center relative bg-Gray-100 dark:bg-dark-primary">
       <div
         className="overlay absolute w-full h-full top-0 start-0 bg-center dark:opacity-10"
         style={{

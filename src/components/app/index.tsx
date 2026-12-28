@@ -1,13 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import ErrorPage, { IErrorPageProps } from '../extra-pages/Error';
-import Loading from '../extra-pages/Loading';
+import type { IErrorPageProps } from '../extra-pages/Error';
 import CoreControllers, { RoomEntryEffects } from '../../engine/controllers';
+import { AppProvider } from './AppProvider';
+import LandingRoot from '../../engine/controllers/landing';
 import CoreDialogHost from '../../engine/dialogs';
 import TemplateRoot from '../../engine/templates';
-import Landing from '../landing';
-import InsertE2EEKey from '../extra-pages/InsertE2EEKey';
 import DummyAudio from './dummyAudio';
 import ErrorBoundary from './ErrorBoundary';
 import AudioElements from '../media-elements/audios';
@@ -51,7 +50,10 @@ const App = () => {
   useWatchVisibilityChange();
   const { deviceClass, orientationClass } = useWatchWindowSize(currentMediaServerConn?.room);
   useThemeSettings();
-  const isRecorder = useAppSelector((state) => !!state.session.currentUser?.isRecorder);
+  const isRecorderFromStore = useAppSelector((state) => !!state.session.currentUser?.isRecorder);
+  const isRecorder = (!!openConnInfo && isUserRecorder(openConnInfo.userId)) || isRecorderFromStore;
+  const openConnection = useCallback(() => setOpenConn(true), []);
+  const handleRoomReady = useCallback(() => setIsAppReady(true), []);
 
   useEffect(() => {
     // make sure we're using correct body dir
@@ -137,41 +139,37 @@ const App = () => {
   const renderElms = () => {
     if (loading) {
       return (
-        <div className="h-full" data-pnm-screen="loading">
-          <Loading text={t(`app.${roomConnectionStatus}`)} />
-        </div>
+        <TemplateRoot
+          screen="loading"
+          screenProps={{ message: t(`app.${roomConnectionStatus}`) }}
+          isRecorder={isRecorder}
+        />
       );
     }
 
     if (error) {
       return (
-        <div className="h-full" data-pnm-screen="error">
-          <ErrorPage title={error.title} text={error.text} />
-        </div>
+        <TemplateRoot
+          screen="error"
+          screenProps={{ title: error.title, text: error.text }}
+          isRecorder={isRecorder}
+        />
       );
     }
 
     if (roomConnectionStatus === 'insert-e2ee-key') {
-      return (
-        <div className="h-full" data-pnm-screen="e2ee">
-          <InsertE2EEKey setOpenConn={setOpenConn} />
-        </div>
-      );
+      return <TemplateRoot screen="e2ee" isRecorder={isRecorder} />;
     }
 
     if (!isAppReady) {
-      return (
-        <div className="h-full" data-pnm-screen="landing">
-          <Landing setIsAppReady={setIsAppReady} roomConnectionStatus={roomConnectionStatus} />
-        </div>
-      );
+      return <LandingRoot isRecorder={isRecorder} />;
     }
 
     return (
       // Kept below App's connection effects so remounting never re-creates the session.
       <ErrorBoundary autoRemount>
         <PipProvider>
-          <TemplateRoot />
+          <TemplateRoot isRecorder={isRecorder} />
           <PublicChatPip />
           <RoomEntryEffects />
           <CoreControllers />
@@ -187,13 +185,19 @@ const App = () => {
   };
 
   return (
-    <div
-      className={`${orientationClass} ${deviceClass} ${userTypeClass} ${
-        isRecorder ? 'isRecorder' : ''
-      } h-dvh bg-Gray-50 dark:bg-dark-secondary`}
+    <AppProvider
+      roomConnectionStatus={roomConnectionStatus}
+      openConnection={openConnection}
+      onRoomReady={handleRoomReady}
     >
-      {renderElms()}
-    </div>
+      <div
+        className={`${orientationClass} ${deviceClass} ${userTypeClass} ${
+          isRecorder ? 'isRecorder' : ''
+        } h-dvh bg-Gray-50 dark:bg-dark-secondary`}
+      >
+        {renderElms()}
+      </div>
+    </AppProvider>
   );
 };
 

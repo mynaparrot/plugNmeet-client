@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { lazy } from 'react';
 
@@ -14,7 +15,8 @@ vi.mock('../../helpers/utils', () => ({
 import {
   createTemplateRegistry,
   DEFAULT_TEMPLATE_ID,
-  getRoomTemplateCandidates,
+  getTemplateCandidates,
+  resolveStartupTemplateId,
   resolveRoomTemplateId,
   resolveTemplateId,
   templateRegistry,
@@ -99,13 +101,34 @@ describe('resolveTemplateId', () => {
   });
 });
 
+describe('startup template resolution', () => {
+  it('uses ?layout before defaultLayout and default for non-recorders', () => {
+    vi.stubGlobal('window', { location: { search: '?layout=acme' } });
+    hoisted.getConfigValue.mockReturnValue('configured');
+    const found = registry('default', 'acme', 'configured');
+
+    expect(resolveStartupTemplateId(found)).toBe('acme');
+    expect(resolveStartupTemplateId(found, { isRecorder: false })).toBe('acme');
+    expect(hoisted.getConfigValue).toHaveBeenCalledWith('defaultLayout');
+  });
+
+  it('always returns default for a known recorder without reading layout config', () => {
+    vi.stubGlobal('window', { location: { search: '?layout=acme' } });
+    hoisted.getConfigValue.mockReturnValue('configured');
+    const found = registry('default', 'acme', 'configured');
+
+    expect(resolveStartupTemplateId(found, { isRecorder: true })).toBe(DEFAULT_TEMPLATE_ID);
+    expect(hoisted.getConfigValue).not.toHaveBeenCalled();
+  });
+});
+
 describe('room template resolution', () => {
   it('uses ?layout before defaultLayout and default', () => {
     vi.stubGlobal('window', { location: { search: '?layout=acme' } });
     hoisted.getConfigValue.mockReturnValue('configured');
     const found = registry('default', 'acme', 'configured');
 
-    expect(getRoomTemplateCandidates()).toEqual(['acme', 'configured']);
+    expect(getTemplateCandidates()).toEqual(['acme', 'configured']);
     expect(resolveRoomTemplateId(found)).toBe('acme');
     expect(hoisted.getConfigValue).toHaveBeenCalledWith('defaultLayout');
   });
@@ -134,6 +157,6 @@ describe('room template resolution', () => {
     vi.stubGlobal('window', { location: { search: '' } });
     hoisted.getConfigValue.mockReturnValue(undefined);
 
-    expect(getRoomTemplateCandidates()).toEqual([undefined, undefined]);
+    expect(getTemplateCandidates()).toEqual([undefined, undefined]);
   });
 });

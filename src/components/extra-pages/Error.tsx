@@ -7,10 +7,7 @@ export interface IErrorPageProps {
 
 const ErrorPage = ({ title, text }: IErrorPageProps) => {
   return (
-    <div
-      id="errorPage"
-      className="error-page h-screen w-full flex items-center justify-center relative p-4 bg-Gray-100 dark:bg-dark-primary"
-    >
+    <div className="error-page h-screen w-full flex items-center justify-center relative p-4 bg-Gray-100 dark:bg-dark-primary">
       <div
         className="overlay absolute w-full h-full top-0 start-0 bg-center dark:opacity-10"
         style={{

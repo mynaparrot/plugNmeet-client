@@ -16,7 +16,7 @@ import {
   resolveStoredOrFirstRealVideo,
   sortAudioDevices,
   sortVideoDevices,
-} from '../../footer/modals/microphone/deviceUtils';
+} from '../../../components/footer/modals/microphone/deviceUtils';
 
 export const useMediaDevices = () => {
   const dispatch = useAppDispatch();
