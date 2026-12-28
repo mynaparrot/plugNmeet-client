@@ -9,17 +9,19 @@ export const useExternalMediaPlayer = (
   isActiveScreenShare: boolean,
   isActiveWhiteboard: boolean,
   isRecorder: boolean,
+  hasWebcams = false,
+  display: 'default' | 'whenActive' = 'default',
 ) => {
   const shouldShow = useMemo(
     () =>
       resolveStagePrecedence({
         hasScreenShareSubscribers: isActiveScreenShare,
-        isActiveWhiteboard,
+        isActiveWhiteboard: display === 'whenActive' ? false : isActiveWhiteboard,
         isActiveExternalMediaPlayer,
         isActiveDisplayExternalLink: false,
         isActiveCentralNotepad: false,
       }).showExternalMediaPlayer,
-    [isActiveExternalMediaPlayer, isActiveScreenShare, isActiveWhiteboard],
+    [display, isActiveExternalMediaPlayer, isActiveScreenShare, isActiveWhiteboard],
   );
 
   useCloseSidePanelsOnShow(shouldShow, isRecorder);
@@ -27,7 +29,9 @@ export const useExternalMediaPlayer = (
   return useMemo(() => {
     return (
       <div
-        className={`${shouldShow ? 'Div-external-media-player w-full flex items-center justify-center' : 'hidden'}`}
+        className={`${shouldShow ? 'Div-external-media-player w-full flex items-center justify-center' : 'hidden'} ${
+          shouldShow && hasWebcams ? 'pnm-external-media-with-webcams' : ''
+        }`}
       >
         {shouldShow ? (
           <Suspense fallback={null}>
@@ -36,5 +40,5 @@ export const useExternalMediaPlayer = (
         ) : null}
       </div>
     );
-  }, [shouldShow]);
+  }, [shouldShow, hasWebcams]);
 };

@@ -576,3 +576,15 @@ export const downloadTextFile = (content: string, fileName: string, mimeType: st
   // Revoke after the browser has started the download, otherwise some browsers cancel it.
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
+
+export interface EffectiveMediaLockInput {
+  isAdmin: boolean;
+  userLock?: boolean;
+  defaultLock?: boolean;
+}
+
+export const isEffectiveMediaLocked = ({
+  isAdmin,
+  userLock,
+  defaultLock,
+}: EffectiveMediaLockInput): boolean => !isAdmin && !!(userLock ?? defaultLock);

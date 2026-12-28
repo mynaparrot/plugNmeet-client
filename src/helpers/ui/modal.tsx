@@ -11,7 +11,7 @@ import clsx from 'clsx';
 
 import { PopupCloseSVGIcon } from '../../assets/Icons/PopupCloseSVGIcon';
 
-interface IModalProps {
+export interface IModalProps {
   show: boolean;
   onClose: () => void;
   title: string | React.ReactNode;

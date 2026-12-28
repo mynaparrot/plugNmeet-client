@@ -1,14 +1,12 @@
 import React, { ReactNode, useId } from 'react';
 
-const Tooltip = ({
-  text,
-  children,
-  position = 'top',
-}: {
+export interface TooltipProps {
   text?: string;
   children: ReactNode;
   position?: 'top' | 'bottom';
-}) => {
+}
+
+const Tooltip = ({ text, children, position = 'top' }: TooltipProps) => {
   const id = useId();
 
   if (!text) return <>{children}</>;

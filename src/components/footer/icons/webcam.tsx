@@ -16,7 +16,7 @@ import {
   addVideoDevices,
   updateSelectedVideoDevice,
 } from '../../../store/slices/roomSettingsSlice';
-import { getInputMediaDevices, sleep } from '../../../helpers/utils';
+import { getInputMediaDevices, isEffectiveMediaLocked, sleep } from '../../../helpers/utils';
 import {
   getFirstRealVideoDeviceId,
   getStoredVideoDeviceId,
@@ -82,7 +82,7 @@ const WebcamIcon = () => {
 
   // Lock if not an admin & user-specific lock is set, or fall back to room default.
   const isWebcamLocked = useMemo(
-    () => !isAdmin && (isWebcamLock ?? defaultLock),
+    () => isEffectiveMediaLocked({ isAdmin, userLock: isWebcamLock, defaultLock }),
     [isAdmin, isWebcamLock, defaultLock],
   );
 

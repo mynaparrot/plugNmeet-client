@@ -18,7 +18,7 @@ vi.mock('../../store/slices/participantSlice', () => ({
 }));
 
 import { store } from '../../store';
-import { getAudioPresetName, isInternalParticipant } from '../utils';
+import { getAudioPresetName, isEffectiveMediaLocked, isInternalParticipant } from '../utils';
 
 describe('isInternalParticipant', () => {
   it('recognises the synthetic participants b-server creates', () => {
@@ -58,6 +58,29 @@ const setAudioPresetState = (audioPreset: string, aiAgentRoom = false) =>
 const setWindowConfig = (config: Record<string, unknown>) => {
   (window as unknown as { plugNmeetConfig: Record<string, unknown> }).plugNmeetConfig = config;
 };
+
+describe('isEffectiveMediaLocked', () => {
+  it('prefers a user lock over the room default', () => {
+    expect(isEffectiveMediaLocked({ isAdmin: false, userLock: false, defaultLock: true })).toBe(
+      false,
+    );
+    expect(isEffectiveMediaLocked({ isAdmin: false, userLock: true, defaultLock: false })).toBe(
+      true,
+    );
+  });
+
+  it('falls back to the room default when the user lock is unset', () => {
+    expect(isEffectiveMediaLocked({ isAdmin: false, defaultLock: true })).toBe(true);
+    expect(isEffectiveMediaLocked({ isAdmin: false, defaultLock: false })).toBe(false);
+    expect(isEffectiveMediaLocked({ isAdmin: false })).toBe(false);
+  });
+
+  it('lets admins bypass both user and default locks', () => {
+    expect(isEffectiveMediaLocked({ isAdmin: true, userLock: true, defaultLock: true })).toBe(
+      false,
+    );
+  });
+});
 
 describe('getAudioPresetName', () => {
   afterEach(() => {

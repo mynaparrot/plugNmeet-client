@@ -1,6 +1,6 @@
 import React from 'react';
 
-interface ICheckboxProps {
+export interface ICheckboxProps {
   id: string;
   label: string;
   description: string;

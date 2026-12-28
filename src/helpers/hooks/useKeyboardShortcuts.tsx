@@ -27,6 +27,7 @@ import {
   updateVirtualBackground,
 } from '../../store/slices/roomSettingsSlice';
 import { getNatsConn } from '../nats';
+import { isEffectiveMediaLocked } from '../utils';
 import {
   getNativePublisherStatus,
   isHybridMode,
@@ -87,7 +88,13 @@ const useKeyboardShortcuts = (currentRoom?: Room) => {
     const lockMicrophone = session.currentUser?.metadata?.lockSettings?.lockMicrophone;
     const defaultLockMicrophone =
       session.currentRoom?.metadata?.defaultLockSettings?.lockMicrophone;
-    if (!isAdmin && (lockMicrophone ?? defaultLockMicrophone)) {
+    if (
+      isEffectiveMediaLocked({
+        isAdmin,
+        userLock: lockMicrophone,
+        defaultLock: defaultLockMicrophone,
+      })
+    ) {
       return;
     }
 
@@ -140,7 +147,7 @@ const useKeyboardShortcuts = (currentRoom?: Room) => {
     const isAdmin = !!session.currentUser?.metadata?.isAdmin;
     const lockWebcam = session.currentUser?.metadata?.lockSettings?.lockWebcam;
     const defaultLockWebcam = session.currentRoom?.metadata?.defaultLockSettings?.lockWebcam;
-    if (!isAdmin && (lockWebcam ?? defaultLockWebcam)) {
+    if (isEffectiveMediaLocked({ isAdmin, userLock: lockWebcam, defaultLock: defaultLockWebcam })) {
       return;
     }
 

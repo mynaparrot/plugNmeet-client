@@ -15,7 +15,7 @@ const DefaultLayout = ({
 }: IDefaultLayoutProps) => {
   return (
     <div
-      className={`all-webcam-wrapper total-cam-${totalNumWebcams} selected-cam-${webcamPerPage} page-${currentPage}`}
+      className={`all-webcam-wrapper pnm-webcams total-cam-${totalNumWebcams} selected-cam-${webcamPerPage} page-${currentPage}`}
     >
       <div className="all-webcam-wrapper-inner">{participantsToRender}</div>
     </div>

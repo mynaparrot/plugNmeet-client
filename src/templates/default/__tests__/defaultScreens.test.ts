@@ -54,6 +54,10 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
+vi.mock('../../../helpers/i18n', () => ({
+  default: { t: (key: string) => key },
+}));
+
 vi.mock('react-toastify', () => ({ toast: vi.fn() }));
 
 vi.mock('../../../store', () => ({

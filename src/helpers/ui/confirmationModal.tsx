@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from './modal';
 
-interface IConfirmationModalProps {
+export interface IConfirmationModalProps {
   show: boolean;
   onClose: () => void;
   onConfirm: () => void;

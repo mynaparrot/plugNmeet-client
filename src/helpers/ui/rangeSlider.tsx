@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next';
 import { throttle } from 'es-toolkit';
 
-interface RangeSliderProps {
+export interface RangeSliderProps {
   min?: number;
   max?: number;
   value?: number;

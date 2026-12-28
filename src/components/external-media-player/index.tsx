@@ -29,7 +29,7 @@ const ExternalMediaPlayer = () => {
   return (
     isActive &&
     playBackUrl && (
-      <div className="externalMediaPlayerWrapper m-auto w-full flex items-center justify-center max-w-[1000px] flex-1 p-4">
+      <div className="externalMediaPlayerWrapper pnm-external-media m-auto w-full flex items-center justify-center max-w-[1000px] flex-1 p-4">
         <ReactPlayerComponent src={playBackUrl ?? ''} isPresenter={!!isPresenter} />
       </div>
     )

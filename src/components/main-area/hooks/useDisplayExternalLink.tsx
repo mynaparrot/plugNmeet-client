@@ -10,17 +10,19 @@ export const useDisplayExternalLink = (
   isActiveWhiteboard: boolean,
   isActiveExternalMediaPlayer: boolean,
   isRecorder: boolean,
+  display: 'default' | 'whenActive' = 'default',
 ) => {
   const shouldShow = useMemo(
     () =>
       resolveStagePrecedence({
         hasScreenShareSubscribers: isActiveScreenShare,
-        isActiveWhiteboard,
-        isActiveExternalMediaPlayer,
+        isActiveWhiteboard: display === 'whenActive' ? false : isActiveWhiteboard,
+        isActiveExternalMediaPlayer: display === 'whenActive' ? false : isActiveExternalMediaPlayer,
         isActiveDisplayExternalLink,
         isActiveCentralNotepad: false,
       }).showDisplayExternalLink,
     [
+      display,
       isActiveDisplayExternalLink,
       isActiveScreenShare,
       isActiveWhiteboard,

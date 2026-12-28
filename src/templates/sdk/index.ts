@@ -26,6 +26,56 @@ export function defineTemplate(template: Template): Template {
   return template;
 }
 
+export { useBlockState } from './useBlockState';
+export type { BlockId, BlockState } from './useBlockState';
+
+export {
+  closePanel,
+  openDialog,
+  openPanel,
+  setSharedNotepadActive,
+  setWhiteboardActive,
+  toggleSharedNotepad,
+} from './actions';
+export type { DialogId, PanelId, StageActionResult } from './actions';
+
+export {
+  ActiveSpeakers,
+  ExternalLink,
+  ExternalMediaPlayer,
+  InsightsAiChat,
+  ScreenShare,
+  Transcription,
+  Webcams,
+  Whiteboard,
+} from './blocks/stage';
+export { DefaultStage } from './blocks/defaultStage';
+
+export {
+  BreakoutRooms,
+  Chat,
+  Participants,
+  Polls,
+  SharedNotepad,
+  SidePanel,
+} from './blocks/panels';
+export type { PanelBlockProps, SharedNotepadProps, SidePanelProps } from './blocks/panels';
+
+export {
+  AIAgentStatus,
+  BackToMainButton,
+  ConnectionStatus,
+  CountdownTimer,
+  DarkThemeSwitcher,
+  Duration,
+  HeaderMenu,
+  Logo,
+  MediaDegradationBanner,
+  RoomTitle,
+  UserNotifications,
+  VolumeControl,
+} from './blocks/header';
+
 export { useDeviceSetupController } from '../../engine/controllers/landing/useDeviceSetupController';
 export type { DeviceSetupController } from '../../engine/controllers/landing/useDeviceSetupController';
 export { useLandingController } from '../../engine/controllers/landing/useLandingController';

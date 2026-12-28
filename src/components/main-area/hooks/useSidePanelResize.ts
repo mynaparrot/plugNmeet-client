@@ -24,6 +24,7 @@ export interface ISidePanelDragHandleProps {
 
 interface IUseSidePanelResizeOptions {
   isRecorder: boolean;
+  isActive?: boolean;
   onResizeEnd?: () => void;
 }
 
@@ -74,7 +75,11 @@ const persistWidth = (width: number | null) => {
  * `--side-panel-width` CSS var on `#main-area`, which keeps it responsive:
  * mobile/tablet keep their bottom-sheet/full-width styles.
  */
-export const useSidePanelResize = ({ isRecorder, onResizeEnd }: IUseSidePanelResizeOptions) => {
+export const useSidePanelResize = ({
+  isRecorder,
+  isActive = false,
+  onResizeEnd,
+}: IUseSidePanelResizeOptions) => {
   const dispatch = useAppDispatch();
   const [panelWidth, setPanelWidth] = useState<number | null>(() =>
     isRecorder ? null : loadStoredWidth(),
@@ -94,6 +99,13 @@ export const useSidePanelResize = ({ isRecorder, onResizeEnd }: IUseSidePanelRes
   isRecorderRef.current = isRecorder;
   const onResizeEndRef = useRef(onResizeEnd);
   onResizeEndRef.current = onResizeEnd;
+
+  useEffect(() => {
+    if (!isActive) {
+      return;
+    }
+    setPanelWidth(isRecorder ? null : loadStoredWidth());
+  }, [isActive, isRecorder]);
 
   const setMainAreaVar = useCallback((width: number | null) => {
     const el = document.getElementById('main-area');

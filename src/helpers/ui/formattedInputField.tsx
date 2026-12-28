@@ -2,7 +2,7 @@ import React from 'react';
 import clsx from 'clsx';
 import { Field, Label } from '@headlessui/react';
 
-interface IFormattedInputFieldProps {
+export interface IFormattedInputFieldProps {
   label?: string;
   id: string;
   value?: string | number;

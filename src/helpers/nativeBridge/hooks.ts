@@ -9,6 +9,7 @@ import {
 } from './subscriber';
 import { isHybridMode } from './hybridMode';
 import { muteNativeMedia, unpublishNativeMedia } from './publisher';
+import { isEffectiveMediaLocked } from '../utils';
 
 /** Native publisher status (liveness via heartbeat + last error). Hybrid-only concern. */
 export const useNativePublisherStatus = (): NativePublisherStatus =>
@@ -45,9 +46,21 @@ export const useHybridLockForwarder = (): void => {
   );
 
   // Resolve effective lock
-  const micLocked = !isAdmin && (isMicLock ?? defaultLockMic);
-  const webcamLocked = !isAdmin && (isWebcamLock ?? defaultLockWebcam);
-  const screenshareLocked = !isAdmin && (isScreenshareLock ?? defaultLockScreenshare);
+  const micLocked = isEffectiveMediaLocked({
+    isAdmin,
+    userLock: isMicLock,
+    defaultLock: defaultLockMic,
+  });
+  const webcamLocked = isEffectiveMediaLocked({
+    isAdmin,
+    userLock: isWebcamLock,
+    defaultLock: defaultLockWebcam,
+  });
+  const screenshareLocked = isEffectiveMediaLocked({
+    isAdmin,
+    userLock: isScreenshareLock,
+    defaultLock: defaultLockScreenshare,
+  });
 
   useEffect(() => {
     if (!isHybridMode()) return;
