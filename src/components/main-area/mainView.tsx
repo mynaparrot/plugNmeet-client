@@ -8,7 +8,6 @@ import { useScreenShareElements } from './hooks/useScreenShareElements';
 import { useTranslationTranscription } from './hooks/useTranslationTranscription';
 import { useVideoLayout } from './hooks/useVideoLayout';
 
-import AudioElements from '../media-elements/audios';
 import LayoutWrapper from './layoutWrapper';
 import { useInsightsAiTextChat } from './hooks/useInsightsAiTextChat';
 
@@ -63,24 +62,21 @@ const MainView = ({
   const translationTranscriptionElm = useTranslationTranscription();
 
   return (
-    <>
-      <LayoutWrapper
-        isActiveScreenShare={hasScreenShareSubscribers}
-        showVideoElms={showVideoElms}
-        showVerticalVideoView={showVerticalVideoView}
-        pinCamUserId={pinCamUserId}
-      >
-        {videosComponentElm}
-        {screenShareElementsElm}
-        {insightsAiTextChatElm}
-        {whiteboardElm}
-        {translationTranscriptionElm}
-        {externalMediaPlayerElm}
-        {displayExternalLinkElm}
-        {centralNotepadElm}
-      </LayoutWrapper>
-      <AudioElements />
-    </>
+    <LayoutWrapper
+      isActiveScreenShare={hasScreenShareSubscribers}
+      showVideoElms={showVideoElms}
+      showVerticalVideoView={showVerticalVideoView}
+      pinCamUserId={pinCamUserId}
+    >
+      {videosComponentElm}
+      {screenShareElementsElm}
+      {insightsAiTextChatElm}
+      {whiteboardElm}
+      {translationTranscriptionElm}
+      {externalMediaPlayerElm}
+      {displayExternalLinkElm}
+      {centralNotepadElm}
+    </LayoutWrapper>
   );
 };
 

@@ -1,3 +1,5 @@
+@layer theme, base, components, template, utilities;
+
 @import 'tailwindcss';
 
 @import './plugnmeet-font.css' layer(base);

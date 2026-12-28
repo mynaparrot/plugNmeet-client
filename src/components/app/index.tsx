@@ -3,15 +3,16 @@ import { useTranslation } from 'react-i18next';
 
 import ErrorPage, { IErrorPageProps } from '../extra-pages/Error';
 import Loading from '../extra-pages/Loading';
-import Footer from '../footer';
-import Header from '../header';
-import MainAreaWithPip from '../main-area';
 import CoreControllers, { RoomEntryEffects } from '../../engine/controllers';
 import CoreDialogHost from '../../engine/dialogs';
+import TemplateRoot from '../../engine/templates';
 import Landing from '../landing';
 import InsertE2EEKey from '../extra-pages/InsertE2EEKey';
 import DummyAudio from './dummyAudio';
 import ErrorBoundary from './ErrorBoundary';
+import AudioElements from '../media-elements/audios';
+import { PipProvider } from '../pip/pipProvider';
+import PublicChatPip from '../pip/publicChatPip';
 
 import { store, useAppDispatch, useAppSelector } from '../../store';
 import { addServerVersion, addToken } from '../../store/slices/sessionSlice';
@@ -135,31 +136,43 @@ const App = () => {
 
   const renderElms = () => {
     if (loading) {
-      return <Loading text={t(`app.${roomConnectionStatus}`)} />;
+      return (
+        <div className="h-full" data-pnm-screen="loading">
+          <Loading text={t(`app.${roomConnectionStatus}`)} />
+        </div>
+      );
     }
 
     if (error) {
-      return <ErrorPage title={error.title} text={error.text} />;
+      return (
+        <div className="h-full" data-pnm-screen="error">
+          <ErrorPage title={error.title} text={error.text} />
+        </div>
+      );
     }
 
     if (roomConnectionStatus === 'insert-e2ee-key') {
-      return <InsertE2EEKey setOpenConn={setOpenConn} />;
+      return (
+        <div className="h-full" data-pnm-screen="e2ee">
+          <InsertE2EEKey setOpenConn={setOpenConn} />
+        </div>
+      );
     }
 
     if (!isAppReady) {
-      return <Landing setIsAppReady={setIsAppReady} roomConnectionStatus={roomConnectionStatus} />;
+      return (
+        <div className="h-full" data-pnm-screen="landing">
+          <Landing setIsAppReady={setIsAppReady} roomConnectionStatus={roomConnectionStatus} />
+        </div>
+      );
     }
 
     return (
       // Kept below App's connection effects so remounting never re-creates the session.
       <ErrorBoundary autoRemount>
-        <main
-          className="plugNmeet-app overflow-hidden h-full flex flex-col"
-          aria-label="Main content"
-        >
-          <Header />
-          <MainAreaWithPip />
-          <Footer />
+        <PipProvider>
+          <TemplateRoot />
+          <PublicChatPip />
           <RoomEntryEffects />
           <CoreControllers />
           <CoreDialogHost />
@@ -167,7 +180,8 @@ const App = () => {
           <DummyAudio />
           <ReactionsOverlay />
           {roomConnectionStatus === 'room-ready' && <AudioPlayModal />}
-        </main>
+          <AudioElements />
+        </PipProvider>
       </ErrorBoundary>
     );
   };

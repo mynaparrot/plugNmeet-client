@@ -1,0 +1,139 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { lazy } from 'react';
+
+import type { Template } from '../sdk';
+
+const hoisted = vi.hoisted(() => ({
+  getConfigValue: vi.fn(),
+}));
+
+vi.mock('../../helpers/utils', () => ({
+  getConfigValue: hoisted.getConfigValue,
+}));
+
+import {
+  createTemplateRegistry,
+  DEFAULT_TEMPLATE_ID,
+  getRoomTemplateCandidates,
+  resolveRoomTemplateId,
+  resolveTemplateId,
+  templateRegistry,
+  type TemplateRegistry,
+} from '../registry';
+
+const template = (id: string): Template => ({
+  id,
+  name: id,
+  Layout: lazy(() => Promise.resolve({ default: () => null })),
+});
+
+const registry = (...ids: string[]): TemplateRegistry =>
+  createTemplateRegistry(
+    Object.fromEntries(ids.map((id) => [`./${id}/index.ts`, { default: template(id) }])),
+  );
+
+beforeEach(() => {
+  hoisted.getConfigValue.mockReset();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('createTemplateRegistry', () => {
+  it('discovers templates and excludes the sdk module', () => {
+    const found = createTemplateRegistry({
+      './sdk/index.ts': { default: template('sdk') },
+      './default/index.ts': { default: template('default') },
+      './acme/index.ts': { default: template('acme') },
+    });
+
+    expect([...found.keys()]).toEqual(['default', 'acme']);
+  });
+
+  it('discovers the built-in default template without sdk', () => {
+    expect(templateRegistry.get(DEFAULT_TEMPLATE_ID)?.id).toBe('default');
+    expect(templateRegistry.has('sdk')).toBe(false);
+  });
+
+  it('throws on duplicate template ids', () => {
+    expect(() =>
+      createTemplateRegistry({
+        './default/index.ts': { default: template('default') },
+        './duplicate/index.ts': { default: template('default') },
+      }),
+    ).toThrow('Duplicate template id "default"');
+  });
+});
+
+describe('resolveTemplateId', () => {
+  it('returns the first valid candidate after trimming', () => {
+    const found = registry('default', 'acme', 'configured');
+    expect(resolveTemplateId(found, [' acme ', 'configured'])).toBe('acme');
+  });
+
+  it('skips empty candidates without warning', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const found = registry('default', 'acme');
+
+    expect(resolveTemplateId(found, [undefined, null, '', '   ', 'acme'])).toBe('acme');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('warns and skips unknown candidates', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const found = registry('default', 'acme');
+
+    expect(resolveTemplateId(found, ['missing', 'acme'])).toBe('acme');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith('Unknown template id "missing", skipping.');
+  });
+
+  it('falls back to default when no candidate is usable', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const found = registry('default');
+
+    expect(resolveTemplateId(found, ['missing', '  '])).toBe(DEFAULT_TEMPLATE_ID);
+    expect(warn).toHaveBeenCalledWith('Unknown template id "missing", skipping.');
+  });
+});
+
+describe('room template resolution', () => {
+  it('uses ?layout before defaultLayout and default', () => {
+    vi.stubGlobal('window', { location: { search: '?layout=acme' } });
+    hoisted.getConfigValue.mockReturnValue('configured');
+    const found = registry('default', 'acme', 'configured');
+
+    expect(getRoomTemplateCandidates()).toEqual(['acme', 'configured']);
+    expect(resolveRoomTemplateId(found)).toBe('acme');
+    expect(hoisted.getConfigValue).toHaveBeenCalledWith('defaultLayout');
+  });
+
+  it('skips an unknown ?layout and uses defaultLayout', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('window', { location: { search: '?layout=missing' } });
+    hoisted.getConfigValue.mockReturnValue('configured');
+    const found = registry('default', 'configured');
+
+    expect(resolveRoomTemplateId(found)).toBe('configured');
+    expect(warn).toHaveBeenCalledWith('Unknown template id "missing", skipping.');
+  });
+
+  it('falls back to default when ?layout and defaultLayout are absent or unknown', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('window', { location: { search: '' } });
+    hoisted.getConfigValue.mockReturnValue('missing');
+    const found = registry('default');
+
+    expect(resolveRoomTemplateId(found)).toBe(DEFAULT_TEMPLATE_ID);
+    expect(warn).toHaveBeenCalledWith('Unknown template id "missing", skipping.');
+  });
+
+  it('skips URL and config lookups that are empty', () => {
+    vi.stubGlobal('window', { location: { search: '' } });
+    hoisted.getConfigValue.mockReturnValue(undefined);
+
+    expect(getRoomTemplateCandidates()).toEqual([undefined, undefined]);
+  });
+});

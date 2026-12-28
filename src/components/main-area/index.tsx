@@ -22,8 +22,6 @@ import ParticipantsComponent from '../participants';
 import RoomsPanel from '../breakout-room/roomsPanel';
 import { canAccessBreakoutRooms } from '../breakout-room/utils/breakoutRoom';
 import SidePanel from './sidePanel';
-import { PipProvider } from '../pip/pipProvider';
-import PublicChatPip from '../pip/publicChatPip';
 
 const MainArea = () => {
   const { t } = useTranslation();
@@ -232,11 +230,4 @@ const MainArea = () => {
   );
 };
 
-const MainAreaWithPip = () => (
-  <PipProvider>
-    <MainArea />
-    <PublicChatPip />
-  </PipProvider>
-);
-
-export default MainAreaWithPip;
+export default MainArea;

@@ -50,6 +50,27 @@
         "react/immutability": "off",
         "react/no-deriving-state-in-effects": "off"
       }
+    },
+    {
+      "files": ["src/templates/*/*.{ts,tsx}", "src/templates/*/**/*.{ts,tsx}"],
+      "excludeFiles": ["src/templates/sdk/**", "src/templates/**/__tests__/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^~(/|$)",
+                "message": "Templates must import core features through the SDK."
+              },
+              {
+                "regex": "^(?:\\.\\./){2,}(?:components|helpers|store|engine|styles|assets)(?:/|$)",
+                "message": "Templates must import core features through the SDK."
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }
