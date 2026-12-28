@@ -1,24 +1,15 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
-import {
-  CommonResponseSchema,
-  ExternalMediaPlayerReqSchema,
-  ExternalMediaPlayerTask,
-} from 'plugnmeet-protocol-js';
 
 import { useAppDispatch, useAppSelector } from '../../../store';
-import {
-  updateIsActiveWhiteboard,
-  updateShowExternalMediaPlayerModal,
-} from '../../../store/slices/bottomIconsActivitySlice';
+import { updateShowExternalMediaPlayerModal } from '../../../store/slices/bottomIconsActivitySlice';
+import { startExternalMediaPlayer } from '../../../engine/controllers/stageCoordinator';
 
 import DirectLink from './directLink';
 import Upload from './upload';
 import Modal from '../../../helpers/ui/modal';
 import Tabs from '../../../helpers/ui/tabs';
 import ActionButton from '../../../helpers/ui/actionButton';
-import sendAPIRequest from '../../../helpers/api/plugNmeetAPI';
 
 const ExternalMediaPlayerModal = () => {
   const dispatch = useAppDispatch();
@@ -40,26 +31,13 @@ const ExternalMediaPlayerModal = () => {
     setIsLoading(true);
     setErrorMsg(undefined);
 
-    const body = create(ExternalMediaPlayerReqSchema, {
-      task: ExternalMediaPlayerTask.START_PLAYBACK,
-      url: selectedUrl,
-    });
-    const r = await sendAPIRequest(
-      'externalMediaPlayer',
-      toBinary(ExternalMediaPlayerReqSchema, body),
-      false,
-      'application/protobuf',
-      'arraybuffer',
-    );
-    const res = fromBinary(CommonResponseSchema, new Uint8Array(r));
+    const res = await startExternalMediaPlayer(selectedUrl);
+    setIsLoading(false);
 
     if (!res.status) {
       setErrorMsg(t(res.msg));
+      return;
     }
-
-    setIsLoading(false);
-    // hide whiteboard to make this visible
-    dispatch(updateIsActiveWhiteboard(false));
     dispatch(updateShowExternalMediaPlayerModal(false));
   };
 

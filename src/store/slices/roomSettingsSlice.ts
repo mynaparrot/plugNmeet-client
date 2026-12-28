@@ -55,6 +55,8 @@ const readStoredMicrophoneConfig = (): IMicrophoneConfig => {
 const initialState: IRoomSettings = {
   isShowRoomSettingsModal: false,
   isShowKeyboardShortcuts: false,
+  isShowExportHub: false,
+  isShowLogoutConfirmation: false,
   isNatsServerConnected: false,
 
   audioDevices: [],
@@ -118,6 +120,12 @@ const roomSettingsSlice = createSlice({
     },
     updateShowKeyboardShortcutsModal: (state, action: PayloadAction<boolean>) => {
       state.isShowKeyboardShortcuts = action.payload;
+    },
+    updateShowExportHub: (state, action: PayloadAction<boolean>) => {
+      state.isShowExportHub = action.payload;
+    },
+    updateShowLogoutConfirmation: (state, action: PayloadAction<boolean>) => {
+      state.isShowLogoutConfirmation = action.payload;
     },
     updateIsNatsServerConnected: (state, action: PayloadAction<boolean>) => {
       state.isNatsServerConnected = action.payload;
@@ -336,6 +344,8 @@ export const {
   updateMediaDegradation,
   updateAllowPlayAudioNotification,
   updateShowKeyboardShortcutsModal,
+  updateShowExportHub,
+  updateShowLogoutConfirmation,
   updateRoomAudioVolume,
   updateRoomScreenShareAudioVolume,
   updateRoomVideoQuality,

@@ -12,9 +12,9 @@ import { useTranslation } from 'react-i18next';
 import { store, useAppDispatch, useAppSelector } from '../../store';
 import {
   setActiveSidePanel,
-  updateIsActiveSharedNotePad,
   updateIsSharedNotepadDocked,
 } from '../../store/slices/bottomIconsActivitySlice';
+import { setSharedNotepadActive } from '../../engine/controllers/stageCoordinator';
 import { addUserNotification } from '../../store/slices/roomSettingsSlice';
 import {
   getSharedNotepadPlacement,
@@ -161,7 +161,7 @@ const SharedNotepad = () => {
     if (action === 'close-side-panel') {
       dispatch(setActiveSidePanel(null));
     } else {
-      dispatch(updateIsActiveSharedNotePad(false));
+      void setSharedNotepadActive(false);
     }
   }, [dispatch, placement, isAiWorkspaceControlled, isPresenter, isNotepadVisibleByPresenter]);
 

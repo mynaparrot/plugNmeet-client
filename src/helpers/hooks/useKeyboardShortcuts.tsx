@@ -13,13 +13,13 @@ import {
   setActiveSidePanel,
   updateIsActiveMicrophone,
   updateIsActiveWebcam,
-  updateIsActiveWhiteboard,
   updateIsMicMuted,
   updateIsWebcamMuted,
   updateShowLockSettingsModal,
   updateShowMicrophoneModal,
   updateShowVideoShareModal,
 } from '../../store/slices/bottomIconsActivitySlice';
+import { setWhiteboardActive } from '../../engine/controllers/stageCoordinator';
 import {
   updateSelectedAudioDevice,
   updateSelectedVideoDevice,
@@ -237,7 +237,7 @@ const useKeyboardShortcuts = (currentRoom?: Room) => {
       return;
     }
 
-    dispatch(updateIsActiveWhiteboard(!bottomIconsActivity.isActiveWhiteboard));
+    void setWhiteboardActive(!bottomIconsActivity.isActiveWhiteboard);
   });
 
   // toggle raise hand (ctrl+alt+r) start

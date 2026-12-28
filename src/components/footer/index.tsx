@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 
 import { store } from '../../store';
 import { APP_LAYOUT_CLASSES } from '../../helpers/dimensions';
-import { useHybridLockForwarder } from '../../helpers/nativeBridge';
 
 import WebcamIcon from './icons/webcam';
 import MicrophoneIcon from './icons/microphone';
@@ -32,9 +31,6 @@ const Footer = () => {
       allowChat: !!currentRoom.metadata?.roomFeatures?.chatFeatures?.isAllow,
     };
   }, []);
-
-  // forwards lock-settings changes to the native host (hybrid mode only)
-  useHybridLockForwarder();
 
   return (
     <footer

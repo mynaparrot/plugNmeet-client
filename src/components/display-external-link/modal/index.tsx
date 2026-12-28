@@ -1,19 +1,10 @@
 import React, { SubmitEvent, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
-import {
-  CommonResponseSchema,
-  ExternalDisplayLinkReqSchema,
-  ExternalDisplayLinkTask,
-} from 'plugnmeet-protocol-js';
-import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 
 import { store, useAppDispatch, useAppSelector } from '../../../store';
-import {
-  updateDisplayExternalLinkRoomModal,
-  updateIsActiveWhiteboard,
-} from '../../../store/slices/bottomIconsActivitySlice';
-import sendAPIRequest from '../../../helpers/api/plugNmeetAPI';
+import { updateDisplayExternalLinkRoomModal } from '../../../store/slices/bottomIconsActivitySlice';
+import { startDisplayExternalLink } from '../../../engine/controllers/stageCoordinator';
 import Modal from '../../../helpers/ui/modal';
 import ActionButton from '../../../helpers/ui/actionButton';
 import Checkbox from '../../../helpers/ui/checkbox';
@@ -83,18 +74,7 @@ const DisplayExternalLinkModal = () => {
       type: 'info',
     });
 
-    const body = create(ExternalDisplayLinkReqSchema, {
-      task: ExternalDisplayLinkTask.START_EXTERNAL_LINK,
-      url: url.toString(),
-    });
-    const r = await sendAPIRequest(
-      'externalDisplayLink',
-      toBinary(ExternalDisplayLinkReqSchema, body),
-      false,
-      'application/protobuf',
-      'arraybuffer',
-    );
-    const res = fromBinary(CommonResponseSchema, new Uint8Array(r));
+    const res = await startDisplayExternalLink(url.toString());
 
     if (!res.status) {
       toast.update(id, {
@@ -103,12 +83,12 @@ const DisplayExternalLinkModal = () => {
         isLoading: false,
         autoClose: 1000,
       });
+      setIsLoading(false);
+      return;
     }
 
     toast.dismiss(id);
     setIsLoading(false);
-    // hide whiteboard to make this visible
-    dispatch(updateIsActiveWhiteboard(false));
     dispatch(updateDisplayExternalLinkRoomModal(false));
   };
 

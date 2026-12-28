@@ -23,6 +23,8 @@ export enum DeviceSessionStorageKeys {
 export interface IRoomSettings {
   isShowRoomSettingsModal: boolean;
   isShowKeyboardShortcuts: boolean;
+  isShowExportHub: boolean;
+  isShowLogoutConfirmation: boolean;
   isNatsServerConnected: boolean;
 
   audioDevices: Array<IMediaDevice>;

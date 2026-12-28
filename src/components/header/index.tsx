@@ -1,55 +1,39 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Menu, MenuButton } from '@headlessui/react';
 import { useTranslation } from 'react-i18next';
 
-import { store, useAppSelector } from '../../store';
+import { store, useAppDispatch, useAppSelector } from '../../store';
+import {
+  updateShowExportHub,
+  updateShowLogoutConfirmation,
+} from '../../store/slices/roomSettingsSlice';
 import HeaderMenus from './menus';
-import RoomSettings from './room-settings';
-import KeyboardShortcuts from './keyboardShortcuts';
-import ExportHub from '../export-hub';
 import VolumeControl from './volumeControl';
 import DurationView from './durationView';
 import DarkThemeSwitcher from './darkThemeSwitcher';
 import CountdownTimer from '../countdown-timer';
 import AIAgentStatusBar from '../insights-ai/ai-agent/ui/AIAgentStatusBar';
 import HeaderLogo from './headerLogo';
-import { getNatsConn } from '../../helpers/nats';
 import { HeaderMenuIcon } from '../../assets/Icons/HeaderMenuIcon';
 import UserNotifications from '../user-notifications';
 import ConnectionStatus from './connectionStatus';
 import MediaDegradationBanner from './mediaDegradationBanner';
-import ConfirmationModal from '../../helpers/ui/confirmationModal';
 import BackToMainBtn from '../breakout-room/backToMainBtn';
-import { getEndActionUi } from '../breakout-room/utils/breakoutRoom';
 import { APP_LAYOUT_CLASSES } from '../../helpers/dimensions';
 
 const Header = () => {
+  const dispatch = useAppDispatch();
   const roomTitle = useAppSelector((state) => state.session.currentRoom.metadata?.roomTitle);
-  const metadata = useAppSelector((state) => state.session.currentRoom.metadata);
-  const isAdmin = useAppSelector((state) => !!state.session.currentUser?.metadata?.isAdmin);
   const isRecorder = store.getState().session.currentUser?.isRecorder;
 
   const { t } = useTranslation();
-  const endAction = getEndActionUi(metadata, isAdmin);
   const [title, setTitle] = useState<string>('');
-  const [showModal, setShowModal] = useState<boolean>(false);
-  const [onConfirm, setOnConfirm] = useState<() => void>(() => () => {});
-  const [showExportHub, setShowExportHub] = useState<boolean>(false);
 
   useEffect(() => {
     if (roomTitle) {
       setTitle(roomTitle);
     }
   }, [roomTitle]);
-
-  const handleLogout = useCallback(() => {
-    const confirm = async () => {
-      const conn = getNatsConn();
-      await conn.leaveRoom('notifications.user-logged-out');
-    };
-    setOnConfirm(() => confirm);
-    setShowModal(true);
-  }, []);
 
   return (
     !isRecorder && (
@@ -100,8 +84,8 @@ const Header = () => {
                   </MenuButton>
 
                   <HeaderMenus
-                    onOpenAlert={() => handleLogout()}
-                    onOpenExportHub={() => setShowExportHub(true)}
+                    onOpenAlert={() => dispatch(updateShowLogoutConfirmation(true))}
+                    onOpenExportHub={() => dispatch(updateShowExportHub(true))}
                   />
                 </div>
               )}
@@ -109,19 +93,6 @@ const Header = () => {
           </div>
         </header>
         <MediaDegradationBanner />
-        <ConfirmationModal
-          show={showModal}
-          onClose={() => setShowModal(false)}
-          onConfirm={() => {
-            onConfirm();
-            setShowModal(false);
-          }}
-          title={t(endAction.titleKey)}
-          text={t(endAction.textKey)}
-        />
-        <RoomSettings />
-        <KeyboardShortcuts />
-        <ExportHub show={showExportHub} onClose={() => setShowExportHub(false)} />
       </>
     )
   );

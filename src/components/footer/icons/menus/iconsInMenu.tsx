@@ -7,8 +7,11 @@ import {
   updateDisplaySpeechSettingOptionsModal,
   updateIsActiveInsightsAiTextChat,
   updateIsActiveSharedNotePad,
-  updateIsActiveWhiteboard,
 } from '../../../../store/slices/bottomIconsActivitySlice';
+import {
+  setSharedNotepadActive,
+  setWhiteboardActive,
+} from '../../../../engine/controllers/stageCoordinator';
 import { WhiteBoardIconSVG } from '../../../../assets/Icons/WhiteBoardIconSVG';
 import { SharedNotepadIconSVG } from '../../../../assets/Icons/SharedNotepadIconSVG';
 import { PollsIconSVG } from '../../../../assets/Icons/PollsIconSVG';
@@ -84,7 +87,7 @@ const IconsInMenu = () => {
       );
       return;
     }
-    dispatch(updateIsActiveWhiteboard(!isActiveWhiteboard));
+    void setWhiteboardActive(!isActiveWhiteboard);
   }, [
     dispatch,
     isActiveWhiteboard,
@@ -131,7 +134,7 @@ const IconsInMenu = () => {
         );
         break;
       default:
-        dispatch(updateIsActiveSharedNotePad(!isActiveSharedNotePad));
+        void setSharedNotepadActive(!isActiveSharedNotePad);
     }
   }, [
     dispatch,

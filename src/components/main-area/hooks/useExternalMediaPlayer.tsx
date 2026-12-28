@@ -1,4 +1,5 @@
 import React, { Suspense, useMemo } from 'react';
+import { resolveStagePrecedence } from '../../../engine/controllers/stageCoordinator';
 import { useCloseSidePanelsOnShow } from './useCloseSidePanelsOnShow';
 
 const ExternalMediaPlayer = React.lazy(() => import('../../external-media-player'));
@@ -10,7 +11,14 @@ export const useExternalMediaPlayer = (
   isRecorder: boolean,
 ) => {
   const shouldShow = useMemo(
-    () => isActiveExternalMediaPlayer && !isActiveScreenShare && !isActiveWhiteboard,
+    () =>
+      resolveStagePrecedence({
+        hasScreenShareSubscribers: isActiveScreenShare,
+        isActiveWhiteboard,
+        isActiveExternalMediaPlayer,
+        isActiveDisplayExternalLink: false,
+        isActiveCentralNotepad: false,
+      }).showExternalMediaPlayer,
     [isActiveExternalMediaPlayer, isActiveScreenShare, isActiveWhiteboard],
   );
 

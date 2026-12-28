@@ -3,6 +3,7 @@ import { debounce } from 'es-toolkit';
 
 import { useAppDispatch, useAppSelector } from '../../../store';
 import { triggerRefreshWhiteboard } from '../../../store/slices/whiteboard';
+import { resolveStagePrecedence } from '../../../engine/controllers/stageCoordinator';
 import LazyFeatureFallback from '../lazyFeatureFallback';
 
 const Whiteboard = React.lazy(() => import('../../whiteboard'));
@@ -37,9 +38,15 @@ export const useWhiteboard = (
   }, [showVideoElms, isEnabledExtendedVerticalCamView, isActiveWhiteboard, debouncedRefresh]);
 
   return useMemo(() => {
-    const whiteboardWillBeVisible = !isActiveScreenShare && isActiveWhiteboard;
+    const { showWhiteboard } = resolveStagePrecedence({
+      hasScreenShareSubscribers: isActiveScreenShare,
+      isActiveWhiteboard,
+      isActiveExternalMediaPlayer: false,
+      isActiveDisplayExternalLink: false,
+      isActiveCentralNotepad: false,
+    });
 
-    if (whiteboardWillBeVisible) {
+    if (showWhiteboard) {
       return (
         <Suspense fallback={<LazyFeatureFallback label="whiteboard.whiteboard-area" />}>
           <Whiteboard />

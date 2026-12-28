@@ -227,6 +227,35 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
+describe('inactive feature', () => {
+  const setNotepadFeatures = (features: Record<string, unknown>) => {
+    const session = state.current.session as {
+      currentRoom: { metadata: { roomFeatures: Record<string, unknown> } };
+    };
+    session.currentRoom.metadata.roomFeatures.sharedNotePadFeatures = features;
+  };
+
+  it('sync does no network, subscription or timer work while inactive', async () => {
+    const controller = makeController();
+    for (const features of [
+      { isAllow: false, isActive: true },
+      { isAllow: true, isActive: false },
+    ]) {
+      setNotepadFeatures(features);
+      await controller.sync();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+
+    expect(conn.sendMessageToSystemWorker).not.toHaveBeenCalled();
+    expect(conn.sendMessageToCoreWorker).not.toHaveBeenCalled();
+    expect(conn.publishData).not.toHaveBeenCalled();
+    expect(conn.onReconnect).not.toHaveBeenCalled();
+    expect(internals(controller).doc).toBeNull();
+    expect(internals(controller).antiEntropyTimer).toBeNull();
+    expect(internals(controller).saveTimer).toBeNull();
+  });
+});
+
 describe('canonical confirmation', () => {
   it('ignores stray keys and applies the canonical snapshot before the diff fetch', async () => {
     const controller = makeController();

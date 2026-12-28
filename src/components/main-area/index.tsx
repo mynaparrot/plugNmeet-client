@@ -1,12 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
 import { debounce } from 'es-toolkit';
 import { useTranslation } from 'react-i18next';
 
 import { store, useAppDispatch, useAppSelector } from '../../store';
-import {
-  setActiveSidePanel,
-  updateIsEnabledExtendedVerticalCamView,
-} from '../../store/slices/bottomIconsActivitySlice';
+import { updateIsEnabledExtendedVerticalCamView } from '../../store/slices/bottomIconsActivitySlice';
 import { getSharedNotepadPlacement, isCentralNotepadVisible } from '../../helpers/aiAgentSession';
 
 import { useMainAreaState } from './hooks/useMainAreaState';
@@ -73,33 +70,12 @@ const MainArea = () => {
     isActiveDisplayExternalLink: !!isActiveDisplayExternalLink,
   });
 
-  useEffect(() => {
-    if (!roomFeatures?.chatFeatures?.isAllow) {
-      // If chat is not allowed and it's the active panel, close it.
-      if (store.getState().bottomIconsActivity.activeSidePanel === 'CHAT') {
-        dispatch(setActiveSidePanel(null));
-      }
-    }
-
-    // if recorder then webcam always has extended view
-    if (isRecorder) {
-      dispatch(updateIsEnabledExtendedVerticalCamView(true));
-    }
-
-    // ask for notification permission
-    // we'll not bother if permission was rejected before
-    if (!isRecorder && 'Notification' in window && Notification.permission !== 'denied') {
-      Notification.requestPermission().then();
-    }
-  }, [dispatch, isRecorder, roomFeatures]);
-
   const customCSS = useMainAreaCustomCSS({
     hasScreenShareSubscribers,
     isActiveWhiteboard,
     isActiveExternalMediaPlayer,
     isActiveDisplayExternalLink,
     isActiveCentralNotepad: centralNotepadVisible,
-    isRecorder,
   });
 
   const debouncedRefresh = useMemo(

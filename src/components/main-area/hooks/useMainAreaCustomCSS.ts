@@ -6,7 +6,6 @@ interface IUseMainAreaCustomCSS {
   isActiveExternalMediaPlayer: boolean | undefined;
   isActiveDisplayExternalLink: boolean | undefined;
   isActiveCentralNotepad?: boolean;
-  isRecorder: boolean | undefined;
 }
 
 export const useMainAreaCustomCSS = ({
@@ -15,7 +14,6 @@ export const useMainAreaCustomCSS = ({
   isActiveExternalMediaPlayer,
   isActiveDisplayExternalLink,
   isActiveCentralNotepad,
-  isRecorder,
 }: IUseMainAreaCustomCSS) => {
   return useMemo(() => {
     const css: Array<string> = [];
@@ -38,10 +36,6 @@ export const useMainAreaCustomCSS = ({
       css.push('fullWidthMainArea');
     }
 
-    if (isRecorder) {
-      css.push('isRecorder');
-    }
-
     return css.join(' ');
   }, [
     hasScreenShareSubscribers,
@@ -49,6 +43,5 @@ export const useMainAreaCustomCSS = ({
     isActiveExternalMediaPlayer,
     isActiveDisplayExternalLink,
     isActiveCentralNotepad,
-    isRecorder,
   ]);
 };

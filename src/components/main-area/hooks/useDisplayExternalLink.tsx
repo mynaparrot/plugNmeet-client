@@ -1,4 +1,5 @@
 import React, { Suspense, useMemo } from 'react';
+import { resolveStagePrecedence } from '../../../engine/controllers/stageCoordinator';
 import { useCloseSidePanelsOnShow } from './useCloseSidePanelsOnShow';
 
 const DisplayExternalLink = React.lazy(() => import('../../display-external-link'));
@@ -12,10 +13,13 @@ export const useDisplayExternalLink = (
 ) => {
   const shouldShow = useMemo(
     () =>
-      isActiveDisplayExternalLink &&
-      !isActiveScreenShare &&
-      !isActiveWhiteboard &&
-      !isActiveExternalMediaPlayer,
+      resolveStagePrecedence({
+        hasScreenShareSubscribers: isActiveScreenShare,
+        isActiveWhiteboard,
+        isActiveExternalMediaPlayer,
+        isActiveDisplayExternalLink,
+        isActiveCentralNotepad: false,
+      }).showDisplayExternalLink,
     [
       isActiveDisplayExternalLink,
       isActiveScreenShare,

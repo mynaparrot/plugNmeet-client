@@ -6,12 +6,14 @@ import Loading from '../extra-pages/Loading';
 import Footer from '../footer';
 import Header from '../header';
 import MainAreaWithPip from '../main-area';
+import CoreControllers, { RoomEntryEffects } from '../../engine/controllers';
+import CoreDialogHost from '../../engine/dialogs';
 import Landing from '../landing';
 import InsertE2EEKey from '../extra-pages/InsertE2EEKey';
 import DummyAudio from './dummyAudio';
 import ErrorBoundary from './ErrorBoundary';
 
-import { store, useAppDispatch } from '../../store';
+import { store, useAppDispatch, useAppSelector } from '../../store';
 import { addServerVersion, addToken } from '../../store/slices/sessionSlice';
 import AudioNotification from './audioNotification';
 import AudioPlayModal from './audioPlayModal';
@@ -48,6 +50,7 @@ const App = () => {
   useWatchVisibilityChange();
   const { deviceClass, orientationClass } = useWatchWindowSize(currentMediaServerConn?.room);
   useThemeSettings();
+  const isRecorder = useAppSelector((state) => !!state.session.currentUser?.isRecorder);
 
   useEffect(() => {
     // make sure we're using correct body dir
@@ -157,6 +160,9 @@ const App = () => {
           <Header />
           <MainAreaWithPip />
           <Footer />
+          <RoomEntryEffects />
+          <CoreControllers />
+          <CoreDialogHost />
           <AudioNotification />
           <DummyAudio />
           <ReactionsOverlay />
@@ -168,7 +174,9 @@ const App = () => {
 
   return (
     <div
-      className={`${orientationClass} ${deviceClass} ${userTypeClass} h-dvh bg-Gray-50 dark:bg-dark-secondary`}
+      className={`${orientationClass} ${deviceClass} ${userTypeClass} ${
+        isRecorder ? 'isRecorder' : ''
+      } h-dvh bg-Gray-50 dark:bg-dark-secondary`}
     >
       {renderElms()}
     </div>
