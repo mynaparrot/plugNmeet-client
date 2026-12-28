@@ -289,9 +289,56 @@ describe('whiteboard stage intent', () => {
 
     const result = await setWhiteboardActive(true);
 
-    expect(result.status).toBe(false);
+    expect(result).toEqual({ status: false, msg: '' });
     expect(sendAPIRequest).not.toHaveBeenCalled();
-    expect(dispatch).not.toHaveBeenCalled();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'stage/notify',
+      payload: {
+        message: 'footer.notice.whiteboard-in-progress',
+        typeOption: 'warning',
+      },
+    });
+    expect(whiteboardMetadata().visible).toBe(false);
+  });
+
+  it('rejects whiteboard activation from a non-presenter admin', async () => {
+    setState({ isAdmin: true, isPresenter: false });
+
+    const result = await setWhiteboardActive(true);
+
+    expect(result).toEqual({ status: false, msg: '' });
+    expect(sendAPIRequest).not.toHaveBeenCalled();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'stage/notify',
+      payload: {
+        message: 'footer.notice.whiteboard-in-progress',
+        typeOption: 'warning',
+      },
+    });
+    expect(whiteboardMetadata().visible).toBe(false);
+  });
+
+  it('rejects hiding a visible whiteboard without presenter control', async () => {
+    setState({
+      isAdmin: false,
+      isPresenter: false,
+      isActiveWhiteboard: true,
+      whiteboard: { visible: true },
+    });
+
+    const result = await setWhiteboardActive(false);
+
+    expect(result).toEqual({ status: false, msg: '' });
+    expect(sendAPIRequest).not.toHaveBeenCalled();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'stage/notify',
+      payload: {
+        message: 'footer.notice.whiteboard-in-progress',
+        typeOption: 'warning',
+      },
+    });
+    expect(whiteboardMetadata().visible).toBe(true);
+    expect(hoisted.state.current.bottomIconsActivity.isActiveWhiteboard).toBe(true);
   });
 
   it('dedupes a matching in-flight request', async () => {

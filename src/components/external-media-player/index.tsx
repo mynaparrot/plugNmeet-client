@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 
-import { useAppDispatch, useAppSelector } from '../../store';
+import { store, useAppDispatch, useAppSelector } from '../../store';
 import { resetExternalMediaPlayer } from '../../store/slices/externalMediaPlayer';
 import ReactPlayerComponent from './reactPlayerComponent';
 
@@ -16,13 +16,14 @@ const ExternalMediaPlayer = () => {
   const isPresenter = useAppSelector((state) => state.session.currentUser?.metadata?.isPresenter);
   const dispatch = useAppDispatch();
 
+  // Remounts keep playback state; only a new URL or the feature ending resets it.
   useEffect(() => {
-    if (playBackUrl) {
-      dispatch(resetExternalMediaPlayer());
-    }
-    // never replay a stale event into a remounted player
     return () => {
-      dispatch(resetExternalMediaPlayer());
+      const features =
+        store.getState().session.currentRoom.metadata?.roomFeatures?.externalMediaPlayerFeatures;
+      if (!features?.isActive || features.url !== playBackUrl) {
+        dispatch(resetExternalMediaPlayer());
+      }
     };
   }, [dispatch, playBackUrl]);
 

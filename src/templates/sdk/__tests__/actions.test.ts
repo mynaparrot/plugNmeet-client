@@ -6,10 +6,15 @@ const hoisted = vi.hoisted(() => ({
   sendAPIRequest: vi.fn(),
   dispatch: vi.fn(),
   state: { current: {} as Record<string, any> },
+  templateRegistry: new Map([
+    ['default', {}],
+    ['acme', {}],
+  ]),
 }));
 
 vi.mock('../../../helpers/api/plugNmeetAPI', () => ({ default: hoisted.sendAPIRequest }));
 vi.mock('../../../helpers/i18n', () => ({ default: { t: (key: string) => key } }));
+vi.mock('../../registry', () => ({ templateRegistry: hoisted.templateRegistry }));
 vi.mock('../../../store', () => ({
   store: {
     getState: () => hoisted.state.current,
@@ -23,6 +28,10 @@ vi.mock('../../../store/slices/roomSettingsSlice', () => ({
   addUserNotification: (payload: unknown) => ({ type: 'test/notify', payload }),
   updateShowLogoutConfirmation: (value: boolean) => ({
     type: 'test/showLogoutConfirmation',
+    payload: value,
+  }),
+  updateUserSelectedTemplateId: (value: string | null) => ({
+    type: 'test/updateUserSelectedTemplateId',
     payload: value,
   }),
 }));
@@ -46,6 +55,7 @@ import {
   openPanel,
   setSharedNotepadActive,
   setWhiteboardActive,
+  switchTemplate,
   toggleSharedNotepad,
   type DialogId,
   type PanelId,
@@ -158,9 +168,18 @@ describe('stage actions', () => {
   it('keeps feature, role, recorder and AI rejections safe through the SDK', async () => {
     setState({ whiteboardAllow: false });
     await expect(setWhiteboardActive(true)).resolves.toEqual({ status: false, msg: '' });
+    expect(dispatch).not.toHaveBeenCalled();
 
     setState({ recorder: true });
     await expect(setWhiteboardActive(true)).resolves.toEqual({ status: false, msg: '' });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'test/notify',
+      payload: {
+        message: 'footer.notice.whiteboard-in-progress',
+        typeOption: 'warning',
+      },
+    });
+    dispatch.mockClear();
 
     setState({ aiAgent: true });
     await expect(setWhiteboardActive(true)).resolves.toEqual({ status: false, msg: '' });
@@ -257,6 +276,24 @@ describe('dialog actions', () => {
     setState({ transcriptionEnabled: false });
     openDialog('speechSettings');
     openDialog('unknown' as DialogId);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+});
+
+describe('template selection', () => {
+  it('dispatches the local selection for a compiled-in template id', async () => {
+    await switchTemplate('acme');
+
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'test/updateUserSelectedTemplateId',
+      payload: 'acme',
+    });
+  });
+
+  it('ignores unknown template ids', async () => {
+    await switchTemplate('missing');
+    await switchTemplate('');
+
     expect(dispatch).not.toHaveBeenCalled();
   });
 });

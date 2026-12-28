@@ -38,7 +38,9 @@ export default defineTemplate({
 
 - `Layout` is required. `Loading`, `Error`, `E2EEKey`, `Landing`, and `Waiting` are optional.
 - The registry auto-discovers `src/templates/*/index.ts` and skips `sdk`. Duplicate ids throw.
-- Current room selection uses `?layout=<id>`, then config `defaultLayout`, then `default`. Unknown ids warn and are skipped.
+- Room selection uses the local Layout choice from Room Settings -> Application, then `?layout=<id>`, then config `defaultLayout`, then `default`. Unknown ids warn and are skipped.
+- The local Layout choice is an in-session room choice only; recorder and pre-room behavior are unchanged.
+- `useTemplate()` returns the effective committed template id for the current screen, including fallback to `default`.
 - Pre-room screens (`loading`, `error`, `e2ee`, `landing`, `waiting`) use `default` for a recorder. The room screen keeps its resolved room template.
 - A missing non-default screen uses the default template's screen. A non-default screen/lazy failure also falls back to the default screen; a default failure goes to fatal recovery.
 - `TemplateRoot` switches with `startTransition`; connection, store, controllers, and services stay mounted.
@@ -55,7 +57,7 @@ import { JoinModal, DevicePanel } from '../sdk/landing';
 import { store } from '../sdk/unstable';
 ```
 
-- `../sdk`: template types, `defineTemplate`, `useBlockState`, actions, stage/panel/header blocks, `DefaultStage`, and landing controller hooks.
+- `../sdk`: template types, `defineTemplate`, `useBlockState`, `useTemplate`, actions, stage/panel/header blocks, `DefaultStage`, and landing controller hooks.
 - `../sdk/controls`: footer control blocks.
 - `../sdk/ui`: selected UI primitives and types.
 - `../sdk/landing`: `JoinModal`, `DevicePanel`, `QueuePanel`, `LoadingIcon`, `Volume`.
@@ -169,6 +171,7 @@ Disallowed or unknown ids no-op. Add new ids only when a real template consumer 
 - `setWhiteboardActive(active)` and `setSharedNotepadActive(active)`: Stage Coordinator intents,
   returning `Promise<StageActionResult>`.
 - `toggleSharedNotepad()`: shared-notepad activation/toggle logic with AI/presenter/side-panel rules.
+- `switchTemplate(id)`: sets the local in-session Layout choice for the room when `id` is a compiled-in template; unknown ids are ignored.
 - `openPanel('chat' | 'participants' | 'polls' | 'breakoutRooms')` and `closePanel()`.
 - `openDialog('logoutConfirmation' | 'speechSettings')`.
 

@@ -7,6 +7,7 @@ import type {
   Template,
   TemplateScreen,
 } from '../../templates/sdk';
+import { TemplateIdContext } from '../../templates/sdk/useTemplate';
 import Loading from '../../components/extra-pages/Loading';
 import { TemplateErrorBoundary } from './ErrorBoundaries';
 
@@ -141,22 +142,24 @@ export const TemplateSurface = ({
   );
 
   return (
-    <div
-      ref={wrapperRef}
-      id={screen === 'error' || screen === 'e2ee' ? 'errorPage' : undefined}
-      className="h-full"
-      data-pnm-screen={screen}
-      data-template={templateId}
-    >
-      <Suspense fallback={<Loading text="" />}>
-        {templateId === DEFAULT_TEMPLATE_ID || !onTemplateError ? (
-          content
-        ) : (
-          <TemplateErrorBoundary key={`${screen}-${templateId}`} onError={onTemplateError}>
-            {content}
-          </TemplateErrorBoundary>
-        )}
-      </Suspense>
-    </div>
+    <TemplateIdContext.Provider value={templateId}>
+      <div
+        ref={wrapperRef}
+        id={screen === 'error' || screen === 'e2ee' ? 'errorPage' : undefined}
+        className="h-full"
+        data-pnm-screen={screen}
+        data-template={templateId}
+      >
+        <Suspense fallback={<Loading text="" />}>
+          {templateId === DEFAULT_TEMPLATE_ID || !onTemplateError ? (
+            content
+          ) : (
+            <TemplateErrorBoundary key={`${screen}-${templateId}`} onError={onTemplateError}>
+              {content}
+            </TemplateErrorBoundary>
+          )}
+        </Suspense>
+      </div>
+    </TemplateIdContext.Provider>
   );
 };

@@ -717,7 +717,11 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
     const timer = setTimeout(() => {
       void navigation.startBootstrap(runInitialNavigation, releaseTransitionLock);
     }, 50);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      // Unmount/StrictMode cleanup: abandoned work must not touch the canvas or room.
+      navigation.invalidate();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [excalidrawAPI]);
 

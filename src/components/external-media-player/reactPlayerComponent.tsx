@@ -3,9 +3,10 @@ import ReactPlayer from 'react-player';
 import { debounce } from 'es-toolkit';
 import { DataMsgBodyType } from 'plugnmeet-protocol-js';
 
-import { useAppSelector } from '../../store';
+import { useAppDispatch, useAppSelector } from '../../store';
 import { getNatsConn } from '../../helpers/nats';
 import {
+  addExternalMediaPlayerEvent,
   IExternalMediaPlayerEvent,
   playerActionEvent,
 } from '../../store/slices/externalMediaPlayer';
@@ -32,11 +33,13 @@ const ReactPlayerComponent = ({ src, isPresenter }: IReactPlayerComponentProps) 
   const playerEvent = useAppSelector((state) => state.externalMediaPlayer);
   const height = useAppSelector((state) => state.bottomIconsActivity.screenHeight);
   const width = useAppSelector((state) => state.bottomIconsActivity.screenWidth);
+  const dispatch = useAppDispatch();
 
   const broadcast = useCallback(
     async (action: Exclude<playerActionEvent, ''>) => {
       const elm = player.current;
-      if (!elm || !isPresenter) {
+      // Metadata must be loaded so a remount does not broadcast reset/0/paused state.
+      if (!elm || !isPresenter || elm.readyState < 1) {
         return;
       }
 
@@ -54,6 +57,8 @@ const ReactPlayerComponent = ({ src, isPresenter }: IReactPlayerComponentProps) 
         msg.playbackRate = elm.playbackRate;
       }
 
+      dispatch(addExternalMediaPlayerEvent(msg));
+
       try {
         await getNatsConn().sendDataMessage(
           DataMsgBodyType.EXTERNAL_MEDIA_PLAYER_EVENTS,
@@ -63,7 +68,7 @@ const ReactPlayerComponent = ({ src, isPresenter }: IReactPlayerComponentProps) 
         // playing locally still works even if the sync message cannot be sent
       }
     },
-    [isPresenter],
+    [dispatch, isPresenter],
   );
 
   const onSeeking = useCallback(() => {
@@ -133,7 +138,7 @@ const ReactPlayerComponent = ({ src, isPresenter }: IReactPlayerComponentProps) 
 
   const syncPlayerState = useCallback(() => {
     const elm = player.current;
-    if (!elm || isPresenter || playerEvent.action === '') {
+    if (!elm || playerEvent.action === '') {
       return;
     }
 
@@ -164,7 +169,7 @@ const ReactPlayerComponent = ({ src, isPresenter }: IReactPlayerComponentProps) 
     } else if (shouldPlay === false && !elm.paused) {
       elm.pause();
     }
-  }, [isPresenter, playerEvent]);
+  }, [playerEvent]);
 
   // Runs right after the ref callback attaches the element, then again on the media
   // events below once metadata is available, so a stored action is applied on join.

@@ -515,6 +515,81 @@ describe('initial navigation ownership', () => {
     expect(seen).toEqual([true]);
     expect(queue.canRelease()).toBe(true);
   });
+
+  it('drops in-flight work and its release once the canvas unmounts', async () => {
+    const rec = recorder();
+    const queue = new LatestNavigationQueue();
+    const onIdle = vi.fn();
+    const gate = deferred<void>();
+    const base = rec.steps;
+    rec.steps = (t) => ({
+      ...base(t),
+      sync: async () => {
+        rec.syncs.push(t.page);
+        await gate.promise;
+      },
+    });
+
+    queue.request(target(1));
+    const drain = queue.drain(transitionWith(rec), onIdle);
+    await flush();
+    queue.invalidate();
+    gate.resolve();
+    await drain;
+
+    expect(rec.syncs).toEqual([1]);
+    expect(rec.paints).toEqual([]);
+    expect(rec.applied).toEqual([]);
+    expect(rec.broadcasts).toEqual([]);
+    expect(onIdle).not.toHaveBeenCalled();
+  });
+
+  it('abandons an in-flight bootstrap and still runs the remounted one', async () => {
+    const queue = new LatestNavigationQueue();
+    const onIdle = vi.fn();
+    const gate = deferred<void>();
+    const steps: string[] = [];
+
+    const unmounted = queue.startBootstrap(async (isCurrent) => {
+      await gate.promise;
+      steps.push(`old:${isCurrent()}`);
+    }, onIdle);
+
+    queue.invalidate();
+    queue.invalidate(); // idempotent cleanup (StrictMode)
+
+    const remounted = queue.startBootstrap(async (isCurrent) => {
+      steps.push(`new:${isCurrent()}`);
+    }, onIdle);
+
+    gate.resolve();
+    await Promise.all([unmounted, remounted]);
+
+    expect(steps).toEqual(['new:true', 'old:false']);
+    expect(onIdle).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not start a bootstrap that was waiting on a drain when unmounted', async () => {
+    const queue = new LatestNavigationQueue();
+    const gate = deferred();
+    const bootSteps: string[] = [];
+
+    queue.request(target(2));
+    const drain = queue.drain(async () => {
+      await gate.promise;
+      return true;
+    });
+    const boot = queue.startBootstrap(async (isCurrent) => {
+      bootSteps.push(`boot:${isCurrent()}`);
+    });
+
+    queue.invalidate();
+    gate.resolve();
+    await Promise.all([boot, drain]);
+
+    expect(bootSteps).toEqual([]);
+    expect(queue.canRelease()).toBe(true);
+  });
 });
 
 describe('page transition direction', () => {

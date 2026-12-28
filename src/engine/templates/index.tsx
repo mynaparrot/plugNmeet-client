@@ -8,6 +8,7 @@ import {
   templateRegistry,
 } from '../../templates/registry';
 import type { ErrorScreenProps, LoadingScreenProps, TemplateScreen } from '../../templates/sdk';
+import { useAppSelector } from '../../store';
 import { FatalErrorBoundary } from './ErrorBoundaries';
 import { hasTemplateScreen, TemplateSurface } from './TemplateSurface';
 
@@ -83,17 +84,20 @@ export type TemplateRootProps = {
 export const TemplateRoot = (props: TemplateRootProps) => {
   const { templateId, isRecorder } = props;
   const screen = props.screen ?? 'room';
+  const userSelectedTemplateId = useAppSelector(
+    (state) => state.roomSettings?.userSelectedTemplateId ?? null,
+  );
   const requestedTemplateId = useMemo(() => {
     if (screen !== 'room' && isRecorder) {
       return DEFAULT_TEMPLATE_ID;
     }
     if (templateId === undefined) {
       return screen === 'room'
-        ? resolveRoomTemplateId()
+        ? resolveRoomTemplateId(templateRegistry, isRecorder ? undefined : userSelectedTemplateId)
         : resolveStartupTemplateId(templateRegistry, { isRecorder });
     }
     return resolveTemplateId(templateRegistry, [templateId]);
-  }, [isRecorder, screen, templateId]);
+  }, [isRecorder, screen, templateId, userSelectedTemplateId]);
   const [activeTemplateId, setActiveTemplateId] = useState(requestedTemplateId);
 
   useEffect(() => {

@@ -84,6 +84,7 @@ const initialState: IRoomSettings = {
   roomVideoQuality: VideoQuality.HIGH,
   theme: 'light',
   videoObjectFit: VideoObjectFit.CONTAIN,
+  userSelectedTemplateId: null,
 
   selectedTabLeftPanel: 0,
   selectedChatOption: 'public',
@@ -234,6 +235,9 @@ const roomSettingsSlice = createSlice({
     updateVideoObjectFit: (state, action: PayloadAction<VideoObjectFit>) => {
       state.videoObjectFit = action.payload;
     },
+    updateUserSelectedTemplateId: (state, action: PayloadAction<string | null>) => {
+      state.userSelectedTemplateId = action.payload;
+    },
     updateSelectedTabLeftPanel: (state, action: PayloadAction<number>) => {
       state.selectedTabLeftPanel = action.payload;
     },
@@ -351,6 +355,7 @@ export const {
   updateRoomVideoQuality,
   updateTheme,
   updateVideoObjectFit,
+  updateUserSelectedTemplateId,
   updateSelectedTabLeftPanel,
   updateSelectedChatOption,
   updateInitiatePrivateChat,

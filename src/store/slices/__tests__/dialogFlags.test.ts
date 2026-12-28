@@ -6,6 +6,7 @@ import roomSettingsReducer, {
   updateShowKeyboardShortcutsModal,
   updateShowLogoutConfirmation,
   updateShowRoomSettingsModal,
+  updateUserSelectedTemplateId,
 } from '../roomSettingsSlice';
 import bottomIconsReducer, {
   updateDisplayExternalLinkRoomModal,
@@ -66,6 +67,18 @@ describe('room settings dialog flags', () => {
     expect(state.isShowKeyboardShortcuts).toBe(false);
     expect(state.isShowExportHub).toBe(false);
     expect(state.isShowLogoutConfirmation).toBe(false);
+  });
+
+  it('starts without a user-selected template and updates it', () => {
+    const store = createTestStore();
+
+    expect(store.getState().roomSettings.userSelectedTemplateId).toBeNull();
+
+    store.dispatch(updateUserSelectedTemplateId('acme'));
+    expect(store.getState().roomSettings.userSelectedTemplateId).toBe('acme');
+
+    store.dispatch(updateUserSelectedTemplateId(null));
+    expect(store.getState().roomSettings.userSelectedTemplateId).toBeNull();
   });
 
   it('updates header dialog flags', () => {

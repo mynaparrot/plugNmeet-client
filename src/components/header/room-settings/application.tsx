@@ -10,6 +10,8 @@ import {
 } from '../../../store/slices/roomSettingsSlice';
 import SettingsSwitch from '../../../helpers/ui/settingsSwitch';
 import Dropdown from '../../../helpers/ui/dropdown';
+import { resolveRoomTemplateId, templateRegistry } from '../../../templates/registry';
+import { switchTemplate } from '../../../templates/sdk';
 
 const ApplicationSettings = () => {
   const { t, i18n } = useTranslation();
@@ -22,6 +24,11 @@ const ApplicationSettings = () => {
   const allowPlayAudioNotification = useAppSelector(
     (state) => state.roomSettings.allowPlayAudioNotification,
   );
+  const userSelectedTemplateId = useAppSelector(
+    (state) => state.roomSettings.userSelectedTemplateId,
+  );
+  const templates = Array.from(templateRegistry.values());
+  const requestedTemplateId = resolveRoomTemplateId(templateRegistry, userSelectedTemplateId);
 
   const toggleTheme = () => {
     dispatch(updateTheme(theme === 'light' ? 'dark' : 'light'));
@@ -46,6 +53,19 @@ const ApplicationSettings = () => {
         })}
         direction="horizontal"
       />
+      {templates.length > 1 && (
+        <Dropdown
+          label={t('header.room-settings.layout')}
+          id="layout"
+          value={requestedTemplateId}
+          onChange={(e) => void switchTemplate(e as string)}
+          options={templates.map((template) => ({
+            value: template.id,
+            text: template.name,
+          }))}
+          direction="horizontal"
+        />
+      )}
       <SettingsSwitch
         label={t('header.room-settings.enable-dark-theme')}
         enabled={theme === 'dark'}

@@ -44,4 +44,9 @@ describe('SDK UI exports', () => {
     }
     expect(sdk.openDialog).toBeTypeOf('function');
   });
+
+  it('exports useTemplate without exposing its provider context', () => {
+    expect(sdk.useTemplate).toBeTypeOf('function');
+    expect(sdk).not.toHaveProperty('TemplateIdContext');
+  });
 });

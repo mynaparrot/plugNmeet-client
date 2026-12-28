@@ -61,8 +61,11 @@ export function getTemplateCandidates(search = getLocationSearch()): Array<strin
 
 export const templateRegistry = createTemplateRegistry(modules);
 
-export function resolveRoomTemplateId(registry: TemplateRegistry = templateRegistry): string {
-  return resolveTemplateId(registry, getTemplateCandidates());
+export function resolveRoomTemplateId(
+  registry: TemplateRegistry = templateRegistry,
+  userSelectedTemplateId?: string | null,
+): string {
+  return resolveTemplateId(registry, [userSelectedTemplateId, ...getTemplateCandidates()]);
 }
 
 export function resolveStartupTemplateId(

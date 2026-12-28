@@ -133,6 +133,24 @@ describe('room template resolution', () => {
     expect(hoisted.getConfigValue).toHaveBeenCalledWith('defaultLayout');
   });
 
+  it('uses the user selection before ?layout and defaultLayout', () => {
+    vi.stubGlobal('window', { location: { search: '?layout=acme' } });
+    hoisted.getConfigValue.mockReturnValue('configured');
+    const found = registry('default', 'acme', 'configured', 'chosen');
+
+    expect(resolveRoomTemplateId(found, 'chosen')).toBe('chosen');
+  });
+
+  it('skips an unknown user selection and uses ?layout', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('window', { location: { search: '?layout=acme' } });
+    hoisted.getConfigValue.mockReturnValue('configured');
+    const found = registry('default', 'acme', 'configured');
+
+    expect(resolveRoomTemplateId(found, 'missing')).toBe('acme');
+    expect(warn).toHaveBeenCalledWith('Unknown template id "missing", skipping.');
+  });
+
   it('skips an unknown ?layout and uses defaultLayout', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubGlobal('window', { location: { search: '?layout=missing' } });

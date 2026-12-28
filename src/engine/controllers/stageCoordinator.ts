@@ -207,6 +207,12 @@ export const setWhiteboardActive = async (active: boolean): Promise<StageActionR
     isRecorder: state.session.currentUser?.isRecorder,
   });
   if (!canControl) {
+    store.dispatch(
+      addUserNotification({
+        message: i18n.t('footer.notice.whiteboard-in-progress'),
+        typeOption: 'warning',
+      }),
+    );
     return { status: false, msg: '' };
   }
 

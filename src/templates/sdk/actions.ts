@@ -20,6 +20,7 @@ import type { SidePanelType } from '../../store/slices/interfaces/bottomIcons';
 import {
   addUserNotification,
   updateShowLogoutConfirmation,
+  updateUserSelectedTemplateId,
 } from '../../store/slices/roomSettingsSlice';
 import { participantsSelector } from '../../store/slices/participantSlice';
 import { canControlSharedNotepad } from '../../components/shared-notepad/helpers/sharedNotepadVisibility';
@@ -47,6 +48,14 @@ export const openPanel = (id: PanelId): void => {
 
 export const closePanel = (): void => {
   store.dispatch(setActiveSidePanel(null));
+};
+
+export const switchTemplate = async (id: string): Promise<void> => {
+  const { templateRegistry } = await import('../registry');
+  if (!templateRegistry.has(id)) {
+    return;
+  }
+  store.dispatch(updateUserSelectedTemplateId(id));
 };
 
 export const openDialog = (id: DialogId): void => {

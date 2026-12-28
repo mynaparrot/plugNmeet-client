@@ -28,6 +28,7 @@ export function defineTemplate(template: Template): Template {
 
 export { useBlockState } from './useBlockState';
 export type { BlockId, BlockState } from './useBlockState';
+export { useTemplate } from './useTemplate';
 
 export {
   closePanel,
@@ -35,6 +36,7 @@ export {
   openPanel,
   setSharedNotepadActive,
   setWhiteboardActive,
+  switchTemplate,
   toggleSharedNotepad,
 } from './actions';
 export type { DialogId, PanelId, StageActionResult } from './actions';
