@@ -14,7 +14,7 @@ export interface ErrorScreenProps {
 export interface Template {
   id: string;
   name: string;
-  Layout: LazyExoticComponent<ComponentType>;
+  Room: LazyExoticComponent<ComponentType>;
   /**
    * A synchronous Loading screen avoids the default Suspense fallback and is also
    * used while the template's other lazy screens load.

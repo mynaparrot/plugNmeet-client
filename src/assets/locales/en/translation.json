@@ -176,7 +176,7 @@
       "allow-audio-notification": "Enable Sound Notifications",
       "application": "Application",
       "language": "Language",
-      "layout": "Layout",
+      "template": "Template",
       "video-quality": "Video Quality",
       "screen-share-quality": "Screen sharing quality",
       "high": "High",

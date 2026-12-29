@@ -63,8 +63,8 @@ const ApplicationSettings = () => {
       />
       {templates.length > 1 && (
         <Dropdown
-          label={t('header.room-settings.layout')}
-          id="layout"
+          label={t('header.room-settings.template')}
+          id="template"
           value={requestedTemplateId}
           onChange={(e) => void switchTemplate(e as string)}
           options={templates.map((template) => ({

@@ -1,15 +1,16 @@
 import React from 'react';
 
+import Header from '../default/Header';
 import { DefaultStage } from '../sdk';
-import Header from './Header';
-import Footer from './Footer';
+import StageConsole from './StageConsole';
+import './style.css';
 
-const Layout = () => (
+const Room = () => (
   <main className="plugNmeet-app overflow-hidden h-full flex flex-col" aria-label="Main content">
     <Header />
     <DefaultStage />
-    <Footer />
+    <StageConsole />
   </main>
 );
 
-export default Layout;
+export default Room;

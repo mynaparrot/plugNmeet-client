@@ -26,7 +26,7 @@ import {
 const template = (id: string): Template => ({
   id,
   name: id,
-  Layout: lazy(() => Promise.resolve({ default: () => null })),
+  Room: lazy(() => Promise.resolve({ default: () => null })),
 });
 
 const registry = (...ids: string[]): TemplateRegistry =>
@@ -114,18 +114,18 @@ describe('resolveTemplateId', () => {
 });
 
 describe('startup template resolution', () => {
-  it('uses ?layout before defaultLayout and default for non-recorders', () => {
-    vi.stubGlobal('window', { location: { search: '?layout=acme' } });
+  it('uses ?template before defaultTemplate and default for non-recorders', () => {
+    vi.stubGlobal('window', { location: { search: '?template=acme' } });
     hoisted.getConfigValue.mockReturnValue('configured');
     const found = registry('default', 'acme', 'configured');
 
     expect(resolveStartupTemplateId(found)).toBe('acme');
     expect(resolveStartupTemplateId(found, { isRecorder: false })).toBe('acme');
-    expect(hoisted.getConfigValue).toHaveBeenCalledWith('defaultLayout');
+    expect(hoisted.getConfigValue).toHaveBeenCalledWith('defaultTemplate');
   });
 
-  it('always returns default for a known recorder without reading layout config', () => {
-    vi.stubGlobal('window', { location: { search: '?layout=acme' } });
+  it('always returns default for a known recorder without reading template config', () => {
+    vi.stubGlobal('window', { location: { search: '?template=acme' } });
     hoisted.getConfigValue.mockReturnValue('configured');
     const found = registry('default', 'acme', 'configured');
 
@@ -135,27 +135,27 @@ describe('startup template resolution', () => {
 });
 
 describe('room template resolution', () => {
-  it('uses ?layout before defaultLayout and default', () => {
-    vi.stubGlobal('window', { location: { search: '?layout=acme' } });
+  it('uses ?template before defaultTemplate and default', () => {
+    vi.stubGlobal('window', { location: { search: '?template=acme' } });
     hoisted.getConfigValue.mockReturnValue('configured');
     const found = registry('default', 'acme', 'configured');
 
     expect(getTemplateCandidates()).toEqual(['acme', 'configured']);
     expect(resolveRoomTemplateId(found)).toBe('acme');
-    expect(hoisted.getConfigValue).toHaveBeenCalledWith('defaultLayout');
+    expect(hoisted.getConfigValue).toHaveBeenCalledWith('defaultTemplate');
   });
 
-  it('uses the user selection before ?layout and defaultLayout', () => {
-    vi.stubGlobal('window', { location: { search: '?layout=acme' } });
+  it('uses the user selection before ?template and defaultTemplate', () => {
+    vi.stubGlobal('window', { location: { search: '?template=acme' } });
     hoisted.getConfigValue.mockReturnValue('configured');
     const found = registry('default', 'acme', 'configured', 'chosen');
 
     expect(resolveRoomTemplateId(found, 'chosen')).toBe('chosen');
   });
 
-  it('skips an unknown user selection and uses ?layout', () => {
+  it('skips an unknown user selection and uses ?template', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.stubGlobal('window', { location: { search: '?layout=acme' } });
+    vi.stubGlobal('window', { location: { search: '?template=acme' } });
     hoisted.getConfigValue.mockReturnValue('configured');
     const found = registry('default', 'acme', 'configured');
 
@@ -163,9 +163,9 @@ describe('room template resolution', () => {
     expect(warn).toHaveBeenCalledWith('Unknown template id "missing", skipping.');
   });
 
-  it('skips an unknown ?layout and uses defaultLayout', () => {
+  it('skips an unknown ?template and uses defaultTemplate', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.stubGlobal('window', { location: { search: '?layout=missing' } });
+    vi.stubGlobal('window', { location: { search: '?template=missing' } });
     hoisted.getConfigValue.mockReturnValue('configured');
     const found = registry('default', 'configured');
 
@@ -173,7 +173,7 @@ describe('room template resolution', () => {
     expect(warn).toHaveBeenCalledWith('Unknown template id "missing", skipping.');
   });
 
-  it('falls back to default when ?layout and defaultLayout are absent or unknown', () => {
+  it('falls back to default when ?template and defaultTemplate are absent or unknown', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubGlobal('window', { location: { search: '' } });
     hoisted.getConfigValue.mockReturnValue('missing');

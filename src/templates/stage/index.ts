@@ -6,7 +6,7 @@ import LoadingScreen from './screens/Loading';
 export default defineTemplate({
   id: 'stage',
   name: 'Stage',
-  Layout: lazy(() => import('./Layout')),
+  Room: lazy(() => import('./Room')),
   // Synchronous and lightweight: no default Suspense fallback, and it is reused while
   // the template's lazy room/landing/waiting chunks load.
   Loading: LoadingScreen,

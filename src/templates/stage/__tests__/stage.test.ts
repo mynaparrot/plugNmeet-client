@@ -104,7 +104,7 @@ vi.mock('../../sdk/unstable', () => ({
   },
 }));
 
-import Layout from '../Layout';
+import Room from '../Room';
 import ErrorScreen from '../screens/Error';
 import Landing from '../screens/Landing';
 import LoadingScreen from '../screens/Loading';
@@ -165,7 +165,7 @@ describe('stage template definition', () => {
   it('registers the Stage template with custom pre-room screens', () => {
     expect(stageTemplate.id).toBe('stage');
     expect(stageTemplate.name).toBe('Stage');
-    expect(stageTemplate.Layout).toBeDefined();
+    expect(stageTemplate.Room).toBeDefined();
     expect(stageTemplate.Loading).toBeDefined();
     expect(stageTemplate.Error).toBeDefined();
     expect(stageTemplate.Landing).toBeDefined();
@@ -173,9 +173,9 @@ describe('stage template definition', () => {
   });
 });
 
-describe('stage room layout', () => {
+describe('stage room', () => {
   it('reuses the default header and SDK stage with a Stage console footer', () => {
-    render(createElement(Layout));
+    render(createElement(Room));
 
     expect(container.querySelector('[data-testid="default-header"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="default-stage"]')).not.toBeNull();
@@ -188,14 +188,14 @@ describe('stage room layout', () => {
 
   it('hides the console for recorders', () => {
     h.currentUser = { isRecorder: true };
-    render(createElement(Layout));
+    render(createElement(Room));
 
     const footer = container.querySelector('#main-footer');
     expect(footer?.classList.contains('hidden')).toBe(true);
   });
 
   it('renders every feature control inside the three console groups', () => {
-    render(createElement(Layout));
+    render(createElement(Room));
 
     const singleControls = [
       'sdk-mic',
@@ -251,7 +251,7 @@ describe('stage room layout', () => {
   });
 
   it('keeps mobile wrappers and the desktop room cluster', () => {
-    render(createElement(Layout));
+    render(createElement(Room));
 
     const mobileWrappers = Array.from(container.querySelectorAll('.stage-console-room > div.icon'));
     expect(mobileWrappers).toHaveLength(3);

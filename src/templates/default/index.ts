@@ -5,7 +5,7 @@ import { defineTemplate } from '../sdk';
 export default defineTemplate({
   id: 'default',
   name: 'Default',
-  Layout: lazy(() => import('./Layout')),
+  Room: lazy(() => import('./Room')),
   Loading: lazy(() => import('./screens/Loading')),
   Error: lazy(() => import('./screens/Error')),
   E2EEKey: lazy(() => import('./screens/E2EEKey')),

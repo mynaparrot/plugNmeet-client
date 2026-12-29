@@ -71,7 +71,7 @@ vi.mock('../../sdk/controls', async () => {
 
 import Header from '../Header';
 import Footer from '../Footer';
-import Layout from '../Layout';
+import Room from '../Room';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -185,8 +185,8 @@ describe('default template room composition', () => {
     expect(footer?.className).toContain('hidden');
   });
 
-  it('composes the default layout from Header, DefaultStage, and Footer', async () => {
-    await render(createElement(Layout));
+  it('composes the default room from Header, DefaultStage, and Footer', async () => {
+    await render(createElement(Room));
 
     const main = container.querySelector<HTMLElement>('main.plugNmeet-app');
     expect(main).not.toBeNull();

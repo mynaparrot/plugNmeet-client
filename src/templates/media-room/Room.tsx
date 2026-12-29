@@ -4,11 +4,11 @@ import Header from './Header';
 import Stage from './Stage';
 import './style.css';
 
-const Layout = () => (
+const Room = () => (
   <main className="plugNmeet-app overflow-hidden h-full flex flex-col" aria-label="Main content">
     <Header />
     <Stage />
   </main>
 );
 
-export default Layout;
+export default Room;

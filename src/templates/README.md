@@ -12,7 +12,7 @@ Working reference for templates under `client/src/templates`.
 
 ## 2. Directory ownership
 
-- `templates/default/`: default `Layout`, `Header`, `Footer`, and named screens.
+- `templates/default/`: default `Room`, `Header`, `Footer`, and named screens.
 - `templates/media-room/`: example meeting-room template with a custom header, neutral stage surface, docked `Participants`/`Chat` panels, and a right-hand vertical control rail (bottom dock on mobile).
 - `templates/stage/`: example presentation template with full-bleed styling, a custom floating control deck, floating side panels, and custom `Loading`/`Error`/`Landing`/`Waiting` screens composed from SDK primitives.
 - `templates/sdk/`: public stable SDK plus explicit `controls`, `ui`, `landing`, and `unstable` entry points.
@@ -32,19 +32,19 @@ import { defineTemplate } from '../sdk';
 export default defineTemplate({
   id: 'acme',
   name: 'Acme',
-  Layout: lazy(() => import('./Layout')),
+  Room: lazy(() => import('./Room')),
   Loading: lazy(() => import('./screens/Loading')),
   Error: lazy(() => import('./screens/Error')),
 });
 ```
 
-- `Layout` is required. `Loading`, `Error`, `E2EEKey`, `Landing`, and `Waiting` are optional.
+- `Room` is required. `Loading`, `Error`, `E2EEKey`, `Landing`, and `Waiting` are optional.
 - `Loading` may be a tiny synchronous component (imported eagerly). It then renders without a
   Suspense fallback on boot and is reused while the template's lazy screens load, so the default
   loading page never flashes. Lazy `Loading` screens are still supported.
 - The registry auto-discovers `src/templates/*/index.ts` and skips `sdk`. Duplicate ids throw.
-- Room selection uses the local Layout choice from Room Settings -> Application, then `?layout=<id>`, then config `defaultLayout`, then `default`. Unknown ids warn and are skipped.
-- The local Layout choice is an in-session room choice only; recorder and pre-room behavior are unchanged.
+- Room selection uses the local Template choice from Room Settings -> Application, then `?template=<id>`, then config `defaultTemplate`, then `default`. Unknown ids warn and are skipped.
+- The local Template choice is an in-session room choice only; recorder and pre-room behavior are unchanged.
 - `useTemplate()` returns the effective committed template id for the current screen, including fallback to `default`.
 - Pre-room screens (`loading`, `error`, `e2ee`, `landing`, `waiting`) use `default` for a recorder. The room screen keeps its resolved room template.
 - A missing non-default screen uses the default template's screen. A non-default screen/lazy failure also falls back to the default screen; a default failure goes to fatal recovery.
@@ -184,7 +184,7 @@ Disallowed or unknown ids no-op. Add new ids only when a real template consumer 
 - `setWhiteboardActive(active)` and `setSharedNotepadActive(active)`: Stage Coordinator intents,
   returning `Promise<StageActionResult>`.
 - `toggleSharedNotepad()`: shared-notepad activation/toggle logic with AI/presenter/side-panel rules.
-- `switchTemplate(id)`: sets the local in-session Layout choice for the room when `id` is a compiled-in template; unknown ids are ignored.
+- `switchTemplate(id)`: sets the local in-session Template choice for the room when `id` is a compiled-in template; unknown ids are ignored.
 - `openPanel('chat' | 'participants' | 'polls' | 'breakoutRooms')` and `closePanel()`.
 - `openDialog('logoutConfirmation' | 'speechSettings')`.
 
@@ -252,7 +252,7 @@ The default and media-room templates stay on stable APIs except intentional stat
 
 - Core template-screen Suspense uses the existing animated `Loading` fallback; follow existing lazy/fallback conventions for heavy blocks instead of showing blank frames.
 - Core renders `data-pnm-screen` and `data-template` wrappers. `data-pnm-ready="room"` is set by
-  `RoomReadySentinel` only after the lazy room `Layout` actually mounts.
+  `RoomReadySentinel` only after the lazy room `Room` actually mounts.
 - Error/E2EE screens use core `#errorPage` and `data-pnm-screen="error" | "e2ee"` markers.
 - Live template switches preserve the connection, store, controllers, and services; `startTransition`
   keeps the current subtree until the new lazy screen commits.

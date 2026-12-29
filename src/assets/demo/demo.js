@@ -283,16 +283,16 @@
     const userType = () => document.querySelector('input[name="user_type"]:checked').value;
     const currentRoomId = () =>
       roomMode() === 'custom' ? value('room_id_input') : $('room_id_select').value;
-    const layoutSelect = $('layout_select');
-    const layoutCustom = $('layout-custom');
-    const layoutLabel = () => {
-      if (!layoutSelect) return 'Default';
-      if (layoutSelect.value === 'custom') return value('layout_input') || 'Default';
-      return layoutSelect.options[layoutSelect.selectedIndex]?.textContent || 'Default';
+    const templateSelect = $('template_select');
+    const templateCustom = $('template-custom');
+    const templateLabel = () => {
+      if (!templateSelect) return 'Default';
+      if (templateSelect.value === 'custom') return value('template_input') || 'Default';
+      return templateSelect.options[templateSelect.selectedIndex]?.textContent || 'Default';
     };
-    const currentLayoutId = () => {
-      if (!layoutSelect) return '';
-      const id = layoutSelect.value === 'custom' ? value('layout_input') : layoutSelect.value;
+    const currentTemplateId = () => {
+      if (!templateSelect) return '';
+      const id = templateSelect.value === 'custom' ? value('template_input') : templateSelect.value;
       return id && id !== 'default' ? id : '';
     };
 
@@ -301,8 +301,8 @@
       const role = userType() === 'admin' ? 'Admin' : 'Participant';
       $('sum-role').textContent = role;
       $('sum-room').textContent = room;
-      const sumLayout = $('sum-layout');
-      if (sumLayout) sumLayout.textContent = layoutLabel();
+      const sumTemplate = $('sum-template');
+      if (sumTemplate) sumTemplate.textContent = templateLabel();
       $('hero-role').textContent = role;
       $('hero-room').textContent = room;
       $('sum-e2ee').hidden = !$('e2ee_enabled').checked;
@@ -350,9 +350,9 @@
       $('e2ee_notice').hidden = !selfInsert;
     }
 
-    function syncLayout() {
-      if (!layoutSelect || !layoutCustom) return;
-      layoutCustom.hidden = layoutSelect.value !== 'custom';
+    function syncTemplate() {
+      if (!templateSelect || !templateCustom) return;
+      templateCustom.hidden = templateSelect.value !== 'custom';
     }
 
     function e2eeFeatures() {
@@ -541,10 +541,10 @@
         }
 
         showStatus('success', 'Room ready — joining…');
-        const layout = currentLayoutId();
-        const layoutQuery = layout ? '&layout=' + encodeURIComponent(layout) : '';
+        const template = currentTemplateId();
+        const templateQuery = template ? '&template=' + encodeURIComponent(template) : '';
         window.location.href =
-          toUrl + '/?access_token=' + encodeURIComponent(joinRes.token) + layoutQuery;
+          toUrl + '/?access_token=' + encodeURIComponent(joinRes.token) + templateQuery;
       } catch (err) {
         setBusy(false);
         showStatus('error', err.message || String(err));
@@ -554,7 +554,7 @@
     $('user_id').value = Date.now();
     $('name').value = randomName();
     syncRoomMode();
-    syncLayout();
+    syncTemplate();
     updateSummary();
     updatePreview();
     syncE2ee();
@@ -562,8 +562,8 @@
     document.querySelectorAll('input[name="room_mode"]').forEach((input) => {
       input.addEventListener('change', syncRoomMode);
     });
-    if (layoutSelect) {
-      layoutSelect.addEventListener('change', syncLayout);
+    if (templateSelect) {
+      templateSelect.addEventListener('change', syncTemplate);
     }
     document.querySelectorAll('input[name="user_type"]').forEach((input) => {
       input.addEventListener('change', updateSummary);
@@ -634,7 +634,7 @@
         $('name').value = randomName();
         $('user_id').value = Date.now();
         syncRoomMode();
-        syncLayout();
+        syncTemplate();
         updateSummary();
         syncE2ee();
       }, 0);
@@ -732,22 +732,22 @@
       return roomMode() === 'custom' ? value('room_id_input') : $('room_id_select').value;
     }
 
-    const layoutSelect = $('layout_select');
-    const layoutCustom = $('layout-custom');
-    const layoutLabel = () => {
-      if (!layoutSelect) return 'Default';
-      if (layoutSelect.value === 'custom') return value('layout_input') || 'Default';
-      return layoutSelect.options[layoutSelect.selectedIndex]?.textContent || 'Default';
+    const templateSelect = $('template_select');
+    const templateCustom = $('template-custom');
+    const templateLabel = () => {
+      if (!templateSelect) return 'Default';
+      if (templateSelect.value === 'custom') return value('template_input') || 'Default';
+      return templateSelect.options[templateSelect.selectedIndex]?.textContent || 'Default';
     };
-    const currentLayoutId = () => {
-      if (!layoutSelect) return '';
-      const id = layoutSelect.value === 'custom' ? value('layout_input') : layoutSelect.value;
+    const currentTemplateId = () => {
+      if (!templateSelect) return '';
+      const id = templateSelect.value === 'custom' ? value('template_input') : templateSelect.value;
       return id && id !== 'default' ? id : '';
     };
 
-    function syncLayout() {
-      if (!layoutSelect || !layoutCustom) return;
-      layoutCustom.hidden = layoutSelect.value !== 'custom';
+    function syncTemplate() {
+      if (!templateSelect || !templateCustom) return;
+      templateCustom.hidden = templateSelect.value !== 'custom';
     }
 
     function syncRoomMode() {
@@ -1085,8 +1085,8 @@
       sumSessions.textContent = sessions;
       const seconds = clamp(Math.round(number('max_session_seconds', 1800)), 60, 7200);
       sumDuration.textContent = humanDuration(seconds);
-      const sumLayout = $('sum-layout');
-      if (sumLayout) sumLayout.textContent = layoutLabel();
+      const sumTemplate = $('sum-template');
+      if (sumTemplate) sumTemplate.textContent = templateLabel();
       const mcpCount = [1, 2].filter((i) => value('mcp' + i + '_url')).length;
       sumMcpWrap.hidden = mcpCount === 0;
       if (mcpCount) sumMcp.textContent = mcpCount;
@@ -1175,10 +1175,10 @@
         }
 
         showStatus('success', 'Session ready — redirecting…');
-        const layout = currentLayoutId();
-        const layoutQuery = layout ? '&layout=' + encodeURIComponent(layout) : '';
+        const template = currentTemplateId();
+        const templateQuery = template ? '&template=' + encodeURIComponent(template) : '';
         window.location.href =
-          toUrl + '/?access_token=' + encodeURIComponent(joinRes.token) + layoutQuery;
+          toUrl + '/?access_token=' + encodeURIComponent(joinRes.token) + templateQuery;
       } catch (err) {
         setBusy(false);
         showStatus('error', err.message || String(err));
@@ -1190,10 +1190,10 @@
     initTabs(document.querySelector('[data-tabs]'));
     syncSpeakingRate();
     syncRoomMode();
-    syncLayout();
+    syncTemplate();
     syncWebFetch();
-    if (layoutSelect) {
-      layoutSelect.addEventListener('change', syncLayout);
+    if (templateSelect) {
+      templateSelect.addEventListener('change', syncTemplate);
     }
     syncByok();
     syncAvatar();
@@ -1360,7 +1360,7 @@
         promptBaseline = $('system_prompt').value;
         $('hero-agent-name').textContent = $('agent_display_name').value.trim() || 'AI Assistant';
         syncRoomMode();
-        syncLayout();
+        syncTemplate();
         resetKnowledgeUrls();
         syncWebFetch();
         syncByok();

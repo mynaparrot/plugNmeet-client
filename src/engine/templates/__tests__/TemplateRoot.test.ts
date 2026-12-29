@@ -45,17 +45,17 @@ import { useTemplate } from '../../../templates/sdk/useTemplate';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const originalDefaultTemplate = templateRegistry.get(DEFAULT_TEMPLATE_ID);
-const defaultLayoutState = { fails: false };
+const defaultRoomState = { fails: false };
 
-const DefaultLayout = () => {
+const DefaultRoom = () => {
   const templateId = useTemplate();
-  if (defaultLayoutState.fails) {
-    throw new Error('default layout failed');
+  if (defaultRoomState.fails) {
+    throw new Error('default room failed');
   }
   return createElement(
     'div',
-    { 'data-testid': 'default-layout', 'data-template-id': templateId },
-    'default-layout',
+    { 'data-testid': 'default-room', 'data-template-id': templateId },
+    'default-room',
   );
 };
 
@@ -79,8 +79,8 @@ const deferred = <T>() => {
   return { promise, resolve, reject };
 };
 
-const layoutModule = (id: string): { default: ComponentType } => ({
-  default: () => createElement('div', { 'data-testid': `${id}-layout` }, `${id}-layout`),
+const roomModule = (id: string): { default: ComponentType } => ({
+  default: () => createElement('div', { 'data-testid': `${id}-room` }, `${id}-room`),
 });
 
 let container: HTMLDivElement;
@@ -89,13 +89,13 @@ let addedTemplateIds: string[] = [];
 
 const registerTemplate = (
   id: string,
-  layoutPromise: Promise<{ default: ComponentType }> = Promise.resolve(layoutModule(id)),
+  roomPromise: Promise<{ default: ComponentType }> = Promise.resolve(roomModule(id)),
   extra: Partial<Template> = {},
 ): Template => {
   const template: Template = {
     id,
     name: id,
-    Layout: lazy(() => layoutPromise),
+    Room: lazy(() => roomPromise),
     ...extra,
   };
   templateRegistry.set(id, template);
@@ -138,12 +138,12 @@ const unmountRoot = async () => {
 const roomWrapper = () => container.querySelector<HTMLElement>('[data-pnm-screen="room"]');
 
 beforeEach(() => {
-  defaultLayoutState.fails = false;
+  defaultRoomState.fails = false;
   templateState.setUserSelectedTemplateId(null);
   templateRegistry.set(DEFAULT_TEMPLATE_ID, {
     id: DEFAULT_TEMPLATE_ID,
     name: 'Default',
-    Layout: lazy(() => Promise.resolve({ default: DefaultLayout })),
+    Room: lazy(() => Promise.resolve({ default: DefaultRoom })),
   });
   addedTemplateIds = [];
   container = document.createElement('div');
@@ -172,13 +172,13 @@ afterEach(async () => {
 
 describe('TemplateRoot', () => {
   it('resolves the room template by default, mounts it, and cleans up attributes on unmount', async () => {
-    window.history.replaceState({}, '', '/?layout=acme');
+    window.history.replaceState({}, '', '/?template=acme');
     registerTemplate('acme');
 
     await renderTemplate();
     await flush();
 
-    expect(container.querySelector('[data-testid="acme-layout"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="acme-room"]')).not.toBeNull();
     expect(roomWrapper()?.getAttribute('data-template')).toBe('acme');
     expect(roomWrapper()?.getAttribute('data-pnm-ready')).toBe('room');
     expect(document.documentElement.dataset.template).toBe('acme');
@@ -195,17 +195,17 @@ describe('TemplateRoot', () => {
 
     await renderTemplate();
     await flush();
-    expect(container.querySelector('[data-testid="default-layout"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="default-room"]')).not.toBeNull();
 
     await selectTemplate('acme');
     await flush();
-    expect(container.querySelector('[data-testid="acme-layout"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="default-layout"]')).toBeNull();
+    expect(container.querySelector('[data-testid="acme-room"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="default-room"]')).toBeNull();
 
     await selectTemplate('bravo');
     await flush();
-    expect(container.querySelector('[data-testid="bravo-layout"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="acme-layout"]')).toBeNull();
+    expect(container.querySelector('[data-testid="bravo-room"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="acme-room"]')).toBeNull();
   });
 
   it('keeps an explicit templateId ahead of user selection', async () => {
@@ -216,19 +216,19 @@ describe('TemplateRoot', () => {
     await renderTemplate('bravo');
     await flush();
 
-    expect(container.querySelector('[data-testid="bravo-layout"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="acme-layout"]')).toBeNull();
+    expect(container.querySelector('[data-testid="bravo-room"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="acme-room"]')).toBeNull();
   });
 
   it('ignores user selection for recorder rooms and non-room screens', async () => {
-    window.history.replaceState({}, '', '/?layout=acme');
+    window.history.replaceState({}, '', '/?template=acme');
     const loadingModule = (id: string) => ({
       default: () => createElement('div', { 'data-testid': `${id}-loading` }, id),
     });
-    registerTemplate('acme', Promise.resolve(layoutModule('acme')), {
+    registerTemplate('acme', Promise.resolve(roomModule('acme')), {
       Loading: lazy(() => Promise.resolve(loadingModule('acme'))),
     });
-    registerTemplate('bravo', Promise.resolve(layoutModule('bravo')), {
+    registerTemplate('bravo', Promise.resolve(roomModule('bravo')), {
       Loading: lazy(() => Promise.resolve(loadingModule('bravo'))),
     });
     await selectTemplate('bravo');
@@ -242,27 +242,27 @@ describe('TemplateRoot', () => {
     root = createRoot(container);
     await renderRoot({ screen: 'room', isRecorder: true });
     await flush();
-    expect(container.querySelector('[data-testid="acme-layout"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="bravo-layout"]')).toBeNull();
+    expect(container.querySelector('[data-testid="acme-room"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="bravo-room"]')).toBeNull();
   });
 
   it('exposes the committed template id through useTemplate', async () => {
-    registerTemplate('acme', Promise.resolve(layoutModule('acme')), {
-      Layout: hookComponent('acme-hook-layout'),
+    registerTemplate('acme', Promise.resolve(roomModule('acme')), {
+      Room: hookComponent('acme-hook-room'),
     });
 
     await renderTemplate('acme');
     await flush();
 
-    expect(container.querySelector('[data-testid="acme-hook-layout"]')?.textContent).toBe('acme');
+    expect(container.querySelector('[data-testid="acme-hook-room"]')?.textContent).toBe('acme');
   });
 
   it('exposes default through useTemplate after fallback from a missing screen', async () => {
-    window.history.replaceState({}, '', '/?layout=acme');
+    window.history.replaceState({}, '', '/?template=acme');
     templateRegistry.set(DEFAULT_TEMPLATE_ID, {
       id: DEFAULT_TEMPLATE_ID,
       name: 'Default',
-      Layout: lazy(() => Promise.resolve({ default: DefaultLayout })),
+      Room: lazy(() => Promise.resolve({ default: DefaultRoom })),
       Loading: hookComponent('default-hook-loading'),
     });
     registerTemplate('acme');
@@ -275,9 +275,9 @@ describe('TemplateRoot', () => {
     );
   });
 
-  it('does not mark ready until a delayed lazy layout mounts', async () => {
-    const layout = deferred<{ default: ComponentType }>();
-    registerTemplate('acme', layout.promise);
+  it('does not mark ready until a delayed lazy room mounts', async () => {
+    const room = deferred<{ default: ComponentType }>();
+    registerTemplate('acme', room.promise);
 
     await renderTemplate('acme');
 
@@ -286,15 +286,15 @@ describe('TemplateRoot', () => {
     const loading = roomWrapper()?.querySelector('[role="status"]');
     expect(loading?.getAttribute('aria-busy')).toBe('true');
     expect(loading?.textContent).toContain('loading...');
-    expect(container.querySelector('[data-testid="acme-layout"]')).toBeNull();
+    expect(container.querySelector('[data-testid="acme-room"]')).toBeNull();
 
     await act(async () => {
-      layout.resolve(layoutModule('acme'));
-      await layout.promise;
+      room.resolve(roomModule('acme'));
+      await room.promise;
     });
     await flush();
 
-    expect(container.querySelector('[data-testid="acme-layout"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="acme-room"]')).not.toBeNull();
     expect(roomWrapper()?.querySelector('[role="status"]')).toBeNull();
     expect(roomWrapper()?.getAttribute('data-pnm-ready')).toBe('room');
     expect(document.documentElement.dataset.template).toBe('acme');
@@ -302,32 +302,32 @@ describe('TemplateRoot', () => {
 
   it('keeps the committed template and data-template until a lazy target commits', async () => {
     registerTemplate('acme');
-    const bravoLayout = deferred<{ default: ComponentType }>();
-    registerTemplate('bravo', bravoLayout.promise);
+    const bravoRoom = deferred<{ default: ComponentType }>();
+    registerTemplate('bravo', bravoRoom.promise);
 
     await renderTemplate('acme');
     await flush();
 
-    expect(container.querySelector('[data-testid="acme-layout"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="acme-room"]')).not.toBeNull();
     expect(roomWrapper()?.getAttribute('data-template')).toBe('acme');
     expect(document.documentElement.dataset.template).toBe('acme');
 
     await renderTemplate('bravo');
 
-    expect(container.querySelector('[data-testid="acme-layout"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="bravo-layout"]')).toBeNull();
+    expect(container.querySelector('[data-testid="acme-room"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="bravo-room"]')).toBeNull();
     expect(roomWrapper()?.getAttribute('data-template')).toBe('acme');
     expect(roomWrapper()?.getAttribute('data-pnm-ready')).toBe('room');
     expect(document.documentElement.dataset.template).toBe('acme');
 
     await act(async () => {
-      bravoLayout.resolve(layoutModule('bravo'));
-      await bravoLayout.promise;
+      bravoRoom.resolve(roomModule('bravo'));
+      await bravoRoom.promise;
     });
     await flush();
 
-    expect(container.querySelector('[data-testid="bravo-layout"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="acme-layout"]')).toBeNull();
+    expect(container.querySelector('[data-testid="bravo-room"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="acme-room"]')).toBeNull();
     expect(roomWrapper()?.getAttribute('data-template')).toBe('bravo');
     expect(roomWrapper()?.getAttribute('data-pnm-ready')).toBe('room');
     expect(document.documentElement.dataset.template).toBe('bravo');
@@ -335,24 +335,24 @@ describe('TemplateRoot', () => {
 
   it('falls back to default when a non-default lazy import fails', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const brokenLayout = deferred<{ default: ComponentType }>();
-    registerTemplate('broken', brokenLayout.promise);
+    const brokenRoom = deferred<{ default: ComponentType }>();
+    registerTemplate('broken', brokenRoom.promise);
 
     await renderTemplate('broken');
 
     expect(roomWrapper()?.getAttribute('data-template')).toBe('broken');
     expect(roomWrapper()?.getAttribute('data-pnm-ready')).toBeNull();
-    expect(container.querySelector('[data-testid="default-layout"]')).toBeNull();
+    expect(container.querySelector('[data-testid="default-room"]')).toBeNull();
 
     await act(async () => {
-      brokenLayout.reject(new Error('chunk failed'));
-      await brokenLayout.promise.catch(() => {});
+      brokenRoom.reject(new Error('chunk failed'));
+      await brokenRoom.promise.catch(() => {});
     });
     await flush();
 
-    expect(container.querySelector('[data-testid="default-layout"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="default-room"]')).not.toBeNull();
     expect(
-      container.querySelector('[data-testid="default-layout"]')?.getAttribute('data-template-id'),
+      container.querySelector('[data-testid="default-room"]')?.getAttribute('data-template-id'),
     ).toBe('default');
     expect(roomWrapper()?.getAttribute('data-template')).toBe('default');
     expect(roomWrapper()?.getAttribute('data-pnm-ready')).toBe('room');
@@ -362,9 +362,9 @@ describe('TemplateRoot', () => {
     );
   });
 
-  it('renders the fatal recovery screen directly when the active default layout fails', async () => {
+  it('renders the fatal recovery screen directly when the active default room fails', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    defaultLayoutState.fails = true;
+    defaultRoomState.fails = true;
 
     await renderTemplate('default');
     await flush();
@@ -383,17 +383,17 @@ describe('TemplateRoot', () => {
     );
   });
 
-  it('renders the fatal recovery screen when the default fallback layout fails', async () => {
+  it('renders the fatal recovery screen when the default fallback room fails', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    defaultLayoutState.fails = true;
-    const brokenLayout = deferred<{ default: ComponentType }>();
-    registerTemplate('broken', brokenLayout.promise);
+    defaultRoomState.fails = true;
+    const brokenRoom = deferred<{ default: ComponentType }>();
+    registerTemplate('broken', brokenRoom.promise);
 
     await renderTemplate('broken');
 
     await act(async () => {
-      brokenLayout.reject(new Error('non-default failed'));
-      await brokenLayout.promise.catch(() => {});
+      brokenRoom.reject(new Error('non-default failed'));
+      await brokenRoom.promise.catch(() => {});
     });
     await flush();
 

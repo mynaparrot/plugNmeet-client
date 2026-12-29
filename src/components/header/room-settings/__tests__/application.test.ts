@@ -83,7 +83,7 @@ import type { Template } from '../../../../templates/sdk';
 const template = (id: string, name: string): Template => ({
   id,
   name,
-  Layout: lazy(() => Promise.resolve({ default: () => null })),
+  Room: lazy(() => Promise.resolve({ default: () => null })),
 });
 
 const originalRegistry = new Map(templateRegistry);
@@ -125,13 +125,13 @@ const renderSettings = async () => {
   });
 };
 
-const layoutOptions = () =>
-  Array.from(container.querySelectorAll('[data-testid="dropdown-layout"] [data-option]')).map(
+const templateOptions = () =>
+  Array.from(container.querySelectorAll('[data-testid="dropdown-template"] [data-option]')).map(
     (node) => node.getAttribute('data-option'),
   );
 
-const layoutSelectedValue = () =>
-  container.querySelector('[data-testid="dropdown-layout"]')?.getAttribute('data-value');
+const templateSelectedValue = () =>
+  container.querySelector('[data-testid="dropdown-template"]')?.getAttribute('data-value');
 
 describe('ApplicationSettings template ordering', () => {
   it('renders the default template first while keeping discovery order for the rest', async () => {
@@ -143,8 +143,8 @@ describe('ApplicationSettings template ordering', () => {
 
     await renderSettings();
 
-    expect(layoutOptions()).toEqual([DEFAULT_TEMPLATE_ID, 'collaboration-canvas', 'media-room']);
-    expect(layoutSelectedValue()).toBe(DEFAULT_TEMPLATE_ID);
+    expect(templateOptions()).toEqual([DEFAULT_TEMPLATE_ID, 'collaboration-canvas', 'media-room']);
+    expect(templateSelectedValue()).toBe(DEFAULT_TEMPLATE_ID);
   });
 
   it('leaves the resolved selected template value unchanged', async () => {
@@ -157,7 +157,7 @@ describe('ApplicationSettings template ordering', () => {
 
     await renderSettings();
 
-    expect(layoutOptions()).toEqual([DEFAULT_TEMPLATE_ID, 'collaboration-canvas', 'media-room']);
-    expect(layoutSelectedValue()).toBe('media-room');
+    expect(templateOptions()).toEqual([DEFAULT_TEMPLATE_ID, 'collaboration-canvas', 'media-room']);
+    expect(templateSelectedValue()).toBe('media-room');
   });
 });

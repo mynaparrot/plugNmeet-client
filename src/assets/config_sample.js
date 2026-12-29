@@ -14,7 +14,7 @@ window.plugNmeetConfig = {
   // staticAssetsPath: '',
 
   // Default room template id. Templates are compiled into the client; unknown ids fall back to 'default'.
-  // defaultLayout: 'default',
+  // defaultTemplate: 'default',
 
   // Custom logos. For best results, use direct HTTPS links.
   /*customLogo: {

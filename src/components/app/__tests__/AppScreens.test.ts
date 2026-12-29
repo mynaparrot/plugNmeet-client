@@ -217,13 +217,12 @@ const DefaultWaiting = () => {
   return createElement('div', { 'data-testid': 'default-waiting', 'data-phase': phase });
 };
 
-const DefaultLayout = () =>
-  createElement('div', { 'data-testid': 'default-layout' }, 'default-layout');
+const DefaultRoom = () => createElement('div', { 'data-testid': 'default-room' }, 'default-room');
 
 const createDefaultTemplate = (screens: Partial<Template> = {}): Template => ({
   id: DEFAULT_TEMPLATE_ID,
   name: 'Default',
-  Layout: lazyComponent(DefaultLayout),
+  Room: lazyComponent(DefaultRoom),
   Loading: lazyComponent(({ message }: LoadingScreenProps) =>
     createElement('div', { 'data-testid': 'default-loading' }, message),
   ),
@@ -241,7 +240,7 @@ const createDefaultTemplate = (screens: Partial<Template> = {}): Template => ({
 const createAcmeTemplate = (): Template => ({
   id: 'acme',
   name: 'Acme',
-  Layout: lazyComponent(() => createElement('div', { 'data-testid': 'acme-layout' }, 'acme')),
+  Room: lazyComponent(() => createElement('div', { 'data-testid': 'acme-room' }, 'acme')),
   Loading: lazyComponent(({ message }: LoadingScreenProps) =>
     createElement('div', { 'data-testid': 'acme-loading' }, message),
   ),
@@ -540,11 +539,11 @@ describe('App core screens', () => {
     expect(h.mediaDeviceMounts).toBe(1);
   });
 
-  it('keeps the room branch unchanged and marks room ready only after the room layout mounts', async () => {
-    const layout = deferred<{ default: ComponentType }>();
+  it('keeps the room branch unchanged and marks room ready only after the room mounts', async () => {
+    const room = deferred<{ default: ComponentType }>();
     templateRegistry.set(
       DEFAULT_TEMPLATE_ID,
-      createDefaultTemplate({ Layout: lazy(() => layout.promise) }),
+      createDefaultTemplate({ Room: lazy(() => room.promise) }),
     );
     mockVerifiedUser();
 
@@ -561,16 +560,16 @@ describe('App core screens', () => {
     expect(wrapper).not.toBeNull();
     expect(wrapper?.getAttribute('data-pnm-ready')).toBeNull();
     expect(wrapper?.querySelector('[role="status"]')?.getAttribute('aria-busy')).toBe('true');
-    expect(container.querySelector('[data-testid="default-layout"]')).toBeNull();
+    expect(container.querySelector('[data-testid="default-room"]')).toBeNull();
     expect(h.mediaDeviceUnmounts).toBe(1);
 
     await act(async () => {
-      layout.resolve({ default: DefaultLayout });
-      await layout.promise;
+      room.resolve({ default: DefaultRoom });
+      await room.promise;
     });
     await flush();
 
-    expect(container.querySelector('[data-testid="default-layout"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="default-room"]')).not.toBeNull();
     expect(screenWrapper('room')?.getAttribute('data-pnm-ready')).toBe('room');
     expect(h.mediaDeviceMounts).toBe(1);
   });
@@ -579,8 +578,8 @@ describe('App core screens', () => {
 describe('recorder landing-screen enforcement', () => {
   beforeEach(() => {
     registerTemplate(createAcmeTemplate());
-    window.history.replaceState({}, '', '/?layout=acme');
-    h.config = { defaultLayout: 'acme' };
+    window.history.replaceState({}, '', '/?template=acme');
+    h.config = { defaultTemplate: 'acme' };
   });
 
   it.each(['RECORDER_BOT', 'RTMP_BOT'])(
@@ -604,7 +603,7 @@ describe('recorder landing-screen enforcement', () => {
       expect(container.querySelector('.isRecorder')).not.toBeNull();
       expect(screenWrapper('room')?.getAttribute('data-template')).toBe('acme');
       expect(screenWrapper('room')?.getAttribute('data-pnm-ready')).toBe('room');
-      expect(container.querySelector('[data-testid="acme-layout"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="acme-room"]')).not.toBeNull();
     },
   );
 

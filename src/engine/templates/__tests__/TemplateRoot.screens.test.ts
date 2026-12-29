@@ -40,8 +40,8 @@ const deferred = <T>() => {
 const lazyComponent = <P>(component: ComponentType<P>) =>
   lazy(() => Promise.resolve({ default: component }));
 
-const layout = (id: string) =>
-  lazyComponent(() => createElement('div', { 'data-testid': `${id}-layout` }, `${id}-layout`));
+const room = (id: string) =>
+  lazyComponent(() => createElement('div', { 'data-testid': `${id}-room` }, `${id}-room`));
 
 const loadingScreen = (id: string) =>
   lazyComponent(({ message }: LoadingScreenProps) =>
@@ -66,7 +66,7 @@ const setDefaultTemplate = (screens: Partial<Template> = {}) => {
   templateRegistry.set(DEFAULT_TEMPLATE_ID, {
     id: DEFAULT_TEMPLATE_ID,
     name: 'Default',
-    Layout: layout(DEFAULT_TEMPLATE_ID),
+    Room: room(DEFAULT_TEMPLATE_ID),
     ...screens,
   });
 };
@@ -140,9 +140,9 @@ describe('TemplateRoot screens', () => {
     registerTemplate({
       id: 'acme',
       name: 'Acme',
-      Layout: layout('acme'),
+      Room: room('acme'),
     });
-    window.history.replaceState({}, '', '/?layout=acme');
+    window.history.replaceState({}, '', '/?template=acme');
 
     await renderRoot({ screen: 'loading', screenProps: { message: 'Preparing room' } });
 
@@ -152,8 +152,8 @@ describe('TemplateRoot screens', () => {
     expect(
       screenWrapper('loading')?.querySelector('[role="status"]')?.getAttribute('aria-busy'),
     ).toBe('true');
-    expect(container.querySelector('[data-testid="acme-layout"]')).toBeNull();
-    expect(container.querySelector('[data-testid="default-layout"]')).toBeNull();
+    expect(container.querySelector('[data-testid="acme-room"]')).toBeNull();
+    expect(container.querySelector('[data-testid="default-room"]')).toBeNull();
 
     await act(async () => {
       defaultLoading.resolve({
@@ -168,7 +168,7 @@ describe('TemplateRoot screens', () => {
       'Preparing room',
     );
     expect(container.querySelector('[data-testid="acme-loading"]')).toBeNull();
-    expect(container.querySelector('[data-testid="default-layout"]')).toBeNull();
+    expect(container.querySelector('[data-testid="default-room"]')).toBeNull();
     expect(screenWrapper('loading')?.getAttribute('data-template')).toBe('default');
     expect(document.documentElement.dataset.template).toBe('default');
   });
@@ -178,10 +178,10 @@ describe('TemplateRoot screens', () => {
     registerTemplate({
       id: 'acme',
       name: 'Acme',
-      Layout: layout('acme'),
+      Room: room('acme'),
       Loading: lazy(() => acmeLoading.promise),
     });
-    window.history.replaceState({}, '', '/?layout=acme');
+    window.history.replaceState({}, '', '/?template=acme');
 
     await renderRoot({ screen: 'loading', screenProps: { message: 'Please wait' } });
 
@@ -212,33 +212,33 @@ describe('TemplateRoot screens', () => {
   });
 
   it('uses a synchronous template Loading screen as the fallback for lazy screens', async () => {
-    const acmeLayout = deferred<{ default: ComponentType }>();
+    const acmeRoom = deferred<{ default: ComponentType }>();
     const SyncLoading = ({ message }: LoadingScreenProps) =>
       createElement('div', { 'data-testid': 'acme-sync-loading' }, message);
     registerTemplate({
       id: 'acme',
       name: 'Acme',
-      Layout: lazy(() => acmeLayout.promise),
+      Room: lazy(() => acmeRoom.promise),
       Loading: SyncLoading,
     });
-    window.history.replaceState({}, '', '/?layout=acme');
+    window.history.replaceState({}, '', '/?template=acme');
 
     await renderRoot({ screen: 'room' });
 
     expect(screenWrapper('room')?.getAttribute('data-template')).toBe('acme');
     expect(screenWrapper('room')?.getAttribute('data-pnm-ready')).toBeNull();
     expect(container.querySelector('[data-testid="acme-sync-loading"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="acme-layout"]')).toBeNull();
+    expect(container.querySelector('[data-testid="acme-room"]')).toBeNull();
 
     await act(async () => {
-      acmeLayout.resolve({
-        default: () => createElement('div', { 'data-testid': 'acme-layout' }),
+      acmeRoom.resolve({
+        default: () => createElement('div', { 'data-testid': 'acme-room' }),
       });
-      await acmeLayout.promise;
+      await acmeRoom.promise;
     });
     await flush();
 
-    expect(container.querySelector('[data-testid="acme-layout"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="acme-room"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="acme-sync-loading"]')).toBeNull();
   });
 
@@ -251,10 +251,10 @@ describe('TemplateRoot screens', () => {
     registerTemplate({
       id: 'acme',
       name: 'Acme',
-      Layout: layout('acme'),
+      Room: room('acme'),
       Landing: lazy(() => acmeLanding.promise),
     });
-    window.history.replaceState({}, '', '/?layout=acme');
+    window.history.replaceState({}, '', '/?template=acme');
 
     await renderRoot({ screen: 'landing' });
 
@@ -319,10 +319,10 @@ describe('TemplateRoot screens', () => {
     registerTemplate({
       id: 'acme',
       name: 'Acme',
-      Layout: layout('acme'),
+      Room: room('acme'),
       Landing: lazy(() => acmeLanding.promise),
     });
-    window.history.replaceState({}, '', '/?layout=acme');
+    window.history.replaceState({}, '', '/?template=acme');
 
     await renderRoot({ screen: 'landing' });
     await act(async () => {
@@ -361,16 +361,16 @@ describe('TemplateRoot screens', () => {
   });
 
   it('forces default startup screens for a known recorder while keeping room resolution', async () => {
-    window.history.replaceState({}, '', '/?layout=acme');
+    window.history.replaceState({}, '', '/?template=acme');
     hoisted.getConfigValue.mockReturnValue('acme');
     setDefaultTemplate({
-      Layout: layout('default'),
+      Room: room('default'),
       Loading: loadingScreen('default'),
     });
     registerTemplate({
       id: 'acme',
       name: 'Acme',
-      Layout: layout('acme'),
+      Room: room('acme'),
       Loading: loadingScreen('acme'),
     });
 
@@ -392,7 +392,7 @@ describe('TemplateRoot screens', () => {
     await renderRoot({ screen: 'room', isRecorder: true });
     await flush();
 
-    expect(container.querySelector('[data-testid="acme-layout"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="acme-room"]')).not.toBeNull();
     expect(screenWrapper('room')?.getAttribute('data-template')).toBe('acme');
     expect(screenWrapper('room')?.getAttribute('data-pnm-ready')).toBe('room');
     expect(document.documentElement.dataset.template).toBe('acme');
@@ -442,11 +442,11 @@ describe('TemplateRoot screens', () => {
     registerTemplate({
       id: 'acme',
       name: 'Acme',
-      Layout: layout('acme'),
+      Room: room('acme'),
       Landing: lazy(() => acmeLanding.promise),
       Waiting: plainScreen('acme', 'waiting'),
     });
-    window.history.replaceState({}, '', '/?layout=acme');
+    window.history.replaceState({}, '', '/?template=acme');
 
     await renderRoot({ screen: 'landing' });
     await act(async () => {
@@ -479,16 +479,16 @@ describe('TemplateRoot screens', () => {
     registerTemplate({
       id: 'acme',
       name: 'Acme',
-      Layout: layout('acme'),
+      Room: room('acme'),
       Landing: lazy(() => acmeLanding.promise),
     });
     registerTemplate({
       id: 'bravo',
       name: 'Bravo',
-      Layout: layout('bravo'),
+      Room: room('bravo'),
       Landing: plainScreen('bravo', 'landing'),
     });
-    window.history.replaceState({}, '', '/?layout=acme');
+    window.history.replaceState({}, '', '/?template=acme');
 
     await renderRoot({ screen: 'landing' });
     await act(async () => {

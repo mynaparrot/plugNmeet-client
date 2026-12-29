@@ -54,8 +54,8 @@ function getLocationSearch(): string {
 
 export function getTemplateCandidates(search = getLocationSearch()): Array<string | undefined> {
   return [
-    new URLSearchParams(search).get('layout') ?? undefined,
-    getConfigValue<string | undefined>('defaultLayout'),
+    new URLSearchParams(search).get('template') ?? undefined,
+    getConfigValue<string | undefined>('defaultTemplate'),
   ];
 }
 

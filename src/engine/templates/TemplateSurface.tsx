@@ -14,7 +14,7 @@ import { TemplateErrorBoundary } from './ErrorBoundaries';
 export const hasTemplateScreen = (template: Template, screen: TemplateScreen): boolean => {
   switch (screen) {
     case 'room':
-      return !!template.Layout;
+      return !!template.Room;
     case 'loading':
       return !!template.Loading;
     case 'error':
@@ -87,7 +87,7 @@ export const TemplateSurface = ({
   const renderScreen = () => {
     switch (screen) {
       case 'room':
-        return <template.Layout key={`room-${templateId}`} />;
+        return <template.Room key={`room-${templateId}`} />;
       case 'loading': {
         const Screen = template.Loading;
         if (!Screen) {

@@ -120,7 +120,7 @@ vi.mock('../../sdk/unstable', () => ({
 
 import ControlRail from '../ControlRail';
 import Header from '../Header';
-import Layout from '../Layout';
+import Room from '../Room';
 import Stage from '../Stage';
 import mediaRoom from '../index';
 
@@ -175,16 +175,16 @@ afterEach(async () => {
 });
 
 describe('media-room template', () => {
-  it('registers with the lazy layout', () => {
+  it('registers with the lazy room', () => {
     expect(mediaRoom).toMatchObject({
       id: 'media-room',
       name: 'Media Room',
-      Layout: expect.anything(),
+      Room: expect.anything(),
     });
   });
 
   it('composes Header followed by Stage', async () => {
-    await render(createElement(Layout));
+    await render(createElement(Room));
     const children = Array.from(container.querySelector('main')?.children ?? []);
     expect(children.map((child) => child.tagName)).toEqual(['HEADER', 'SPAN', 'DIV']);
     expect(children[0].id).toBe('main-header');

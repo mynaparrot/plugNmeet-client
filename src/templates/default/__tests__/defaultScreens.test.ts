@@ -208,9 +208,9 @@ afterEach(async () => {
 });
 
 describe('default template screens', () => {
-  it('registers loading, error, E2EE, landing, waiting screens and room layout', () => {
+  it('registers loading, error, E2EE, landing, waiting screens and the room screen', () => {
     expect(templateRegistry.get(DEFAULT_TEMPLATE_ID)).toBe(defaultTemplate);
-    expect(defaultTemplate.Layout).toBeDefined();
+    expect(defaultTemplate.Room).toBeDefined();
     expect(defaultTemplate.Loading).toBeDefined();
     expect(defaultTemplate.Error).toBeDefined();
     expect(defaultTemplate.E2EEKey).toBeDefined();
