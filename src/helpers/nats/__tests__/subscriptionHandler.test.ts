@@ -81,29 +81,31 @@ const sessionDataResponse = (binMsg: Uint8Array) =>
     binMsg,
   });
 
-/** Fake ConnectNats exposing only the consumer used by subscribeToRoomEvents. */
-const jetStreamFor = (frames: Uint8Array[]) => {
-  const messages = frames.map((data) => ({ data, ack: vi.fn(), nak: vi.fn() }));
+const natsFor = (frames: Uint8Array[]) => {
   const sub = {
     async *[Symbol.asyncIterator]() {
-      for (const m of messages) {
-        yield m;
+      for (const frame of frames) {
+        yield { data: frame };
       }
       // A live subscription never ends; keep the loop parked like the real one.
       await new Promise(() => {});
     },
   };
+  const subscribe = vi.fn(() => sub);
+  const flush = vi.fn(async () => {});
   const connectNats = {
     roomId: 'room1',
     userId: 'user1',
-    roomStreamName: 'stream',
-    js: { consumers: { get: async () => ({ consume: async () => sub }) } },
+    nc: { subscribe, flush },
   };
-  return { connectNats, messages };
+  return { connectNats, subscribe, flush };
 };
 
 const handlerFor = (connectNats: unknown) =>
   new SubscriptionHandler(connectNats as ConstructorParameters<typeof SubscriptionHandler>[0]);
+
+const sinkFor = (connectNats: unknown) =>
+  handlerFor(connectNats) as unknown as Record<string, (...args: any[]) => Promise<void>>;
 
 const until = async (predicate: () => boolean) => {
   for (let i = 0; i < 100 && !predicate(); i++) {
@@ -115,29 +117,38 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe('room-event consumer', () => {
+describe('room-event subscription', () => {
+  it('subscribes to the fixed push subject and dispatches messages', async () => {
+    const { connectNats, subscribe, flush } = natsFor([
+      sessionDataResponse(new Uint8Array()),
+      sessionDataResponse(new Uint8Array()),
+    ]);
+
+    await sinkFor(connectNats).subscribeToRoomEvents();
+    await until(() => whiteboardController.handleSessionDataResponse.mock.calls.length === 2);
+
+    expect(subscribe).toHaveBeenCalledWith('_INBOX.room1.user1.events');
+    expect(flush).toHaveBeenCalledTimes(1);
+    expect(whiteboardController.handleSessionDataResponse).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps consuming while an AI tool call is still running', async () => {
     aiAgent.handleToolCall.mockReturnValue(new Promise(() => {}));
-    const { connectNats, messages } = jetStreamFor([
+    const { connectNats } = natsFor([
       encode(NatsMsgServerToClientEvents.AI_AGENT_TOOL_CALL, { msg: '{"toolName":"wb"}' }),
       sessionDataResponse(new Uint8Array()),
     ]);
 
-    void (handlerFor(connectNats) as unknown as { subscribeToRoomEvents: () => void })[
-      'subscribeToRoomEvents'
-    ]();
-
+    await sinkFor(connectNats).subscribeToRoomEvents();
     await until(() => whiteboardController.handleSessionDataResponse.mock.calls.length > 0);
 
     expect(aiAgent.handleToolCall).toHaveBeenCalledTimes(1);
     expect(whiteboardController.handleSessionDataResponse).toHaveBeenCalledTimes(1);
-    expect(messages.map((m) => m.ack.mock.calls.length)).toEqual([1, 1]);
-    expect(messages.some((m) => m.nak.mock.calls.length > 0)).toBe(false);
   });
 
   it('does not await a tool call inside the event handler', async () => {
     aiAgent.handleToolCall.mockReturnValue(new Promise(() => {}));
-    const handler = handlerFor(jetStreamFor([]).connectNats) as unknown as Record<
+    const handler = handlerFor(natsFor([]).connectNats) as unknown as Record<
       string,
       (p: NatsMsgServerToClient) => Promise<void>
     >;
@@ -154,7 +165,7 @@ describe('room-event consumer', () => {
 
 describe('handleSessionDataFetchResponse', () => {
   const call = async (binMsg: Uint8Array) => {
-    const handler = handlerFor(jetStreamFor([]).connectNats) as unknown as Record<
+    const handler = handlerFor(natsFor([]).connectNats) as unknown as Record<
       string,
       (p: NatsMsgServerToClient) => Promise<void>
     >;

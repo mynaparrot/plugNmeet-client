@@ -1,4 +1,5 @@
 import { create, fromBinary, fromJson, fromJsonString } from '@bufbuild/protobuf';
+import type { Subscription } from '@nats-io/nats-core';
 import { isE2EESupported } from 'livekit-client';
 import {
   ChatMessage,
@@ -76,42 +77,40 @@ export default class SubscriptionHandler {
     return this._handleChat;
   }
 
-  public initializeSubscriptions = () => {
+  public initializeSubscriptions = async () => {
     // now we'll subscribe to the room events stream
-    this.subscribeToRoomEvents().catch((e) => {
+    try {
+      await this.subscribeToRoomEvents();
+    } catch (e) {
       console.error('subscribeToRoomEvents failed:', e);
       this.connectNats.setErrorStatus(i18n.t('notifications.nats-error-title'), formatNatsError(e));
-    });
+    }
   };
 
   /**
-   * Subscribes to the single user consumer on the main room stream.
-   * This one subscription will handle all JetStream-based messages for the user,
+   * Subscribes to the fixed per-user push delivery subject for room events.
    * @private
    */
   private async subscribeToRoomEvents() {
-    if (typeof this.connectNats.js === 'undefined') {
+    if (!this.connectNats.nc) {
       return;
     }
-    const consumerName = `${this.connectNats.roomId}_${this.connectNats.userId}`;
-    const consumer = await this.connectNats.js.consumers.get(
-      this.connectNats.roomStreamName,
-      consumerName,
-    );
-    const sub = await consumer.consume();
+    const subject = `_INBOX.${this.connectNats.roomId}.${this.connectNats.userId}.events`;
+    const sub = this.connectNats.nc.subscribe(subject);
+    await this.connectNats.nc.flush();
 
+    void this.consumeRoomEvents(sub).catch((e) => {
+      console.error('room events subscription failed:', e);
+    });
+  }
+
+  private async consumeRoomEvents(sub: Subscription) {
     for await (const m of sub) {
       try {
         const payload = fromBinary(NatsMsgServerToClientSchema, m.data);
-        if (payload.event === NatsMsgServerToClientEvents.SESSION_ENDED) {
-          m.ack(); // Ack early before the session ends
-        }
         await this.handleSystemEvents(payload);
-        m.ack();
       } catch (e) {
-        const err = e as Error;
-        console.error(err.message);
-        m.nak();
+        console.error('room event error:', e);
       }
     }
   }

@@ -1,7 +1,6 @@
 import { Dispatch } from 'react';
 import { toast } from 'react-toastify';
 import { isE2EESupported } from 'livekit-client';
-import { jetstream, JetStreamClient } from '@nats-io/jetstream';
 import { create, toBinary, toJsonString } from '@bufbuild/protobuf';
 import { NatsConnection, tokenAuthenticator, wsconnect } from '@nats-io/nats-core';
 import {
@@ -82,7 +81,6 @@ export type PrivateDataDeliveryType = 'CHAT' | 'DATA_MSG' | 'WHITEBOARD_MSG';
 export default class ConnectNats {
   // connections
   private _nc: NatsConnection | undefined;
-  private _js: JetStreamClient | undefined;
   // auth
   private readonly _natsWSUrls: string[];
   private _token: string;
@@ -168,12 +166,6 @@ export default class ConnectNats {
    */
   get nc(): NatsConnection | undefined {
     return this._nc;
-  }
-  /**
-   * NATS JetStream client
-   */
-  get js(): JetStreamClient | undefined {
-    return this._js;
   }
   /**
    * Is the current user an admin
@@ -318,10 +310,10 @@ export default class ConnectNats {
   };
 
   /**
-   * Opens the NATS connection and sets up JetStream, subscriptions and the
-   * periodic tasks. When `isReconnect` is true (e.g. after the user has been
-   * approved from the waiting room), the existing connection is fully closed
-   * first and the already-running periodic tasks are kept as they are.
+   * Opens the NATS connection and sets up subscriptions and the periodic tasks.
+   * When `isReconnect` is true (e.g. after the user has been approved from the
+   * waiting room), the existing connection is fully closed first and the
+   * already-running periodic tasks are kept as they are.
    */
   public openConn = async (isReconnect = false): Promise<boolean> => {
     const generation = ++this.connectGeneration;
@@ -375,8 +367,6 @@ export default class ConnectNats {
       this._setRoomConnectionStatusState('receiving-data');
     }
 
-    this._js = jetstream(this._nc);
-    this.messageQueue.setJs(this._js);
     this.messageQueue.setIsConnected(true);
     this._isReconnectingForApproval = false;
 
@@ -384,8 +374,8 @@ export default class ConnectNats {
     store.dispatch(updateIsNatsServerConnected(true));
     // start monitoring connection
     void this.monitorConnStatus();
-    // initialize all subscriptions
-    this.subscriptionHandler.initializeSubscriptions();
+    // initialize all subscriptions before requesting initial data
+    await this.subscriptionHandler.initializeSubscriptions();
 
     if (!isReconnect) {
       this.startTokenRenewInterval();
@@ -657,9 +647,8 @@ export default class ConnectNats {
   }
 
   /**
-   * Sends a message to the system worker with guaranteed delivery.
-   * This method uses JetStream to ensure the message is received by the server.
-   * It is used for critical messages like PINGs, token renewals, and private data delivery.
+   * Sends a message to the system worker over core NATS without a reply.
+   * The server captures it in the JetStream-backed worker stream.
    * @param data The message to send.
    */
   public sendMessageToSystemWorker = (data: NatsMsgClientToServer) => {
@@ -667,7 +656,6 @@ export default class ConnectNats {
     return this.messageQueue.addToQueue({
       subject,
       payload: toBinary(NatsMsgClientToServerSchema, data),
-      useJetStream: true,
     });
   };
 
@@ -941,7 +929,7 @@ export default class ConnectNats {
 
   /**
    * Sends a generic data message.
-   * Private messages are sent via the system worker with JetStream's guaranteed delivery.
+   * Private messages are sent via the system worker over core NATS.
    * Public messages are sent as fire-and-forget core NATS messages to the public data channel subject.
    * Both are managed by the MessageQueue.
    */
