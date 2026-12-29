@@ -10,7 +10,11 @@ import {
 } from '../../../store/slices/roomSettingsSlice';
 import SettingsSwitch from '../../../helpers/ui/settingsSwitch';
 import Dropdown from '../../../helpers/ui/dropdown';
-import { resolveRoomTemplateId, templateRegistry } from '../../../templates/registry';
+import {
+  DEFAULT_TEMPLATE_ID,
+  resolveRoomTemplateId,
+  templateRegistry,
+} from '../../../templates/registry';
 import { switchTemplate } from '../../../templates/sdk';
 
 const ApplicationSettings = () => {
@@ -27,7 +31,11 @@ const ApplicationSettings = () => {
   const userSelectedTemplateId = useAppSelector(
     (state) => state.roomSettings.userSelectedTemplateId,
   );
-  const templates = Array.from(templateRegistry.values());
+  const discoveredTemplates = Array.from(templateRegistry.values());
+  const templates = [
+    ...discoveredTemplates.filter((template) => template.id === DEFAULT_TEMPLATE_ID),
+    ...discoveredTemplates.filter((template) => template.id !== DEFAULT_TEMPLATE_ID),
+  ];
   const requestedTemplateId = resolveRoomTemplateId(templateRegistry, userSelectedTemplateId);
 
   const toggleTheme = () => {
