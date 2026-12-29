@@ -13,7 +13,7 @@ Working reference for templates under `client/src/templates`.
 ## 2. Directory ownership
 
 - `templates/default/`: default `Layout`, `Header`, `Footer`, and named screens.
-- `templates/media-room/`: example media-focused room template reusing `default/Header`, generic main-area layout utilities, and a reduced media footer.
+- `templates/media-room/`: example meeting-room template with a custom header, neutral stage surface, docked `Participants`/`Chat` panels, and a right-hand vertical control rail (bottom dock on mobile).
 - `templates/stage/`: example presentation template with full-bleed styling, a custom floating control deck, floating side panels, and custom `Loading`/`Error`/`Landing`/`Waiting` screens composed from SDK primitives.
 - `templates/sdk/`: public stable SDK plus explicit `controls`, `ui`, `landing`, and `unstable` entry points.
 - `templates/registry.ts`: template discovery and selection.
@@ -85,8 +85,9 @@ Stage: `Webcams` (`mode="grid" | "vertical"`), `ScreenShare`, `Whiteboard`,
 `LayoutWrapper`, `useVideoLayout`, `useMainAreaState`, and `useMainAreaCustomCSS` expose the generic
 main-area wrapper, layout state, and responsive class helpers with their public prop/parameter types.
 `APP_LAYOUT_CLASSES` provides the shared responsive layout class strings. The included `media-room`
-example reuses `default/Header`, composes `Webcams`, `ScreenShare`, `Participants`, and `Chat`, and
-uses a reduced media footer.
+example composes a custom `Header`, `Stage`, and `ControlRail` using `Webcams`, `ScreenShare`,
+`ActiveSpeakers`, `Participants`, and `Chat`; see `media-room/README.md` for the structure and
+styling pattern.
 
 Panels: `Chat`, `Participants`, `Polls`, `BreakoutRooms`, `SharedNotepad`, and reusable `SidePanel`.
 Panel blocks accept `onResizeStateChange`. `SidePanel` also supports `unmount`, `isFloating`, and
@@ -215,7 +216,7 @@ Type-only exports: `RootState`, `AppDispatch`, `PnmApiError`, `IConnectLivekit`,
 
 The default and media-room templates stay on stable APIs except intentional static reads:
 
-- `default/Header.tsx`, `default/Footer.tsx`, `media-room/Layout.tsx`, and
+- `default/Header.tsx`, `default/Footer.tsx`, `media-room/Header.tsx`, `media-room/ControlRail.tsx`, and
   `stage/StageConsole.tsx` import only `store` from `../sdk/unstable` and read
   `store.getState().session.currentUser?.isRecorder`.
 - `useCurrentUser` was intentionally removed; do not add it back.

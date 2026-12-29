@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
 import type { ReactElement } from 'react';
@@ -7,10 +9,11 @@ import type { Root } from 'react-dom/client';
 
 const h = vi.hoisted(() => ({
   currentUser: null as null | { isRecorder?: boolean },
+  recordingBlock: { allowed: false, active: false },
   mainArea: {
     columnCameraWidth: 3,
     columnCameraPosition: 'left',
-    activeSidePanel: 'CHAT' as string | null,
+    activeSidePanel: 'PARTICIPANTS' as string | null,
     hasScreenShareSubscribers: true,
     hasVideoSubscribers: true,
   },
@@ -30,17 +33,12 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock('../../default/Header', async () => {
-  const React = await import('react');
-
-  return {
-    default: () => React.createElement('header', { 'data-testid': 'default-header' }),
-  };
-});
-
 vi.mock('../../sdk', async () => {
   const React = await import('react');
-
+  const block =
+    (testId: string) =>
+    ({ className }: { className?: string } = {}) =>
+      React.createElement('span', { 'data-testid': testId, className });
   const panel =
     (testId: string) =>
     ({ onResizeStateChange }: { onResizeStateChange?: (isResizing: boolean) => void }) =>
@@ -51,7 +49,21 @@ vi.mock('../../sdk', async () => {
 
   return {
     defineTemplate: (template: unknown) => template,
+    useBlockState: (id: string) =>
+      id === 'recording' ? h.recordingBlock : { allowed: false, active: false },
     APP_LAYOUT_CLASSES: { middleAreaOpen: h.middleAreaOpen },
+    Logo: block('sdk-logo'),
+    RoomTitle: block('sdk-room-title'),
+    Duration: block('sdk-duration'),
+    ConnectionStatus: block('sdk-connection-status'),
+    CountdownTimer: block('sdk-countdown-timer'),
+    DarkThemeSwitcher: block('sdk-dark-theme-switcher'),
+    UserNotifications: block('sdk-user-notifications'),
+    VolumeControl: block('sdk-volume-control'),
+    AIAgentStatus: block('sdk-ai-agent-status'),
+    BackToMainButton: block('sdk-back-to-main'),
+    MediaDegradationBanner: block('sdk-media-degradation-banner'),
+    HeaderMenu: block('sdk-header-menu'),
     LayoutWrapper: ({
       children,
       ...props
@@ -66,9 +78,10 @@ vi.mock('../../sdk', async () => {
         children as React.ReactNode,
       );
     },
+    ActiveSpeakers: block('sdk-active-speakers'),
     Webcams: ({ mode }: { mode?: string }) =>
       React.createElement('span', { 'data-testid': 'sdk-webcams', 'data-mode': mode }),
-    ScreenShare: () => React.createElement('span', { 'data-testid': 'sdk-screenshare' }),
+    ScreenShare: block('sdk-screenshare'),
     Participants: panel('sdk-participants'),
     Chat: panel('sdk-chat'),
     useMainAreaState: () => h.mainArea,
@@ -85,16 +98,17 @@ vi.mock('../../sdk', async () => {
 
 vi.mock('../../sdk/controls', async () => {
   const React = await import('react');
-  const button = (testId: string) => () => React.createElement('span', { 'data-testid': testId });
+  const control = (testId: string) => () => React.createElement('span', { 'data-testid': testId });
 
   return {
-    MicIcon: button('sdk-mic'),
-    WebcamIcon: button('sdk-webcam'),
-    ScreenShareIcon: button('sdk-screenshare-control'),
-    ReactionsIcon: button('sdk-reactions'),
-    ParticipantsIcon: button('sdk-participants-toggle'),
-    ChatIcon: button('sdk-chat-toggle'),
-    LeaveButton: button('sdk-leave'),
+    MicIcon: control('sdk-mic'),
+    WebcamIcon: control('sdk-webcam'),
+    ScreenShareIcon: control('sdk-screenshare-control'),
+    ReactionsIcon: control('sdk-reactions'),
+    RecordingIcon: control('sdk-recording-icon'),
+    ChatIcon: control('sdk-chat-toggle'),
+    ParticipantsIcon: control('sdk-participants-count-toggle'),
+    LeaveButton: control('sdk-leave'),
   };
 });
 
@@ -104,7 +118,10 @@ vi.mock('../../sdk/unstable', () => ({
   },
 }));
 
+import ControlRail from '../ControlRail';
+import Header from '../Header';
 import Layout from '../Layout';
+import Stage from '../Stage';
 import mediaRoom from '../index';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -118,7 +135,7 @@ const render = async (element: ReactElement) => {
   });
 };
 
-const testIds = (elements: HTMLCollection) =>
+const testIds = (elements: ArrayLike<Element>) =>
   Array.from(elements).map(
     (element) =>
       element.getAttribute('data-testid') ??
@@ -127,14 +144,15 @@ const testIds = (elements: HTMLCollection) =>
   );
 
 beforeEach(() => {
-  h.currentUser = { isRecorder: false };
+  h.currentUser = null;
   h.mainArea = {
     columnCameraWidth: 3,
     columnCameraPosition: 'left',
-    activeSidePanel: 'CHAT',
+    activeSidePanel: 'PARTICIPANTS',
     hasScreenShareSubscribers: true,
     hasVideoSubscribers: true,
   };
+  h.recordingBlock = { allowed: false, active: false };
   h.customInputs = [];
   h.videoInputs = [];
   h.layoutInputs = [];
@@ -157,35 +175,106 @@ afterEach(async () => {
 });
 
 describe('media-room template', () => {
-  it('registers the media-room layout without pre-room screens', () => {
-    expect(mediaRoom.id).toBe('media-room');
-    expect(mediaRoom.name).toBe('Media Room');
-    expect(mediaRoom.Layout).toBeDefined();
-    expect(mediaRoom.Loading).toBeUndefined();
-    expect(mediaRoom.Error).toBeUndefined();
-    expect(mediaRoom.E2EEKey).toBeUndefined();
-    expect(mediaRoom.Landing).toBeUndefined();
-    expect(mediaRoom.Waiting).toBeUndefined();
+  it('registers with the lazy layout', () => {
+    expect(mediaRoom).toMatchObject({
+      id: 'media-room',
+      name: 'Media Room',
+      Layout: expect.anything(),
+    });
   });
 
-  it('reuses the default header and renders the media stage with only chat/participants panels', async () => {
+  it('composes Header followed by Stage', async () => {
     await render(createElement(Layout));
+    const children = Array.from(container.querySelector('main')?.children ?? []);
+    expect(children.map((child) => child.tagName)).toEqual(['HEADER', 'SPAN', 'DIV']);
+    expect(children[0].id).toBe('main-header');
+    expect(children[1].getAttribute('data-testid')).toBe('sdk-media-degradation-banner');
+    expect(children[2].id).toBe('main-area');
+  });
 
-    const main = container.querySelector<HTMLElement>('main.plugNmeet-app');
-    expect(main?.getAttribute('aria-label')).toBe('Main content');
-    expect(main?.firstElementChild?.getAttribute('data-testid')).toBe('default-header');
+  it('keeps a centered room title and compact utility actions in the header', async () => {
+    await render(createElement(Header));
+    const header = container.querySelector('#main-header');
+    expect(header).not.toBeNull();
 
-    const mainArea = container.querySelector<HTMLElement>('#main-area');
+    const left = header?.querySelector('.mr-header-left');
+    const center = header?.querySelector('.mr-header-center');
+    const right = header?.querySelector('.mr-header-right');
+
+    expect(left?.querySelector('.mr-brand [data-testid="sdk-logo"]')).not.toBeNull();
+    expect(testIds(left?.querySelectorAll('.mr-header-extras > *') ?? [])).toEqual([
+      'sdk-ai-agent-status',
+      'sdk-countdown-timer',
+    ]);
+
+    expect(center?.querySelector('.mr-header-title[data-testid="sdk-room-title"]')).not.toBeNull();
+    expect(right?.querySelector('[data-testid="sdk-back-to-main"]')).not.toBeNull();
+    expect(right?.querySelector('[data-testid="sdk-duration"]')).not.toBeNull();
+    expect(testIds(right?.querySelectorAll('.mr-header-actions > *') ?? [])).toEqual([
+      'sdk-user-notifications',
+      'sdk-connection-status',
+      'sdk-volume-control',
+      'sdk-header-menu',
+    ]);
+    expect(
+      right?.querySelector('.mr-header-tool [data-testid="sdk-connection-status"]'),
+    ).not.toBeNull();
+    expect(
+      right?.querySelector('.mr-header-tool [data-testid="sdk-volume-control"]'),
+    ).not.toBeNull();
+    expect(container.querySelector('[data-testid="sdk-dark-theme-switcher"]')).toBeNull();
+    expect(container.querySelector('[data-testid="sdk-recording-indicator"]')).toBeNull();
+
+    expect(container.children[1].getAttribute('data-testid')).toBe('sdk-media-degradation-banner');
+  });
+
+  it('hides the header and control rail for recorders', async () => {
+    h.currentUser = { isRecorder: true };
+    await render(createElement(Header));
+    await render(createElement(ControlRail));
+    expect(container.querySelector('#main-header')).toBeNull();
+    expect(container.querySelector('#main-footer')?.classList.contains('hidden')).toBe(true);
+  });
+
+  it('renders the control rail beside the stage and panels', async () => {
+    h.recordingBlock = { allowed: true, active: false };
+    await render(createElement(Stage));
+
+    const mainArea = container.querySelector('#main-area');
     expect(mainArea?.className).toContain('plugNmeet-app-main-area');
     expect(mainArea?.className).toContain('sdk-main-area-css');
-    expect(mainArea?.className).toContain('column-camera-width-3');
-    expect(mainArea?.className).toContain('column-camera-position-left');
 
-    const middle = container.querySelector<HTMLElement>('.middle-area');
+    const middle = container.querySelector('.middle-area');
+    expect(middle?.className).toContain('middle-area');
     expect(middle?.className).toContain(h.middleAreaOpen);
+    expect(
+      middle?.querySelector('.mr-stage-shell > [data-testid="layout-wrapper"]'),
+    ).not.toBeNull();
+    expect(middle?.querySelector('#main-footer')).toBeNull();
 
-    const layout = container.querySelector<HTMLElement>('[data-testid="layout-wrapper"]');
-    expect(Array.from(layout!.children).map((child) => child.getAttribute('data-testid'))).toEqual([
+    const footer = container.querySelector('#main-area .inner > #main-footer');
+    expect(footer?.className).toContain('mr-rail');
+    expect(footer?.querySelectorAll('.mr-rail-group')).toHaveLength(2);
+    expect(footer?.querySelectorAll('.mr-rail-group .footer-icon')).toHaveLength(0);
+    expect(testIds(footer?.querySelectorAll('.mr-rail-nav > *') ?? [])).toEqual([
+      'sdk-chat-toggle',
+      'sdk-participants-count-toggle',
+    ]);
+    expect(testIds(footer?.querySelectorAll('.mr-rail-media > *') ?? [])).toEqual([
+      'sdk-mic',
+      'sdk-webcam',
+      'sdk-screenshare-control',
+      'sdk-reactions',
+      'sdk-recording-icon',
+    ]);
+    expect(footer?.querySelector('.mr-rail-divider')).not.toBeNull();
+    expect(footer?.querySelector('.mr-rail-leave [data-testid="sdk-leave"]')).not.toBeNull();
+    expect(footer?.querySelector('[data-testid="sdk-whiteboard"]')).toBeNull();
+    expect(footer?.querySelector('[data-testid="sdk-polls"]')).toBeNull();
+
+    const layout = middle?.querySelector('[data-testid="layout-wrapper"]');
+    expect(testIds(layout?.children ?? [])).toEqual([
+      'sdk-active-speakers',
       'sdk-webcams',
       'sdk-screenshare',
     ]);
@@ -193,145 +282,131 @@ describe('media-room template', () => {
       'vertical',
     );
 
-    expect(h.customInputs[h.customInputs.length - 1]).toEqual({
-      hasScreenShareSubscribers: true,
-      isActiveWhiteboard: false,
-      isActiveExternalMediaPlayer: false,
-      isActiveDisplayExternalLink: false,
-      isActiveCentralNotepad: false,
-    });
-    expect(h.videoInputs[h.videoInputs.length - 1]).toEqual({
-      hasScreenShareSubscribers: true,
-      isActiveWhiteboard: false,
-      isActiveExternalMediaPlayer: false,
-      isActiveDisplayExternalLink: false,
-      isActiveCentralNotepad: false,
-      hasVideoSubscribers: true,
-    });
-    expect(h.layoutInputs[h.layoutInputs.length - 1]).toEqual({
-      isActiveScreenShare: true,
-      showVideoElms: true,
-      showVerticalVideoView: true,
-      pinCamUserId: 'user-1',
-    });
-
-    const inner = container.querySelector<HTMLElement>('.inner');
-    expect(
-      Array.from(inner!.children).map(
-        (child) =>
-          child.getAttribute('data-testid') ??
-          (child.classList.contains('middle-area') ? 'middle-area' : child.className),
-      ),
-    ).toEqual(['middle-area', 'sdk-participants', 'sdk-chat']);
-    expect(container.querySelector('[data-testid="sdk-polls"]')).toBeNull();
-    expect(container.querySelector('[data-testid="sdk-breakout"]')).toBeNull();
-    expect(container.querySelector('[data-testid="sdk-notepad-panel"]')).toBeNull();
-    expect(container.querySelector('[data-testid="sdk-notepad-central"]')).toBeNull();
-    expect(
-      container
-        .querySelector('[data-testid="sdk-participants"]')
-        ?.getAttribute('data-resize-callback'),
-    ).toBe('true');
-    expect(
-      container.querySelector('[data-testid="sdk-chat"]')?.getAttribute('data-resize-callback'),
-    ).toBe('true');
+    const panels = Array.from(container.querySelectorAll('#main-area .inner > *'));
+    expect(panels).toHaveLength(4);
+    expect(panels[0].classList.contains('middle-area')).toBe(true);
+    expect(panels[1].getAttribute('data-testid')).toBe('sdk-participants');
+    expect(panels[2].getAttribute('data-testid')).toBe('sdk-chat');
+    expect(panels[3].id).toBe('main-footer');
+    expect(panels[1].getAttribute('data-resize-callback')).toBe('true');
+    expect(panels[2].getAttribute('data-resize-callback')).toBe('true');
   });
 
-  it('treats only chat or participants panels as open', async () => {
-    h.mainArea = { ...h.mainArea, activeSidePanel: 'PARTICIPANTS' };
-    await render(createElement(Layout));
-
-    expect(container.querySelector<HTMLElement>('.middle-area')?.className).toContain(
-      h.middleAreaOpen,
-    );
-  });
-
-  it('does not reserve middle-area space for a non-rendered panel', async () => {
-    h.mainArea = { ...h.mainArea, activeSidePanel: 'POLLS' };
-    await render(createElement(Layout));
-
-    expect(container.querySelector<HTMLElement>('.middle-area')?.className).not.toContain(
-      h.middleAreaOpen,
-    );
-  });
-
-  it('renders only the media footer controls without notifications or duration', async () => {
-    await render(createElement(Layout));
-
-    const footer = container.querySelector<HTMLElement>('#main-footer');
-    expect(footer).not.toBeNull();
-    expect(footer?.getAttribute('aria-label')).toBe('footer.aria-label');
-    expect(footer?.className).toContain('h-[54px] 3xl:h-[76px]');
-    expect(footer?.className).not.toContain('hidden');
-    expect(footer?.querySelector('.footer-inner')?.className).not.toContain('flex-wrap');
-
-    expect(testIds(footer!.querySelector('.footer-left')!.children)).toEqual([
-      'sdk-mic',
-      'sdk-webcam',
-    ]);
-    const middle = footer!.querySelector<HTMLElement>('.footer-middle')!;
-    expect(testIds(middle.children)).toEqual([
-      'sdk-screenshare-control',
-      'sdk-reactions',
-      'sdk-participants-toggle',
-      'sdk-chat-toggle',
-      'sdk-leave',
-    ]);
-    expect(
-      Array.from(middle.children)
-        .filter((child) => child.classList.contains('icon'))
-        .map((child) => child.className),
-    ).toEqual(['icon block md:hidden', 'icon block md:hidden', 'icon block md:hidden']);
-
-    const right = footer!.querySelector<HTMLElement>('.footer-right')!;
-    expect(right.className).toContain('hidden md:flex');
-    expect(testIds(right.children)).toEqual([
-      'sdk-participants-toggle',
-      'sdk-chat-toggle',
-      'line h-6 w-px bg-Gray-200 dark:bg-Gray-700',
-      'sdk-leave',
-    ]);
-
-    expect(footer?.querySelector('[data-testid="sdk-user-notifications"]')).toBeNull();
-    expect(footer?.querySelector('[data-testid="sdk-duration"]')).toBeNull();
-    expect(footer?.querySelector('[data-testid="sdk-whiteboard"]')).toBeNull();
-    expect(footer?.querySelector('[data-testid="sdk-notepad"]')).toBeNull();
-    expect(footer?.querySelector('[data-testid="sdk-more-menu"]')).toBeNull();
-  });
-
-  it('uses grid webcams when no vertical stage is active', async () => {
-    h.mainArea = {
-      ...h.mainArea,
-      hasScreenShareSubscribers: false,
-      hasVideoSubscribers: true,
-    };
-    h.videoLayout = {
-      showVerticalVideoView: false,
-      showVideoElms: true,
-      pinCamUserId: undefined,
+  it('shows the admin recording control or a read-only recording status', async () => {
+    const freshRender = async () => {
+      await act(async () => {
+        root?.unmount();
+      });
+      root = createRoot(container);
+      await render(createElement(ControlRail));
     };
 
-    await render(createElement(Layout));
+    h.recordingBlock = { allowed: true, active: false };
+    await freshRender();
+    expect(container.querySelector('[data-testid="sdk-recording-icon"]')).not.toBeNull();
+    expect(container.querySelector('[role="status"]')).toBeNull();
 
+    h.recordingBlock = { allowed: false, active: true };
+    await freshRender();
+    const status = container.querySelector('[role="status"]');
+    expect(status).not.toBeNull();
+    expect(status?.querySelector('.tooltip')?.textContent).toBe('notifications.session-recording');
+    expect(container.querySelector('[data-testid="sdk-recording-icon"]')).toBeNull();
+
+    h.recordingBlock = { allowed: false, active: false };
+    await freshRender();
+    expect(container.querySelector('[role="status"]')).toBeNull();
+    expect(container.querySelector('[data-testid="sdk-recording-icon"]')).toBeNull();
+  });
+
+  it('passes the expected composition inputs and falls back to grid webcams', async () => {
+    h.videoLayout = { showVerticalVideoView: false, showVideoElms: true, pinCamUserId: undefined };
+    await render(createElement(Stage));
+
+    expect(h.layoutInputs).toEqual([
+      {
+        isActiveScreenShare: true,
+        showVideoElms: true,
+        showVerticalVideoView: false,
+        pinCamUserId: undefined,
+      },
+    ]);
     expect(container.querySelector('[data-testid="sdk-webcams"]')?.getAttribute('data-mode')).toBe(
       'grid',
     );
-    expect(container.querySelector('[data-testid="sdk-screenshare"]')).not.toBeNull();
-    expect(h.videoInputs[h.videoInputs.length - 1]).toMatchObject({
-      hasScreenShareSubscribers: false,
-      hasVideoSubscribers: true,
-    });
+    expect(h.customInputs).toEqual([
+      {
+        hasScreenShareSubscribers: true,
+        isActiveWhiteboard: false,
+        isActiveExternalMediaPlayer: false,
+        isActiveDisplayExternalLink: false,
+        isActiveCentralNotepad: false,
+      },
+    ]);
+    expect(h.videoInputs).toEqual([
+      {
+        hasScreenShareSubscribers: true,
+        isActiveWhiteboard: false,
+        isActiveExternalMediaPlayer: false,
+        isActiveDisplayExternalLink: false,
+        isActiveCentralNotepad: false,
+        hasVideoSubscribers: true,
+      },
+    ]);
   });
 
-  it('keeps the footer mounted with the existing hidden class for the recorder', async () => {
-    h.currentUser = { isRecorder: true };
+  it('uses the shared middle-area class when a side panel is active', async () => {
+    h.mainArea = { ...h.mainArea, activeSidePanel: null };
+    await render(createElement(Stage));
+    expect(container.querySelector('.middle-area')?.className).not.toContain(h.middleAreaOpen);
+  });
 
-    await render(createElement(Layout));
+  it('keeps the template styles scoped and the stage surface transparent', () => {
+    const css = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
 
-    const footer = container.querySelector<HTMLElement>('#main-footer');
-    expect(footer).not.toBeNull();
-    expect(footer?.className).toContain('hidden');
-    expect(footer?.querySelector('[data-testid="sdk-mic"]')).not.toBeNull();
-    expect(footer?.querySelector('[data-testid="sdk-leave"]')).not.toBeNull();
+    expect(css).toMatch(/@layer template\s*\{/);
+    const selectorLines = css
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.endsWith('{'));
+    const violations = selectorLines.filter(
+      (line) =>
+        !line.startsWith('@') &&
+        !line.startsWith("[data-template='media-room']") &&
+        !line.startsWith('body.dark'),
+    );
+    expect(violations).toEqual([]);
+
+    const importantLines = css.split('\n').filter((line) => line.includes('!important'));
+    expect(importantLines.length).toBeGreaterThan(0);
+    expect(importantLines.length).toBeLessThan(150);
+
+    expect(css).toContain(
+      "[data-template='media-room'] .mr-stage-shell > .middle-fullscreen-wrapper",
+    );
+    expect(css).toContain("[data-template='media-room'] .video-camera-item .name");
+    expect(css).toContain("[data-template='media-room'] .active-speakers-wrap");
+    expect(css).toContain("[data-template='media-room'] .mr-rail");
+    expect(css).toContain("[data-template='media-room'] .mr-rail-group");
+    expect(css).toMatch(/\.mr-rail[\s\S]*?\.footer-icon-bg/);
+    expect(css).toContain('inset-inline-end: var(--mr-rail-width) !important');
+    expect(css).toContain('--mr-rail-width');
+    expect(css).toContain("[data-template='media-room'] .mr-rail .reactions > div");
+    expect(css).toContain('translate: 0 -50% !important');
+    expect(css).toContain('bottom: 4.5rem !important');
+    expect(css).toContain('.mr-rail .micro-muted-tooltip');
+
+    expect(css).not.toMatch(/\.middle-fullscreen-wrapper\s*\{[^}]*background:/);
+    expect(css).not.toContain('.pnm-webcams');
+  });
+
+  it('keeps the surface light rather than a dark backdrop card', () => {
+    const css = fs.readFileSync(path.resolve(__dirname, '../style.css'), 'utf8');
+
+    expect(css).not.toMatch(/\.mr-stage-shell\s*\{[^}]*background:/);
+    expect(css).toContain('--mr-surface');
+    expect(css).toContain('--mr-border');
+    expect(css).toContain('--mr-accent');
+    expect(css).toContain('body.dark');
   });
 });
