@@ -16,6 +16,7 @@ import {
   createTemplateRegistry,
   DEFAULT_TEMPLATE_ID,
   getTemplateCandidates,
+  getTemplates,
   resolveStartupTemplateId,
   resolveRoomTemplateId,
   resolveTemplateId,
@@ -78,6 +79,14 @@ describe('createTemplateRegistry', () => {
         './duplicate/index.ts': { default: template('default') },
       }),
     ).toThrow('Duplicate template id "default"');
+  });
+});
+
+describe('getTemplates', () => {
+  it('returns default first and keeps discovery order for the rest', () => {
+    const found = registry('acme', 'default', 'stage');
+
+    expect(getTemplates(found).map((item) => item.id)).toEqual(['default', 'acme', 'stage']);
   });
 });
 
@@ -145,22 +154,42 @@ describe('room template resolution', () => {
     expect(hoisted.getConfigValue).toHaveBeenCalledWith('defaultTemplate');
   });
 
-  it('uses the user selection before ?template and defaultTemplate', () => {
-    vi.stubGlobal('window', { location: { search: '?template=acme' } });
+  it('uses selectedTemplateId then ?template before defaultTemplate for normal rooms', () => {
+    vi.stubGlobal('window', { location: { search: '?template=url-template' } });
     hoisted.getConfigValue.mockReturnValue('configured');
-    const found = registry('default', 'acme', 'configured', 'chosen');
+    const found = registry('default', 'url-template', 'configured', 'chosen');
 
-    expect(resolveRoomTemplateId(found, 'chosen')).toBe('chosen');
+    expect(resolveRoomTemplateId(found, { selectedTemplateId: 'chosen' })).toBe('chosen');
+    expect(resolveRoomTemplateId(found)).toBe('url-template');
   });
 
-  it('skips an unknown user selection and uses ?template', () => {
+  it('skips an unknown selectedTemplateId and uses ?template', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubGlobal('window', { location: { search: '?template=acme' } });
     hoisted.getConfigValue.mockReturnValue('configured');
     const found = registry('default', 'acme', 'configured');
 
-    expect(resolveRoomTemplateId(found, 'missing')).toBe('acme');
+    expect(resolveRoomTemplateId(found, { selectedTemplateId: 'missing' })).toBe('acme');
     expect(warn).toHaveBeenCalledWith('Unknown template id "missing", skipping.');
+  });
+
+  it('uses ?template then selectedTemplateId before defaultTemplate for recorders', () => {
+    vi.stubGlobal('window', { location: { search: '?template=url-template' } });
+    hoisted.getConfigValue.mockReturnValue('configured');
+    const found = registry('default', 'url-template', 'configured', 'chosen');
+
+    expect(
+      resolveRoomTemplateId(found, {
+        selectedTemplateId: 'chosen',
+        isRecorder: true,
+      }),
+    ).toBe('url-template');
+
+    vi.stubGlobal('window', { location: { search: '' } });
+    expect(resolveRoomTemplateId(found, { selectedTemplateId: 'chosen', isRecorder: true })).toBe(
+      'chosen',
+    );
+    expect(resolveRoomTemplateId(found, { isRecorder: true })).toBe('configured');
   });
 
   it('skips an unknown ?template and uses defaultTemplate', () => {

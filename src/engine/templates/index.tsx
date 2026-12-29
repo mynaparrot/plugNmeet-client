@@ -84,8 +84,8 @@ export type TemplateRootProps = {
 export const TemplateRoot = (props: TemplateRootProps) => {
   const { templateId, isRecorder } = props;
   const screen = props.screen ?? 'room';
-  const userSelectedTemplateId = useAppSelector(
-    (state) => state.roomSettings?.userSelectedTemplateId ?? null,
+  const selectedTemplateId = useAppSelector(
+    (state) => state.roomSettings?.selectedTemplateId ?? null,
   );
   const requestedTemplateId = useMemo(() => {
     if (screen !== 'room' && isRecorder) {
@@ -93,11 +93,11 @@ export const TemplateRoot = (props: TemplateRootProps) => {
     }
     if (templateId === undefined) {
       return screen === 'room'
-        ? resolveRoomTemplateId(templateRegistry, isRecorder ? undefined : userSelectedTemplateId)
+        ? resolveRoomTemplateId(templateRegistry, { selectedTemplateId, isRecorder })
         : resolveStartupTemplateId(templateRegistry, { isRecorder });
     }
     return resolveTemplateId(templateRegistry, [templateId]);
-  }, [isRecorder, screen, templateId, userSelectedTemplateId]);
+  }, [isRecorder, screen, templateId, selectedTemplateId]);
   const [activeTemplateId, setActiveTemplateId] = useState(requestedTemplateId);
 
   useEffect(() => {

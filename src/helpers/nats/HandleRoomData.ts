@@ -13,7 +13,10 @@ import { DEFAULT_WHITEBOARD_OFFICE_FILE_ID } from '../../store/slices/interfaces
 import i18n from '../i18n';
 import { addChatMessage, WELCOME_MESSAGE_ID } from '../../store/slices/chatMessagesSlice';
 import { sleep } from '../utils';
-import { addUserNotification } from '../../store/slices/roomSettingsSlice';
+import {
+  addUserNotification,
+  updateSelectedTemplateId,
+} from '../../store/slices/roomSettingsSlice';
 
 export default class HandleRoomData {
   private _room: ICurrentRoom;
@@ -70,6 +73,19 @@ export default class HandleRoomData {
     this.showRecordingNotification();
     this.showRTMPNotification();
     this.publishWelcomeMessage();
+
+    const previousFeatures =
+      store.getState().session.currentRoom?.metadata?.roomFeatures?.templateFeatures;
+    const nextFeatures = this._room.metadata.roomFeatures?.templateFeatures;
+    const isAdmin = !!store.getState().session.currentUser?.metadata?.isAdmin;
+    if (
+      previousFeatures?.templateId !== nextFeatures?.templateId ||
+      previousFeatures?.revision !== nextFeatures?.revision ||
+      nextFeatures?.disableRuntimeChange ||
+      (nextFeatures?.lockForUsers && !isAdmin)
+    ) {
+      store.dispatch(updateSelectedTemplateId(nextFeatures?.templateId || null));
+    }
 
     store.dispatch(updateCurrentRoomMetadata(this._room.metadata));
     // Seed the shared whiteboard file id from breakout room metadata (no-op in

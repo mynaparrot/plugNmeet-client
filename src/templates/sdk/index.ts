@@ -44,6 +44,7 @@ export {
   setWhiteboardActive,
   switchTemplate,
   toggleSharedNotepad,
+  updateRoomTemplate,
 } from './actions';
 export type { DialogId, PanelId, StageActionResult } from './actions';
 

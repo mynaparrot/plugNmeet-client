@@ -13,9 +13,10 @@ vi.mock('../../../helpers/utils', () => ({
   getConfigValue: hoisted.getConfigValue,
 }));
 vi.mock('../../../store', () => ({
-  useAppSelector: (
-    selector: (state: { roomSettings: { userSelectedTemplateId: null } }) => unknown,
-  ) => selector({ roomSettings: { userSelectedTemplateId: null } }),
+  useAppSelector: (selector: (state: { roomSettings: { selectedTemplateId: null } }) => unknown) =>
+    selector({
+      roomSettings: { selectedTemplateId: null },
+    }),
 }));
 
 import { TemplateRoot } from '../index';

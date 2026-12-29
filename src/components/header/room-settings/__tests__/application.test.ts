@@ -4,17 +4,39 @@ import { act, createElement, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 
+type TemplateFeaturesState = {
+  templateId?: string;
+  revision?: string;
+  disableRuntimeChange?: boolean;
+  lockForUsers?: boolean;
+};
+
 const h = vi.hoisted(() => ({
   state: {
     roomSettings: {
       theme: 'light',
       focusActiveSpeakerWebcam: false,
       allowPlayAudioNotification: false,
-      userSelectedTemplateId: null as string | null,
+      selectedTemplateId: null as string | null,
+    },
+    session: {
+      currentUser: {
+        isRecorder: false,
+        metadata: { isAdmin: false },
+      },
+      currentRoom: {
+        metadata: {
+          roomFeatures: {
+            templateFeatures: undefined as TemplateFeaturesState | undefined,
+          },
+        },
+      },
     },
   },
   dispatch: vi.fn(),
   switchTemplate: vi.fn(),
+  updateRoomTemplate: vi.fn(),
+  toast: vi.fn(),
 }));
 
 vi.mock('../../../../store', () => ({
@@ -46,6 +68,10 @@ vi.mock('../../../../helpers/i18n', () => ({
   default: { t: (key: string) => key, language: 'en' },
 }));
 
+vi.mock('react-toastify', () => ({
+  toast: h.toast,
+}));
+
 vi.mock('../../../../helpers/ui/settingsSwitch', () => ({
   default: () => null,
 }));
@@ -72,6 +98,7 @@ vi.mock('../../../../helpers/ui/dropdown', async () => {
 vi.mock('../../../../templates/sdk', () => ({
   defineTemplate: <T>(template: T) => template,
   switchTemplate: h.switchTemplate,
+  updateRoomTemplate: h.updateRoomTemplate,
 }));
 
 import ApplicationSettings from '../application';
@@ -99,7 +126,12 @@ let container: HTMLDivElement;
 let root: Root | null = null;
 
 beforeEach(() => {
-  h.state.roomSettings.userSelectedTemplateId = null;
+  h.state.roomSettings.selectedTemplateId = null;
+  h.state.session.currentUser = {
+    isRecorder: false,
+    metadata: { isAdmin: false },
+  };
+  h.state.session.currentRoom.metadata.roomFeatures.templateFeatures = undefined;
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -117,6 +149,8 @@ afterEach(async () => {
   }
   h.dispatch.mockReset();
   h.switchTemplate.mockReset();
+  h.updateRoomTemplate.mockReset();
+  h.toast.mockReset();
 });
 
 const renderSettings = async () => {
@@ -147,8 +181,8 @@ describe('ApplicationSettings template ordering', () => {
     expect(templateSelectedValue()).toBe(DEFAULT_TEMPLATE_ID);
   });
 
-  it('leaves the resolved selected template value unchanged', async () => {
-    h.state.roomSettings.userSelectedTemplateId = 'media-room';
+  it('resolves the selected template value from selectedTemplateId', async () => {
+    h.state.roomSettings.selectedTemplateId = 'media-room';
     setRegistryOrder(
       template('collaboration-canvas', 'Collaboration Canvas'),
       template(DEFAULT_TEMPLATE_ID, 'Default'),
@@ -159,5 +193,105 @@ describe('ApplicationSettings template ordering', () => {
 
     expect(templateOptions()).toEqual([DEFAULT_TEMPLATE_ID, 'collaboration-canvas', 'media-room']);
     expect(templateSelectedValue()).toBe('media-room');
+  });
+
+  it('does not resolve the dropdown value from TemplateFeatures', async () => {
+    h.state.session.currentRoom.metadata.roomFeatures.templateFeatures = {
+      templateId: 'media-room',
+      revision: '1',
+    };
+    setRegistryOrder(
+      template('collaboration-canvas', 'Collaboration Canvas'),
+      template(DEFAULT_TEMPLATE_ID, 'Default'),
+      template('media-room', 'Media Room'),
+    );
+
+    await renderSettings();
+
+    expect(templateSelectedValue()).toBe(DEFAULT_TEMPLATE_ID);
+  });
+
+  it('shows Sync beside the dropdown for admins and allows same-template sync', async () => {
+    h.state.session.currentUser.metadata.isAdmin = true;
+    h.state.roomSettings.selectedTemplateId = 'media-room';
+    h.state.session.currentRoom.metadata.roomFeatures.templateFeatures = {
+      templateId: 'media-room',
+      revision: '1',
+      lockForUsers: true,
+    };
+    h.updateRoomTemplate.mockResolvedValue({ status: true, msg: 'notifications.success' });
+    setRegistryOrder(
+      template('collaboration-canvas', 'Collaboration Canvas'),
+      template(DEFAULT_TEMPLATE_ID, 'Default'),
+      template('media-room', 'Media Room'),
+    );
+
+    await renderSettings();
+
+    expect(templateSelectedValue()).toBe('media-room');
+    const syncButton = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="header.room-settings.template-sync"]',
+    );
+    expect(syncButton?.getAttribute('title')).toBe('header.room-settings.template-sync');
+    expect(syncButton?.querySelector('svg')).not.toBeNull();
+    expect(syncButton?.querySelector('i.pnm-send')).toBeNull();
+    expect(syncButton?.textContent).toBe('');
+    expect(
+      syncButton?.parentElement?.querySelector('[data-testid="dropdown-template"]'),
+    ).not.toBeNull();
+
+    await act(async () => {
+      syncButton?.click();
+      await Promise.resolve();
+    });
+
+    expect(h.updateRoomTemplate).toHaveBeenCalledWith('media-room');
+    expect(h.toast).toHaveBeenCalledWith('header.room-settings.template-applied', {
+      type: 'success',
+    });
+  });
+
+  it('hides the selector for locked non-admins and hides selector and Sync when runtime changes are disabled', async () => {
+    setRegistryOrder(
+      template(DEFAULT_TEMPLATE_ID, 'Default'),
+      template('media-room', 'Media Room'),
+    );
+    h.state.session.currentRoom.metadata.roomFeatures.templateFeatures = {
+      templateId: 'media-room',
+      revision: '1',
+      lockForUsers: true,
+    };
+
+    await renderSettings();
+    expect(templateOptions()).toEqual([]);
+    expect(
+      container.querySelector('button[aria-label="header.room-settings.template-sync"]'),
+    ).toBeNull();
+
+    h.state.session.currentUser.metadata.isAdmin = true;
+    h.state.session.currentRoom.metadata.roomFeatures.templateFeatures = {
+      templateId: 'media-room',
+      revision: '1',
+      disableRuntimeChange: true,
+    };
+    await renderSettings();
+    expect(templateOptions()).toEqual([]);
+    expect(
+      container.querySelector('button[aria-label="header.room-settings.template-sync"]'),
+    ).toBeNull();
+  });
+
+  it('shows the local selector but no Sync for old servers without TemplateFeatures', async () => {
+    setRegistryOrder(
+      template(DEFAULT_TEMPLATE_ID, 'Default'),
+      template('media-room', 'Media Room'),
+    );
+
+    await renderSettings();
+
+    expect(templateOptions()).toEqual([DEFAULT_TEMPLATE_ID, 'media-room']);
+    expect(
+      container.querySelector('button[aria-label="header.room-settings.template-sync"]'),
+    ).toBeNull();
   });
 });

@@ -96,8 +96,8 @@ importers:
         specifier: 0.12.0
         version: 0.12.0
       plugnmeet-protocol-js:
-        specifier: 1.7.0
-        version: 1.7.0(@bufbuild/protobuf@2.17.0)
+        specifier: 1.7.1-beta.0
+        version: 1.7.1-beta.0(@bufbuild/protobuf@2.17.0)
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -3131,8 +3131,8 @@ packages:
   player.style@0.3.5:
     resolution: {integrity: sha512-hknPiLjNtJP5zM0vCVXsl3Pef+uQnecYg8X/1vjd/Y3TdAgs/zxhck02SFTxRSckaObKemP5tUT8wTH7ByUmnw==}
 
-  plugnmeet-protocol-js@1.7.0:
-    resolution: {integrity: sha512-bYrxtqN13/SqDAeUcK9Xc9oNvSrnpVBH4gCECna+69QRUOwtDcl2eLs9jYjpHnL8zIRrikOWfKlUg1JwKwl9lw==}
+  plugnmeet-protocol-js@1.7.1-beta.0:
+    resolution: {integrity: sha512-5eGATBUJSKUJ32CKhQ2gScK1mI/jqDvb93f0J7J0nMYxTGQ1bVhdQ/3ELaoztBeyGmZJGkOl2r3+DFRVfw7H/w==}
     engines: {node: '>=22.7'}
     peerDependencies:
       '@bufbuild/protobuf': ^2.13.0
@@ -6449,7 +6449,7 @@ snapshots:
     transitivePeerDependencies:
       - react
 
-  plugnmeet-protocol-js@1.7.0(@bufbuild/protobuf@2.17.0):
+  plugnmeet-protocol-js@1.7.1-beta.0(@bufbuild/protobuf@2.17.0):
     dependencies:
       '@bufbuild/protobuf': 2.17.0
 

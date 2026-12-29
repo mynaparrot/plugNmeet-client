@@ -5,14 +5,53 @@ import type { ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 
+type TemplateFeaturesState = {
+  templateId?: string;
+  revision?: string;
+  disableRuntimeChange?: boolean;
+  lockForUsers?: boolean;
+};
+
 const templateState = vi.hoisted(() => {
-  let state = { roomSettings: { userSelectedTemplateId: null as string | null } };
+  let state = {
+    roomSettings: {
+      selectedTemplateId: null as string | null,
+    },
+    session: {
+      currentRoom: {
+        metadata: {
+          roomFeatures: {
+            templateFeatures: undefined as TemplateFeaturesState | undefined,
+          },
+        },
+      },
+    },
+  };
   const listeners = new Set<() => void>();
+  const notify = () => listeners.forEach((listener) => listener());
   return {
     getState: () => state,
-    setUserSelectedTemplateId: (templateId: string | null) => {
-      state = { roomSettings: { userSelectedTemplateId: templateId } };
-      listeners.forEach((listener) => listener());
+    setSelectedTemplateId: (templateId: string | null) => {
+      state = {
+        ...state,
+        roomSettings: {
+          selectedTemplateId: templateId,
+        },
+      };
+      notify();
+    },
+    setTemplateFeatures: (templateFeatures?: TemplateFeaturesState) => {
+      state = {
+        ...state,
+        session: {
+          currentRoom: {
+            metadata: {
+              roomFeatures: { templateFeatures },
+            },
+          },
+        },
+      };
+      notify();
     },
     subscribe: (listener: () => void) => {
       listeners.add(listener);
@@ -29,9 +68,7 @@ vi.mock('../../../helpers/utils', () => ({
 vi.mock('../../../store', async () => {
   const React = await import('react');
   return {
-    useAppSelector: (
-      selector: (state: { roomSettings: { userSelectedTemplateId: string | null } }) => unknown,
-    ) =>
+    useAppSelector: (selector: (state: ReturnType<typeof templateState.getState>) => unknown) =>
       React.useSyncExternalStore(templateState.subscribe, () => selector(templateState.getState())),
   };
 });
@@ -124,7 +161,13 @@ const renderTemplate = async (templateId?: string) => {
 
 const selectTemplate = async (templateId: string | null) => {
   await act(async () => {
-    templateState.setUserSelectedTemplateId(templateId);
+    templateState.setSelectedTemplateId(templateId);
+  });
+};
+
+const setTemplateFeatures = async (templateFeatures?: TemplateFeaturesState) => {
+  await act(async () => {
+    templateState.setTemplateFeatures(templateFeatures);
   });
 };
 
@@ -139,7 +182,8 @@ const roomWrapper = () => container.querySelector<HTMLElement>('[data-pnm-screen
 
 beforeEach(() => {
   defaultRoomState.fails = false;
-  templateState.setUserSelectedTemplateId(null);
+  templateState.setSelectedTemplateId(null);
+  templateState.setTemplateFeatures(undefined);
   templateRegistry.set(DEFAULT_TEMPLATE_ID, {
     id: DEFAULT_TEMPLATE_ID,
     name: 'Default',
@@ -189,7 +233,7 @@ describe('TemplateRoot', () => {
     expect(roomWrapper()).toBeNull();
   });
 
-  it('reactively switches the room template from userSelectedTemplateId', async () => {
+  it('reactively switches the room template from selectedTemplateId', async () => {
     registerTemplate('acme');
     registerTemplate('bravo');
 
@@ -208,7 +252,19 @@ describe('TemplateRoot', () => {
     expect(container.querySelector('[data-testid="acme-room"]')).toBeNull();
   });
 
-  it('keeps an explicit templateId ahead of user selection', async () => {
+  it('does not switch the room template from TemplateFeatures alone', async () => {
+    registerTemplate('acme');
+
+    await renderTemplate();
+    await flush();
+    expect(container.querySelector('[data-testid="default-room"]')).not.toBeNull();
+
+    await setTemplateFeatures({ templateId: 'acme', revision: '10' });
+    await flush();
+    expect(container.querySelector('[data-testid="default-room"]')).not.toBeNull();
+  });
+
+  it('keeps an explicit templateId ahead of selected selection', async () => {
     registerTemplate('acme');
     registerTemplate('bravo');
     await selectTemplate('acme');
@@ -220,7 +276,7 @@ describe('TemplateRoot', () => {
     expect(container.querySelector('[data-testid="acme-room"]')).toBeNull();
   });
 
-  it('ignores user selection for recorder rooms and non-room screens', async () => {
+  it('keeps ?template ahead of selected selection for recorder rooms and non-room screens', async () => {
     window.history.replaceState({}, '', '/?template=acme');
     const loadingModule = (id: string) => ({
       default: () => createElement('div', { 'data-testid': `${id}-loading` }, id),

@@ -46,7 +46,7 @@ export interface IRoomSettings {
   roomVideoQuality: VideoQuality;
   theme: Theme;
   videoObjectFit: VideoObjectFit;
-  userSelectedTemplateId: string | null;
+  selectedTemplateId: string | null;
 
   selectedTabLeftPanel: number;
   selectedChatOption: string;

@@ -11,9 +11,15 @@ import { RecordingType, SelectedRecordingType } from './IRecording';
 import { store, useAppSelector } from '../../../../store';
 import Modal from '../../../../helpers/ui/modal';
 import ActionButton from '../../../../helpers/ui/actionButton';
+import Dropdown from '../../../../helpers/ui/dropdown';
 import RadioOptions, { IRadioOption } from '../../../../helpers/ui/radioOptions';
 import SettingsSwitch from '../../../../helpers/ui/settingsSwitch';
 import FormattedInputField from '../../../../helpers/ui/formattedInputField';
+import {
+  DEFAULT_TEMPLATE_ID,
+  getTemplates,
+  templateRegistry,
+} from '../../../../templates/registry';
 
 interface IRecordingModalProps {
   showModal: boolean;
@@ -21,6 +27,8 @@ interface IRecordingModalProps {
 }
 
 const RecordingModal = ({ showModal, onCloseModal }: IRecordingModalProps) => {
+  const { t } = useTranslation();
+
   const recordingFeatures = useAppSelector(
     (state) => state.session.currentRoom.metadata?.roomFeatures?.recordingFeatures,
   );
@@ -32,7 +40,12 @@ const RecordingModal = ({ showModal, onCloseModal }: IRecordingModalProps) => {
   const [durationAfterLastMessage, setDurationAfterLastMessage] = useState<number>(
     recordingFeatures?.recorderBotOptions?.durationAfterLastMessage ?? 300,
   );
-  const { t } = useTranslation();
+  const [templateId, setTemplateId] = useState<string>(() => {
+    const configured = recordingFeatures?.recorderBotOptions?.templateId;
+    return configured && templateRegistry.has(configured) ? configured : DEFAULT_TEMPLATE_ID;
+  });
+  const templates = getTemplates();
+
   const isCloud = store.getState().session.isCloud;
   const e2eeFeatures =
     store.getState().session.currentRoom?.metadata?.roomFeatures?.endToEndEncryptionFeatures;
@@ -44,11 +57,12 @@ const RecordingModal = ({ showModal, onCloseModal }: IRecordingModalProps) => {
         const botOptions: RecorderBotOptions = create(RecorderBotOptionsSchema, {
           enableAutoCloseChatPanel,
           durationAfterLastMessage,
+          templateId,
         });
         onCloseModal(recordingType, botOptions);
       }
     },
-    [recordingType, onCloseModal, enableAutoCloseChatPanel, durationAfterLastMessage],
+    [recordingType, onCloseModal, enableAutoCloseChatPanel, durationAfterLastMessage, templateId],
   );
 
   const closeModal = () => {
@@ -140,6 +154,17 @@ const RecordingModal = ({ showModal, onCloseModal }: IRecordingModalProps) => {
         />
         {recordingType?.variant === CloudRecordingVariants.FULL_SCREEN_CLOUD_RECORDING && (
           <div className="mt-2 border-t border-Gray-100 dark:border-Gray-800 pt-4">
+            <Dropdown
+              label={t('recorder-bot-options.template')}
+              id="recorder-template"
+              value={templateId}
+              onChange={(e) => setTemplateId(e as string)}
+              options={templates.map((template) => ({
+                value: template.id,
+                text: template.name,
+              }))}
+              helpText={t('recorder-bot-options.template-help')}
+            />
             <SettingsSwitch
               label={t('recorder-bot-options.enable-auto-close-chat-panel')}
               enabled={enableAutoCloseChatPanel}

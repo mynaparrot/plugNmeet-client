@@ -61,11 +61,23 @@ export function getTemplateCandidates(search = getLocationSearch()): Array<strin
 
 export const templateRegistry = createTemplateRegistry(modules);
 
+export function getTemplates(registry: TemplateRegistry = templateRegistry): Template[] {
+  const discovered = Array.from(registry.values());
+  return [
+    ...discovered.filter((template) => template.id === DEFAULT_TEMPLATE_ID),
+    ...discovered.filter((template) => template.id !== DEFAULT_TEMPLATE_ID),
+  ];
+}
+
 export function resolveRoomTemplateId(
   registry: TemplateRegistry = templateRegistry,
-  userSelectedTemplateId?: string | null,
+  options: { selectedTemplateId?: string | null; isRecorder?: boolean } = {},
 ): string {
-  return resolveTemplateId(registry, [userSelectedTemplateId, ...getTemplateCandidates()]);
+  const [urlTemplateId, configTemplateId] = getTemplateCandidates();
+  const candidates = options.isRecorder
+    ? [urlTemplateId, options.selectedTemplateId, configTemplateId]
+    : [options.selectedTemplateId, urlTemplateId, configTemplateId];
+  return resolveTemplateId(registry, candidates);
 }
 
 export function resolveStartupTemplateId(

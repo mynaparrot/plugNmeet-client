@@ -1,5 +1,13 @@
+import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
+import {
+  CommonResponseSchema,
+  type CommonResponse,
+  UpdateRoomTemplateReqSchema,
+} from 'plugnmeet-protocol-js';
+
 import { store } from '../../store';
 import { selectBlockState, type BlockId } from '../../engine/blockState';
+import sendAPIRequest from '../../helpers/api/plugNmeetAPI';
 import {
   setSharedNotepadActive,
   setWhiteboardActive,
@@ -19,8 +27,8 @@ import {
 import type { SidePanelType } from '../../store/slices/interfaces/bottomIcons';
 import {
   addUserNotification,
+  updateSelectedTemplateId,
   updateShowLogoutConfirmation,
-  updateUserSelectedTemplateId,
 } from '../../store/slices/roomSettingsSlice';
 import { participantsSelector } from '../../store/slices/participantSlice';
 import { canControlSharedNotepad } from '../../components/shared-notepad/helpers/sharedNotepadVisibility';
@@ -55,7 +63,33 @@ export const switchTemplate = async (id: string): Promise<void> => {
   if (!templateRegistry.has(id)) {
     return;
   }
-  store.dispatch(updateUserSelectedTemplateId(id));
+  const session = store.getState().session;
+  const features = session.currentRoom?.metadata?.roomFeatures?.templateFeatures;
+  const isAdmin = !!session.currentUser?.metadata?.isAdmin;
+  if (
+    session.currentUser?.isRecorder ||
+    features?.disableRuntimeChange ||
+    (features?.lockForUsers && !isAdmin)
+  ) {
+    return;
+  }
+  store.dispatch(updateSelectedTemplateId(id));
+};
+
+export const updateRoomTemplate = async (id: string): Promise<CommonResponse | undefined> => {
+  const { templateRegistry } = await import('../registry');
+  if (!templateRegistry.has(id)) {
+    return;
+  }
+  const body = create(UpdateRoomTemplateReqSchema, { templateId: id });
+  const r = await sendAPIRequest(
+    'updateRoomTemplate',
+    toBinary(UpdateRoomTemplateReqSchema, body),
+    false,
+    'application/protobuf',
+    'arraybuffer',
+  );
+  return fromBinary(CommonResponseSchema, new Uint8Array(r));
 };
 
 export const openDialog = (id: DialogId): void => {

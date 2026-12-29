@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { configureStore } from '@reduxjs/toolkit';
 
 import roomSettingsReducer, {
+  updateSelectedTemplateId,
   updateShowExportHub,
   updateShowKeyboardShortcutsModal,
   updateShowLogoutConfirmation,
   updateShowRoomSettingsModal,
-  updateUserSelectedTemplateId,
 } from '../roomSettingsSlice';
 import bottomIconsReducer, {
   updateDisplayExternalLinkRoomModal,
@@ -69,16 +69,16 @@ describe('room settings dialog flags', () => {
     expect(state.isShowLogoutConfirmation).toBe(false);
   });
 
-  it('starts without a user-selected template and updates it', () => {
+  it('stores and clears the selected template id', () => {
     const store = createTestStore();
 
-    expect(store.getState().roomSettings.userSelectedTemplateId).toBeNull();
+    expect(store.getState().roomSettings.selectedTemplateId).toBeNull();
 
-    store.dispatch(updateUserSelectedTemplateId('acme'));
-    expect(store.getState().roomSettings.userSelectedTemplateId).toBe('acme');
+    store.dispatch(updateSelectedTemplateId('acme'));
+    expect(store.getState().roomSettings.selectedTemplateId).toBe('acme');
 
-    store.dispatch(updateUserSelectedTemplateId(null));
-    expect(store.getState().roomSettings.userSelectedTemplateId).toBeNull();
+    store.dispatch(updateSelectedTemplateId(null));
+    expect(store.getState().roomSettings.selectedTemplateId).toBeNull();
   });
 
   it('updates header dialog flags', () => {

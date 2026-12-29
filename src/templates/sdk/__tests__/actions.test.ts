@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
-import { ChangeVisibilityResSchema, CommonResponseSchema } from 'plugnmeet-protocol-js';
+import {
+  ChangeVisibilityResSchema,
+  CommonResponseSchema,
+  UpdateRoomTemplateReqSchema,
+} from 'plugnmeet-protocol-js';
 
 const hoisted = vi.hoisted(() => ({
   sendAPIRequest: vi.fn(),
@@ -30,8 +34,8 @@ vi.mock('../../../store/slices/roomSettingsSlice', () => ({
     type: 'test/showLogoutConfirmation',
     payload: value,
   }),
-  updateUserSelectedTemplateId: (value: string | null) => ({
-    type: 'test/updateUserSelectedTemplateId',
+  updateSelectedTemplateId: (value: string | null) => ({
+    type: 'test/updateSelectedTemplateId',
     payload: value,
   }),
 }));
@@ -57,6 +61,7 @@ import {
   setWhiteboardActive,
   switchTemplate,
   toggleSharedNotepad,
+  updateRoomTemplate,
   type DialogId,
   type PanelId,
 } from '../actions';
@@ -281,11 +286,27 @@ describe('dialog actions', () => {
 });
 
 describe('template selection', () => {
-  it('dispatches the local selection for a compiled-in template id', async () => {
+  const setTemplateFeatures = (templateFeatures?: Record<string, unknown>) => {
+    hoisted.state.current.session.currentRoom.metadata.roomFeatures.templateFeatures =
+      templateFeatures;
+  };
+
+  it('dispatches only the selected template id', async () => {
+    setTemplateFeatures({ templateId: 'acme', revision: '42' });
+    await switchTemplate('acme');
+
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'test/updateSelectedTemplateId',
+      payload: 'acme',
+    });
+  });
+
+  it('dispatches the selected template id when TemplateFeatures is absent', async () => {
     await switchTemplate('acme');
 
     expect(dispatch).toHaveBeenCalledWith({
-      type: 'test/updateUserSelectedTemplateId',
+      type: 'test/updateSelectedTemplateId',
       payload: 'acme',
     });
   });
@@ -294,6 +315,54 @@ describe('template selection', () => {
     await switchTemplate('missing');
     await switchTemplate('');
 
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('no-ops when runtime changes are disabled or a non-admin is locked, but allows admins to preview', async () => {
+    setTemplateFeatures({ templateId: 'acme', revision: '1', disableRuntimeChange: true });
+    await switchTemplate('acme');
+    expect(dispatch).not.toHaveBeenCalled();
+
+    setState({ admin: false });
+    setTemplateFeatures({ templateId: 'acme', revision: '1', lockForUsers: true });
+    await switchTemplate('acme');
+    expect(dispatch).not.toHaveBeenCalled();
+
+    setState({ admin: true });
+    setTemplateFeatures({ templateId: 'acme', revision: '1', lockForUsers: true });
+    await switchTemplate('acme');
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'test/updateSelectedTemplateId',
+      payload: 'acme',
+    });
+  });
+
+  it('no-ops for recorders', async () => {
+    setState({ recorder: true });
+    await switchTemplate('acme');
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('sends an authoritative template update request without optimistic metadata changes', async () => {
+    const response = commonResponse(true, 'notifications.success');
+
+    sendAPIRequest.mockResolvedValueOnce(response);
+    const result = await updateRoomTemplate('acme');
+
+    const call = sendAPIRequest.mock.calls[0];
+    expect(call[0]).toBe('updateRoomTemplate');
+    expect(call[2]).toBe(false);
+    expect(call[3]).toBe('application/protobuf');
+    expect(call[4]).toBe('arraybuffer');
+    expect(fromBinary(UpdateRoomTemplateReqSchema, call[1]).templateId).toBe('acme');
+    expect(fromBinary(UpdateRoomTemplateReqSchema, call[1]).roomId).toBe('');
+    expect(result?.status).toBe(true);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('does not send updates for unknown template ids', async () => {
+    await expect(updateRoomTemplate('missing')).resolves.toBeUndefined();
+    expect(sendAPIRequest).not.toHaveBeenCalled();
     expect(dispatch).not.toHaveBeenCalled();
   });
 });
