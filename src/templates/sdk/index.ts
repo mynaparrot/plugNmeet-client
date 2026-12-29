@@ -52,6 +52,14 @@ export {
   Whiteboard,
 } from './blocks/stage';
 export { DefaultStage } from './blocks/defaultStage';
+export { default as LayoutWrapper } from '../../components/main-area/layoutWrapper';
+export type { ILayoutWrapperProps } from '../../components/main-area/layoutWrapper';
+export { useVideoLayout } from '../../components/main-area/hooks/useVideoLayout';
+export type { IUseVideoLayoutParams } from '../../components/main-area/hooks/useVideoLayout';
+export { useMainAreaState } from '../../components/main-area/hooks/useMainAreaState';
+export { useMainAreaCustomCSS } from '../../components/main-area/hooks/useMainAreaCustomCSS';
+export type { IUseMainAreaCustomCSS } from '../../components/main-area/hooks/useMainAreaCustomCSS';
+export { APP_LAYOUT_CLASSES } from '../../helpers/dimensions';
 
 export {
   BreakoutRooms,

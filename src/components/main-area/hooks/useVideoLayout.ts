@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useAppSelector } from '../../../store';
 
-interface IUseVideoLayoutParams {
+export interface IUseVideoLayoutParams {
   hasScreenShareSubscribers: boolean;
   isActiveWhiteboard: boolean;
   isActiveExternalMediaPlayer: boolean;

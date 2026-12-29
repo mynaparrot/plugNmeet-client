@@ -59,6 +59,11 @@ describe('createTemplateRegistry', () => {
     expect(templateRegistry.has('sdk')).toBe(false);
   });
 
+  it('discovers the included media-room example', () => {
+    expect(templateRegistry.get('media-room')?.id).toBe('media-room');
+    expect(templateRegistry.get('media-room')?.name).toBe('Media Room');
+  });
+
   it('throws on duplicate template ids', () => {
     expect(() =>
       createTemplateRegistry({

@@ -13,6 +13,16 @@ vi.mock('../../../helpers/ui/settingsSwitch', () => ({ default: 'SettingsSwitch'
 vi.mock('../../../helpers/ui/tabs', () => ({ default: 'Tabs' }));
 vi.mock('../../../helpers/ui/tooltip', () => ({ default: 'Tooltip' }));
 vi.mock('../../../helpers/i18n', () => ({ default: { t: (key: string) => key } }));
+vi.mock('../../../components/main-area/layoutWrapper', () => ({ default: 'LayoutWrapper' }));
+vi.mock('../../../components/main-area/hooks/useVideoLayout', () => ({
+  useVideoLayout: 'useVideoLayout',
+}));
+vi.mock('../../../components/main-area/hooks/useMainAreaState', () => ({
+  useMainAreaState: 'useMainAreaState',
+}));
+vi.mock('../../../components/main-area/hooks/useMainAreaCustomCSS', () => ({
+  useMainAreaCustomCSS: 'useMainAreaCustomCSS',
+}));
 
 import * as sdk from '../index';
 import * as ui from '../ui';
@@ -48,5 +58,13 @@ describe('SDK UI exports', () => {
   it('exports useTemplate without exposing its provider context', () => {
     expect(sdk.useTemplate).toBeTypeOf('function');
     expect(sdk).not.toHaveProperty('TemplateIdContext');
+  });
+
+  it('re-exports the generic stage layout primitives', () => {
+    expect(sdk.LayoutWrapper).toBe('LayoutWrapper');
+    expect(sdk.useVideoLayout).toBe('useVideoLayout');
+    expect(sdk.useMainAreaState).toBe('useMainAreaState');
+    expect(sdk.useMainAreaCustomCSS).toBe('useMainAreaCustomCSS');
+    expect(sdk.APP_LAYOUT_CLASSES.middleAreaOpen).toContain('pb-[300px]');
   });
 });

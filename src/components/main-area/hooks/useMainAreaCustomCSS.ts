@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-interface IUseMainAreaCustomCSS {
+export interface IUseMainAreaCustomCSS {
   hasScreenShareSubscribers: boolean;
   isActiveWhiteboard: boolean;
   isActiveExternalMediaPlayer: boolean | undefined;

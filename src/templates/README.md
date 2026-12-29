@@ -13,6 +13,7 @@ Working reference for templates under `client/src/templates`.
 ## 2. Directory ownership
 
 - `templates/default/`: default `Layout`, `Header`, `Footer`, and named screens.
+- `templates/media-room/`: example media-focused room template reusing `default/Header`, generic main-area layout utilities, and a reduced media footer.
 - `templates/sdk/`: public stable SDK plus explicit `controls`, `ui`, `landing`, and `unstable` entry points.
 - `templates/registry.ts`: template discovery and selection.
 - `engine/templates/`: template runtime, readiness markers, fallback, and error boundaries.
@@ -57,7 +58,7 @@ import { JoinModal, DevicePanel } from '../sdk/landing';
 import { store } from '../sdk/unstable';
 ```
 
-- `../sdk`: template types, `defineTemplate`, `useBlockState`, `useTemplate`, actions, stage/panel/header blocks, `DefaultStage`, and landing controller hooks.
+- `../sdk`: template types, `defineTemplate`, `useBlockState`, `useTemplate`, actions, stage/panel/header blocks, `DefaultStage`, `LayoutWrapper`, `useVideoLayout`, `useMainAreaState`, `useMainAreaCustomCSS`, `APP_LAYOUT_CLASSES`, and landing controller hooks.
 - `../sdk/controls`: footer control blocks.
 - `../sdk/ui`: selected UI primitives and types.
 - `../sdk/landing`: `JoinModal`, `DevicePanel`, `QueuePanel`, `LoadingIcon`, `Volume`.
@@ -76,6 +77,12 @@ Footer controls are in `sdk/controls`; all use the `Icon` suffix except `LeaveBu
 Stage: `Webcams` (`mode="grid" | "vertical"`), `ScreenShare`, `Whiteboard`,
 `ExternalMediaPlayer`, `ExternalLink`, `Transcription`, `InsightsAiChat`, `ActiveSpeakers`.
 `DefaultStage` composes these with the ready-made main-area layout.
+
+`LayoutWrapper`, `useVideoLayout`, `useMainAreaState`, and `useMainAreaCustomCSS` expose the generic
+main-area wrapper, layout state, and responsive class helpers with their public prop/parameter types.
+`APP_LAYOUT_CLASSES` provides the shared responsive layout class strings. The included `media-room`
+example reuses `default/Header`, composes `Webcams`, `ScreenShare`, `Participants`, and `Chat`, and
+uses a reduced media footer.
 
 Panels: `Chat`, `Participants`, `Polls`, `BreakoutRooms`, `SharedNotepad`, and reusable `SidePanel`.
 Panel blocks accept `onResizeStateChange`. `SidePanel` also supports `unmount`, `isFloating`, and
@@ -189,7 +196,7 @@ Current runtime exports:
 
 Type-only exports: `RootState`, `AppDispatch`, `PnmApiError`, `IConnectLivekit`, `ConnectNats`.
 
-- `sdk/unstable` is not re-exported from the main barrel or `sdk/ui`; the default Header/Footer static-store import is the documented exception (§11).
+- `sdk/unstable` is not re-exported from the main barrel or `sdk/ui`; the template static-store imports are the documented exception (§11).
 - It is for reviewed compiled-in trusted templates, may change, and gives full low-level flexibility.
   Templates can intentionally bypass client restrictions and own the resulting behavior.
 - Use existing shared store/connections. Connection constructors, lifecycle starters, and shared
@@ -199,12 +206,12 @@ Type-only exports: `RootState`, `AppDispatch`, `PnmApiError`, `IConnectLivekit`,
 - Advanced templates must handle reconnects, cleanup, StrictMode/unmounts, and avoid duplicate
   subscriptions or writers.
 
-## 11. Default-template exception
+## 11. Static-store exception
 
-The default template stays on stable APIs except two intentional static reads:
+The default and media-room templates stay on stable APIs except intentional static reads:
 
-- `default/Header.tsx` and `default/Footer.tsx` import only `store` from `../sdk/unstable` and read
-  `store.getState().session.currentUser?.isRecorder`.
+- `default/Header.tsx`, `default/Footer.tsx`, and `media-room/Layout.tsx` import only `store` from
+  `../sdk/unstable` and read `store.getState().session.currentUser?.isRecorder`.
 - `useCurrentUser` was intentionally removed; do not add it back.
 
 ## 12. Styling

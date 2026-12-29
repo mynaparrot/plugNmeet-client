@@ -2,7 +2,7 @@ import React, { ReactNode, useMemo } from 'react';
 
 import { useAppSelector } from '../../store';
 
-interface ILayoutWrapperProps {
+export interface ILayoutWrapperProps {
   isActiveScreenShare: boolean;
   showVideoElms: boolean;
   showVerticalVideoView: boolean;
