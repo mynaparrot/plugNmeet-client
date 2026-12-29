@@ -176,6 +176,9 @@
       "allow-audio-notification": "Enable Sound Notifications",
       "application": "Application",
       "language": "Language",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "Video Quality",
       "screen-share-quality": "Screen sharing quality",
       "high": "High",
@@ -474,7 +477,7 @@
       "has-raised-hand": "{{user}} has raised their hand.",
       "you-raised-hand": "You have raised your hand.",
       "muted-all-microphone": "All microphones have been muted.",
-      "whiteboard-in-progress": "The whiteboard cannot be closed while it is in progress.",
+      "whiteboard-in-progress": "Only the presenter can change whiteboard visibility.",
       "notepad-in-progress": "The shared notepad cannot be closed while it is in progress.",
       "no-suitable-track-found": "No suitable track found to mute/unmute.",
       "failed-to-mute-unmute-track": "Failed to mute/unmute track.",
@@ -1107,6 +1110,8 @@
     "dial-in-info": "Dial-in Information"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "Enable auto-close chat panel",
     "duration-after-last-message": "Duration after last message (in minutes)",
     "duration-after-last-message-help": "The chat panel will close automatically after this duration of inactivity."
@@ -1211,6 +1216,7 @@
       "unexpected": "Something went wrong. Please try again.",
       "end-failed": "The room could not be ended. Please try again.",
       "feature-not-allowed": "This feature is not enabled for this room.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "SIP dial-in is already enabled for this room.",
       "ingress-already-created": "A live stream is already running for this room.",
       "invalid-url": "Only http and https URLs are allowed.",

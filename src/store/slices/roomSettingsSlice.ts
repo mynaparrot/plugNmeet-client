@@ -55,6 +55,8 @@ const readStoredMicrophoneConfig = (): IMicrophoneConfig => {
 const initialState: IRoomSettings = {
   isShowRoomSettingsModal: false,
   isShowKeyboardShortcuts: false,
+  isShowExportHub: false,
+  isShowLogoutConfirmation: false,
   isNatsServerConnected: false,
 
   audioDevices: [],
@@ -82,6 +84,7 @@ const initialState: IRoomSettings = {
   roomVideoQuality: VideoQuality.HIGH,
   theme: 'light',
   videoObjectFit: VideoObjectFit.CONTAIN,
+  selectedTemplateId: null,
 
   selectedTabLeftPanel: 0,
   selectedChatOption: 'public',
@@ -118,6 +121,12 @@ const roomSettingsSlice = createSlice({
     },
     updateShowKeyboardShortcutsModal: (state, action: PayloadAction<boolean>) => {
       state.isShowKeyboardShortcuts = action.payload;
+    },
+    updateShowExportHub: (state, action: PayloadAction<boolean>) => {
+      state.isShowExportHub = action.payload;
+    },
+    updateShowLogoutConfirmation: (state, action: PayloadAction<boolean>) => {
+      state.isShowLogoutConfirmation = action.payload;
     },
     updateIsNatsServerConnected: (state, action: PayloadAction<boolean>) => {
       state.isNatsServerConnected = action.payload;
@@ -225,6 +234,9 @@ const roomSettingsSlice = createSlice({
     },
     updateVideoObjectFit: (state, action: PayloadAction<VideoObjectFit>) => {
       state.videoObjectFit = action.payload;
+    },
+    updateSelectedTemplateId: (state, action: PayloadAction<string | null>) => {
+      state.selectedTemplateId = action.payload;
     },
     updateSelectedTabLeftPanel: (state, action: PayloadAction<number>) => {
       state.selectedTabLeftPanel = action.payload;
@@ -336,11 +348,14 @@ export const {
   updateMediaDegradation,
   updateAllowPlayAudioNotification,
   updateShowKeyboardShortcutsModal,
+  updateShowExportHub,
+  updateShowLogoutConfirmation,
   updateRoomAudioVolume,
   updateRoomScreenShareAudioVolume,
   updateRoomVideoQuality,
   updateTheme,
   updateVideoObjectFit,
+  updateSelectedTemplateId,
   updateSelectedTabLeftPanel,
   updateSelectedChatOption,
   updateInitiatePrivateChat,

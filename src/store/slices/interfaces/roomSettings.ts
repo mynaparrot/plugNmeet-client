@@ -23,6 +23,8 @@ export enum DeviceSessionStorageKeys {
 export interface IRoomSettings {
   isShowRoomSettingsModal: boolean;
   isShowKeyboardShortcuts: boolean;
+  isShowExportHub: boolean;
+  isShowLogoutConfirmation: boolean;
   isNatsServerConnected: boolean;
 
   audioDevices: Array<IMediaDevice>;
@@ -44,6 +46,7 @@ export interface IRoomSettings {
   roomVideoQuality: VideoQuality;
   theme: Theme;
   videoObjectFit: VideoObjectFit;
+  selectedTemplateId: string | null;
 
   selectedTabLeftPanel: number;
   selectedChatOption: string;

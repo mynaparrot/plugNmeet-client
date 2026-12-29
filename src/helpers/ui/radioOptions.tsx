@@ -15,7 +15,7 @@ export interface IRadioOption {
   sectionLabel?: string;
 }
 
-interface IRadioOptionsProps {
+export interface IRadioOptionsProps {
   options: IRadioOption[];
   name: string;
   checked: string | number | undefined;

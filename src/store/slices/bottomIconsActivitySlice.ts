@@ -80,7 +80,6 @@ const bottomIconsSlice = createSlice({
       if (state.isActiveScreenshare) {
         // If screen sharing starts, we should close any open side panel.
         state.activeSidePanel = null;
-        state.isActiveWhiteboard = false;
       }
     },
     updateIsActiveSharedNotePad: (state, action: PayloadAction<boolean>) => {

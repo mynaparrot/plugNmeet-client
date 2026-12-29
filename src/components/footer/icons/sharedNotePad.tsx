@@ -1,7 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { create, toBinary } from '@bufbuild/protobuf';
-import { ChangeVisibilityResSchema } from 'plugnmeet-protocol-js';
 
 import { store, useAppDispatch, useAppSelector } from '../../../store';
 import {
@@ -10,27 +8,24 @@ import {
 } from '../../../store/slices/bottomIconsActivitySlice';
 import { addUserNotification } from '../../../store/slices/roomSettingsSlice';
 import { SharedNotepadIconSVG } from '../../../assets/Icons/SharedNotepadIconSVG';
-import sendAPIRequest from '../../../helpers/api/plugNmeetAPI';
 import { participantsSelector } from '../../../store/slices/participantSlice';
 import {
   getSharedNotepadPlacement,
   isWorkspaceControlledByAIAgent,
   resolveSharedNotepadToggle,
 } from '../../../helpers/aiAgentSession';
+import { canControlSharedNotepad } from '../../shared-notepad/helpers/sharedNotepadVisibility';
+import { setSharedNotepadActive } from '../../../engine/controllers/stageCoordinator';
 
 const SharedNotePadIcon = () => {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
-  const isInitialMount = useRef(true);
-  /** The value a local click pushed, so only that echo is ignored. */
-  const isLocalAction = useRef<boolean | null>(null);
-  const { showTooltip, isRecorder, roomId, currentUserId } = useMemo(() => {
+  const { showTooltip, isRecorder, currentUserId } = useMemo(() => {
     const session = store.getState().session;
     const currentUser = session.currentUser;
     return {
       showTooltip: session.userDeviceType === 'desktop',
       isRecorder: !!currentUser?.isRecorder,
-      roomId: session.currentRoom.roomId,
       currentUserId: currentUser?.userId,
     };
   }, []);
@@ -54,10 +49,11 @@ const SharedNotePadIcon = () => {
   const [shouldRenderIcon, setShouldRenderIcon] = useState<boolean>(false);
 
   const isAiWorkspaceControlled = useAppSelector(isWorkspaceControlledByAIAgent);
-  const canControlNotepad = useMemo(() => {
-    // only the presenter controls the pad, and never while an AI agent runs
-    return !isAiWorkspaceControlled && isPresenter && !isRecorder;
-  }, [isPresenter, isRecorder, isAiWorkspaceControlled]);
+  const canControlNotepad = canControlSharedNotepad({
+    isAiWorkspaceControlled,
+    isPresenter,
+    isRecorder,
+  });
   // A pad the presenter opened stays open for everyone.
   const isPresenterPadInProgress =
     !canControlNotepad && !!isNotepadVisibleByPresenter && !!isActiveSharedNotePad;
@@ -70,49 +66,6 @@ const SharedNotePadIcon = () => {
       setShouldRenderIcon(isNotepadEnabled);
     }
   }, [isRecorder, isNotepadVisibleByPresenter, isNotepadEnabled]);
-
-  // The presenter (or the AI agent switching to its whiteboard) decides whether
-  // the pad is open. Only the echo of our own click is ignored.
-  useEffect(() => {
-    if (!isNotepadEnabled) {
-      return;
-    }
-    const locallyPushed = isLocalAction.current;
-    isLocalAction.current = null;
-    if (locallyPushed !== null && locallyPushed === isNotepadVisibleByPresenter) {
-      return;
-    }
-    dispatch(updateIsActiveSharedNotePad(isNotepadVisibleByPresenter));
-  }, [isNotepadEnabled, isNotepadVisibleByPresenter, dispatch]);
-
-  useEffect(() => {
-    if (!canControlNotepad) {
-      return;
-    }
-    if (isInitialMount.current) {
-      isInitialMount.current = false;
-      return;
-    }
-    // Read the broadcast state instead of depending on it: the effect above
-    // applies a server visibility change on the next render, so a dependency
-    // here would echo that stale value back as a reverse request.
-    const isVisibleByPresenter =
-      !!store.getState().session.currentRoom.metadata?.roomFeatures?.sharedNotePadFeatures?.visible;
-    if (isActiveSharedNotePad === isVisibleByPresenter) {
-      return;
-    }
-
-    const body = create(ChangeVisibilityResSchema, {
-      roomId: roomId,
-      visibleNotepad: isActiveSharedNotePad,
-    });
-    sendAPIRequest(
-      'changeVisibility',
-      toBinary(ChangeVisibilityResSchema, body),
-      false,
-      'application/protobuf',
-    ).then();
-  }, [isActiveSharedNotePad, canControlNotepad, roomId]);
 
   // Docked, the pad is one of the side panels: the icon mirrors the panel, like Chat.
   const isNotepadShown =
@@ -143,10 +96,7 @@ const SharedNotePadIcon = () => {
         );
         break;
       default:
-        if (!isAiWorkspaceControlled) {
-          isLocalAction.current = !isActiveSharedNotePad;
-        }
-        dispatch(updateIsActiveSharedNotePad(!isActiveSharedNotePad));
+        void setSharedNotepadActive(!isActiveSharedNotePad);
     }
   }, [
     activeSidePanel,

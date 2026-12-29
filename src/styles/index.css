@@ -1,8 +1,11 @@
+@layer theme, base, components, template, utilities;
+
 @import 'tailwindcss';
 
 @import './plugnmeet-font.css' layer(base);
 @import './variables.css' layer(theme);
 
+@import './media-blocks.css' layer(components);
 @import './common.css' layer(utilities);
 @import './media.css' layer(utilities);
 @import './keyframes-animation.css' layer(utilities);

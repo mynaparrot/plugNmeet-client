@@ -30,7 +30,7 @@ const DisplayExternalLink = () => {
   }
 
   return (
-    <div className="external-display-link-wrapper m-auto h-[calc(100%-50px)] w-full max-w-[1100px] flex-1 sm:px-5 mt-9 p-2 relative">
+    <div className="external-display-link-wrapper pnm-external-link h-[calc(100%-50px)] w-full max-w-[1100px] flex-1 relative">
       {!loaded && (
         <div className="loading-status absolute inset-0 z-10 flex h-full w-full items-center justify-center bg-white/50 dark:bg-black/50">
           <LoadingIcon

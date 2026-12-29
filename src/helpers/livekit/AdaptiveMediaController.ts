@@ -8,6 +8,7 @@ import {
   updateRoomVideoQuality,
 } from '../../store/slices/roomSettingsSlice';
 import i18n from '../i18n';
+import { isEffectiveMediaLocked } from '../utils';
 import {
   getNativePublisherStatus,
   isHybridMode,
@@ -181,8 +182,8 @@ export default class AdaptiveMediaController {
     const session = store.getState().session;
     const isAdmin = !!session.currentUser?.metadata?.isAdmin;
     const userLock = session.currentUser?.metadata?.lockSettings?.lockWebcam;
-    const defaultLock = !!session.currentRoom?.metadata?.defaultLockSettings?.lockWebcam;
-    return !isAdmin && (userLock ?? defaultLock);
+    const defaultLock = session.currentRoom?.metadata?.defaultLockSettings?.lockWebcam;
+    return isEffectiveMediaLocked({ isAdmin, userLock, defaultLock });
   }
 
   private isWebcamAllowed(): boolean {

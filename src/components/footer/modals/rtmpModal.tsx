@@ -14,6 +14,7 @@ import ActionButton from '../../../helpers/ui/actionButton';
 import Modal from '../../../helpers/ui/modal';
 import { getConfigValue } from '../../../helpers/utils';
 import SettingsSwitch from '../../../helpers/ui/settingsSwitch';
+import { DEFAULT_TEMPLATE_ID, getTemplates, templateRegistry } from '../../../templates/registry';
 
 type Provider = 'youtube' | 'facebook' | 'other' | 'whip';
 
@@ -44,6 +45,11 @@ const RtmpModal = () => {
   const [serverKey, setServerKey] = useState<string>('');
   const [displayError, setDisplayError] = useState<string>('');
   const [isLoading, setIsLoading] = useState(false);
+  const [templateId, setTemplateId] = useState<string>(() => {
+    const configured = externalBroadcastingFeatures?.recorderBotOptions?.templateId;
+    return configured && templateRegistry.has(configured) ? configured : DEFAULT_TEMPLATE_ID;
+  });
+  const templates = getTemplates();
 
   useEffect(() => {
     if (provider === 'other' || provider === 'whip') {
@@ -99,6 +105,7 @@ const RtmpModal = () => {
         recorderBotOptions: {
           enableAutoCloseChatPanel,
           durationAfterLastMessage,
+          templateId,
         },
       });
 
@@ -151,6 +158,7 @@ const RtmpModal = () => {
       t,
       enableAutoCloseChatPanel,
       durationAfterLastMessage,
+      templateId,
     ],
   );
 
@@ -221,6 +229,17 @@ const RtmpModal = () => {
             />
           )}
           <div className="mt-2 border-t border-Gray-100 dark:border-Gray-800 pt-4">
+            <Dropdown
+              label={t('recorder-bot-options.template')}
+              id="rtmp-template"
+              value={templateId}
+              onChange={(e) => setTemplateId(e as string)}
+              options={templates.map((template) => ({
+                value: template.id,
+                text: template.name,
+              }))}
+              helpText={t('recorder-bot-options.template-help')}
+            />
             <SettingsSwitch
               label={t('recorder-bot-options.enable-auto-close-chat-panel')}
               enabled={enableAutoCloseChatPanel}

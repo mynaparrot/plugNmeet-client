@@ -1,22 +1,17 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChangeVisibilityRes, ChangeVisibilityResSchema } from 'plugnmeet-protocol-js';
-import { create, toBinary } from '@bufbuild/protobuf';
-import { debounce } from 'es-toolkit';
 
 import { store, useAppDispatch, useAppSelector } from '../../../store';
-import { updateIsActiveWhiteboard } from '../../../store/slices/bottomIconsActivitySlice';
 import { addUserNotification } from '../../../store/slices/roomSettingsSlice';
-import sendAPIRequest from '../../../helpers/api/plugNmeetAPI';
 import { WhiteBoardIconSVG } from '../../../assets/Icons/WhiteBoardIconSVG';
 import { participantsSelector } from '../../../store/slices/participantSlice';
 import { isWorkspaceControlledByAIAgent } from '../../../helpers/aiAgentSession';
+import { canControlWhiteboard } from '../../whiteboard/helpers/whiteboardVisibility';
+import { setWhiteboardActive } from '../../../engine/controllers/stageCoordinator';
 
 const WhiteboardIcon = () => {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
-  const isInitialMount = useRef(true);
-  const isLocalAction = useRef(false);
 
   const { showTooltip, allowedWhiteboard, currentUserId, isAdmin, isRecorder } = useMemo(() => {
     const session = store.getState().session;
@@ -41,76 +36,15 @@ const WhiteboardIcon = () => {
   );
 
   const isAiWorkspaceControlled = useAppSelector(isWorkspaceControlledByAIAgent);
-  const canControlWhiteboard = useMemo(() => {
-    // only user who is admin and presenter can control whiteboard
-    return !isAiWorkspaceControlled && isAdmin && isPresenter && !isRecorder;
-  }, [isAdmin, isPresenter, isRecorder, isAiWorkspaceControlled]);
+  const canControl = canControlWhiteboard({
+    isAiWorkspaceControlled,
+    isAdmin,
+    isPresenter,
+    isRecorder,
+  });
   // The AI agent automates the board; a board the presenter opened stays open.
-  const isPresenterBoardInProgress = !canControlWhiteboard && !!isVisible && !!isActiveWhiteboard;
+  const isPresenterBoardInProgress = !canControl && !!isVisible && !!isActiveWhiteboard;
   const isLockedControl = isAiWorkspaceControlled || isPresenterBoardInProgress;
-
-  useEffect(() => {
-    if (!allowedWhiteboard) {
-      return;
-    }
-
-    // If the change was initiated locally, we don't need to process the echo.
-    if (isLocalAction.current) {
-      isLocalAction.current = false;
-      return;
-    }
-
-    if (isVisible) {
-      dispatch(updateIsActiveWhiteboard(true));
-    } else if (!isVisible) {
-      dispatch(updateIsActiveWhiteboard(false));
-    }
-    //eslint-disable-next-line
-  }, [isVisible]);
-
-  // oxlint-disable-next-line react-hooks/exhaustive-deps
-  const debouncedSendRequest = useCallback(
-    // eslint-disable-next-line react/use-memo
-    debounce(async (isActive: boolean) => {
-      const currentRoom = store.getState().session.currentRoom;
-      const isVisible = currentRoom.metadata?.roomFeatures?.whiteboardFeatures?.visible;
-
-      if (isActive === isVisible) {
-        return;
-      }
-
-      const sendRequest = async (body: ChangeVisibilityRes) => {
-        await sendAPIRequest(
-          'changeVisibility',
-          toBinary(ChangeVisibilityResSchema, body),
-          false,
-          'application/protobuf',
-        );
-      };
-
-      const body = create(ChangeVisibilityResSchema, {
-        roomId: currentRoom.roomId,
-        visibleWhiteBoard: isActive,
-      });
-      await sendRequest(body);
-      // After sending, we can listen for remote changes again.
-      isLocalAction.current = false;
-    }, 200),
-    [],
-  );
-
-  useEffect(() => {
-    if (!canControlWhiteboard) {
-      return;
-    }
-
-    if (isInitialMount.current) {
-      isInitialMount.current = false;
-      return;
-    }
-
-    debouncedSendRequest(isActiveWhiteboard);
-  }, [canControlWhiteboard, isActiveWhiteboard, debouncedSendRequest]);
 
   const toggleWhiteboard = useCallback(() => {
     // prevent toggling whiteboard during screen sharing
@@ -135,8 +69,7 @@ const WhiteboardIcon = () => {
       );
       return;
     }
-    isLocalAction.current = true;
-    dispatch(updateIsActiveWhiteboard(!isActiveWhiteboard));
+    void setWhiteboardActive(!isActiveWhiteboard);
   }, [dispatch, isActiveWhiteboard, isAiWorkspaceControlled, isPresenterBoardInProgress, t]);
 
   const tooltipText = isAiWorkspaceControlled

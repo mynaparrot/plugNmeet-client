@@ -43,7 +43,7 @@ const VerticalLayout = ({
   const shouldBeAtBottom = (isMobile || isTablet) && isPortrait;
   const strip = APP_LAYOUT_CLASSES.verticalWebcams;
 
-  const wrapperClasses = `vertical-webcams-wrapper group absolute z-20 transition-all duration-300 bg-Gray-25 dark:bg-dark-primary border-Gray-200 dark:border-Gray-800 ${
+  const wrapperClasses = `vertical-webcams-wrapper pnm-webcams pnm-webcams-vertical group absolute z-20 transition-all duration-300 bg-Gray-25 dark:bg-dark-primary border-Gray-200 dark:border-Gray-800 ${
     shouldBeAtBottom
       ? `vertical-bottom-layout bottom-0 start-0 end-0 ${strip.bottomBarHeight} border-t w-full flex flex-row justify-center items-center px-2 py-1.5 not-extended`
       : `p-2 top-0 end-0 h-full border-s flex flex-col justify-center ${

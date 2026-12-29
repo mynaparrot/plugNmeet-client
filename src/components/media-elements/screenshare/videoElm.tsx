@@ -14,9 +14,10 @@ const LOADED_FALLBACK_MS = 3000;
 interface IVideoElmProps {
   track: RemoteTrackPublication | LocalTrackPublication;
   userId?: string;
+  withWebcams?: boolean;
 }
 
-const VideoElm = ({ track, userId }: IVideoElmProps) => {
+const VideoElm = ({ track, userId, withWebcams = false }: IVideoElmProps) => {
   const { t } = useTranslation();
   const ref = useRef<HTMLVideoElement>(null);
   const isNatsServerConnected = useAppSelector((state) => state.roomSettings.isNatsServerConnected);
@@ -93,7 +94,12 @@ const VideoElm = ({ track, userId }: IVideoElmProps) => {
   }, []);
 
   return (
-    <div className="screen-share-video group relative w-full h-full flex flex-col overflow-hidden">
+    <div
+      className={clsx(
+        'screen-share-video pnm-screenshare group relative w-full flex flex-col overflow-hidden',
+        withWebcams && 'pnm-screenshare-with-webcams',
+      )}
+    >
       <div className="relative w-full flex-1 min-h-0">
         {!isLoaded && (
           <div className="loading-status absolute flex h-full w-full items-center justify-center bg-black/50">
@@ -105,7 +111,7 @@ const VideoElm = ({ track, userId }: IVideoElmProps) => {
         )}
         {isLoaded && (
           <button
-            className="absolute z-10 bottom-2 end-2 p-1 bg-black/50 rounded-md opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+            className="absolute z-10 end-2 p-1 bg-black/50 rounded-md opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
             onClick={fullScreen}
             aria-label="Fullscreen"
           >
@@ -114,10 +120,10 @@ const VideoElm = ({ track, userId }: IVideoElmProps) => {
         )}
         <video
           ref={ref}
-          className={clsx('video-player absolute w-full h-full', {
+          className={clsx('video-player absolute', {
             'self-screen-share !w-auto !h-52 !start-1/2 !top-1/2 ltr:!-translate-x-1/2 rtl:!translate-x-1/2 !-translate-y-1/2':
               self,
-            'remote-screen-share start-0 top-0': !self,
+            'remote-screen-share': !self,
           })}
         />
         {self && (

@@ -139,6 +139,7 @@ interface QueuedTarget {
 export class LatestNavigationQueue {
   private seq = 0;
   private latestToken = 0;
+  private epoch = 0;
   private running: QueuedTarget | null = null;
   private bootstrapToken: number | null = null;
   private pending: QueuedTarget | null = null;
@@ -147,6 +148,14 @@ export class LatestNavigationQueue {
   private supersedeWaiters = new Set<() => void>();
   private latestTransition: NavigationTransition | null = null;
   private latestOnIdle: (() => void) | undefined;
+
+  /** Abandon in-flight and queued work because the mounted canvas is gone. */
+  invalidate(): void {
+    this.epoch++;
+    this.latestToken = ++this.seq;
+    this.pending = null;
+    this.notifySuperseded();
+  }
 
   /** Record a navigation request; every older target is now obsolete. */
   request(target: NavigationTarget, options: { force?: boolean } = {}): void {
@@ -189,14 +198,19 @@ export class LatestNavigationQueue {
    * cannot start a new drain between the wait and the claim.
    */
   private async waitAndStartBootstrap(run: NavigationJob, onIdle?: () => void): Promise<void> {
+    const epoch = this.epoch;
     while (this.activeDrain) {
       await this.activeDrain;
+    }
+    if (epoch !== this.epoch) {
+      return;
     }
     return this.claimBootstrap(run, onIdle);
   }
 
   private claimBootstrap(run: NavigationJob, onIdle?: () => void): Promise<void> {
     const token = ++this.seq;
+    const epoch = this.epoch;
     this.latestToken = token;
     this.bootstrapToken = token;
     this.notifySuperseded();
@@ -212,7 +226,7 @@ export class LatestNavigationQueue {
         }
         // The job is over: the abortable waits it raced with cannot settle.
         this.supersedeWaiters.clear();
-        if (this.canRelease()) {
+        if (epoch === this.epoch && this.canRelease()) {
           onIdle?.();
         }
       }
@@ -248,6 +262,7 @@ export class LatestNavigationQueue {
     if (this.activeDrain) {
       return this.activeDrain;
     }
+    const epoch = this.epoch;
 
     // Claim ownership before the loop can run (it may finish synchronously).
     let settle!: () => void;
@@ -273,7 +288,7 @@ export class LatestNavigationQueue {
       } finally {
         this.activeDrain = null;
         settle();
-        if (this.canRelease()) {
+        if (epoch === this.epoch && this.canRelease()) {
           this.latestOnIdle?.();
         }
       }

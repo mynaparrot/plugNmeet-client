@@ -13,7 +13,7 @@ import { CurrentConnectionEvents } from '../../../helpers/livekit/types';
 import { getMediaServerConn } from '../../../helpers/livekit/utils';
 import { store, useAppSelector } from '../../../store';
 
-const ScreenShareElements = () => {
+const ScreenShareElements = ({ withWebcams = false }: { withWebcams?: boolean }) => {
   const { t } = useTranslation();
   const isActiveScreenSharingView = useAppSelector(
     (state) => state.roomSettings.activeScreenSharingView,
@@ -88,7 +88,14 @@ const ScreenShareElements = () => {
                 </div>,
               );
             } else {
-              elm.push(<VideoElm key={track.trackSid} track={track} userId={userId} />);
+              elm.push(
+                <VideoElm
+                  key={track.trackSid}
+                  track={track}
+                  userId={userId}
+                  withWebcams={withWebcams}
+                />,
+              );
             }
           } else if (
             track.source === Track.Source.ScreenShareAudio &&
@@ -109,6 +116,7 @@ const ScreenShareElements = () => {
     screenShareTracks,
     isActiveScreenSharingView,
     incomingScreensharePaused,
+    withWebcams,
     currentConnection,
     t,
   ]);

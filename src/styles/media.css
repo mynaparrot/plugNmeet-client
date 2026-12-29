@@ -243,10 +243,6 @@
   @apply text-white;
 }
 
-.fullWidthMainArea .select-camera-number {
-  @apply hidden;
-}
-
 .select-camera-number {
   @apply flex items-center absolute start-6 text-xs top-0;
 }
@@ -283,43 +279,6 @@
 
 .video-camera-item.speaking::before {
   @apply border-Blue2-500;
-}
-
-#main-area.fullWidthMainArea .middle-fullscreen-wrapper {
-  @apply relative;
-}
-#main-area.fullWidthMainArea .all-webcam-wrapper {
-  @apply absolute w-[212px] h-full block py-[30px] px-0 z-2 end-0 bg-white;
-}
-#main-area.fullWidthMainArea .all-webcam-wrapper .video-camera-item::after {
-  @apply bg-transparent opacity-100;
-}
-#main-area.fullWidthMainArea .all-webcam-wrapper .video-camera-item .name {
-  @apply opacity-100 top-auto start-3;
-}
-#main-area.fullWidthMainArea
-  .all-webcam-wrapper
-  .video-camera-item
-  .connection-status {
-  @apply flex;
-}
-#main-area.fullWidthMainArea
-  .all-webcam-wrapper
-  .video-camera-item
-  .mic-status {
-  @apply flex;
-}
-#main-area.fullWidthMainArea .all-webcam-wrapper button.previous-cam {
-  @apply top-0 w-full start-0 rotate-0;
-}
-#main-area.fullWidthMainArea .all-webcam-wrapper button.next-cam {
-  @apply absolute w-full start-0 rotate-0 bottom-0 top-auto;
-}
-#main-area.fullWidthMainArea .all-webcam-wrapper .all-webcam-wrapper-inner {
-  @apply block py-0 px-[5px];
-}
-#main-area.fullWidthMainArea .middle-fullscreen-wrapper {
-  @apply flex-auto w-full h-full;
 }
 
 .middle-fullscreen-wrapper.verticalsWebcamsActivated {
@@ -361,135 +320,6 @@
   @apply h-[calc(33.33%-10px)] my-2 mx-0;
 }
 
-.share-screen-wrapper.is-share-screen-running .screen-share-video {
-  @apply h-full w-full;
-}
-.share-screen-wrapper.is-share-screen-running
-  .screen-share-video
-  video.video-player {
-  @apply h-[calc(100%-30px)] w-[calc(100%-30px)] top-[15px] start-[15px];
-}
-
-.landscape-device.is-mobile #main-area.fullWidthMainArea .share-screen-wrapper {
-  @apply h-full;
-}
-.landscape-device.is-mobile
-  #main-area.fullWidthMainArea
-  .middle-fullscreen-wrapper
-  .notepad-wrapper {
-  @apply top-[3%] relative mt-0;
-}
-.landscape-device.is-mobile
-  #main-area.fullWidthMainArea
-  .middle-fullscreen-wrapper
-  .externalMediaPlayerWrapper {
-  @apply h-full;
-}
-.landscape-device.is-mobile
-  #main-area.fullWidthMainArea
-  .middle-fullscreen-wrapper
-  .externalMediaPlayerWrapper
-  .media-player-inner
-  div {
-  margin: auto;
-}
-.landscape-device.is-mobile
-  #main-area.fullWidthMainArea
-  .middle-fullscreen-wrapper
-  .externalMediaPlayerWrapper
-  .media-player-inner
-  div
-  div {
-  @apply pb-0;
-}
-.landscape-device.is-mobile
-  #main-area.fullWidthMainArea
-  .middle-fullscreen-wrapper
-  .external-display-link-wrapper {
-  @apply m-0 p-2;
-}
-.landscape-device.is-mobile
-  #main-area.fullWidthMainArea
-  .middle-fullscreen-wrapper
-  .all-webcam-wrapper.vertical-webcams.total-cam-1 {
-  @apply p-0;
-}
-.landscape-device.is-mobile
-  #main-area.fullWidthMainArea
-  .middle-fullscreen-wrapper
-  .all-webcam-wrapper.vertical-webcams.total-cam-1
-  .all-webcam-wrapper-inner {
-  display: flex !important;
-  @apply flex-wrap items-center;
-}
-.landscape-device.is-mobile
-  #main-area.fullWidthMainArea
-  .middle-fullscreen-wrapper
-  .all-webcam-wrapper.vertical-webcams.total-cam-1
-  .all-webcam-wrapper-inner
-  .video-camera-item {
-  @apply h-[45%];
-}
-.landscape-device.is-mobile
-  #main-area.fullWidthMainArea
-  .middle-fullscreen-wrapper
-  .all-webcam-wrapper.vertical-webcams.total-cam-2 {
-  @apply p-0;
-}
-.landscape-device.is-mobile
-  #main-area.fullWidthMainArea
-  .middle-fullscreen-wrapper
-  .all-webcam-wrapper.vertical-webcams.total-cam-2
-  .all-webcam-wrapper-inner {
-  display: flex !important;
-  @apply flex-wrap items-center;
-}
-.landscape-device.is-mobile
-  #main-area.fullWidthMainArea
-  .middle-fullscreen-wrapper
-  .all-webcam-wrapper.vertical-webcams.total-cam-2
-  .all-webcam-wrapper-inner
-  .video-camera-item {
-  @apply h-[45%];
-}
-.landscape-device.is-mobile
-  #main-area.fullWidthMainArea
-  .middle-fullscreen-wrapper
-  .all-webcam-wrapper.vertical-webcams.total-cam-3 {
-  @apply p-0;
-}
-.landscape-device.is-mobile
-  #main-area.fullWidthMainArea
-  .middle-fullscreen-wrapper
-  .all-webcam-wrapper.vertical-webcams.total-cam-3
-  .all-webcam-wrapper-inner {
-  display: flex !important;
-  @apply flex-wrap items-center;
-}
-.landscape-device.is-mobile
-  #main-area.fullWidthMainArea
-  .middle-fullscreen-wrapper
-  .all-webcam-wrapper.vertical-webcams.total-cam-3
-  .all-webcam-wrapper-inner
-  .video-camera-item {
-  @apply h-[30%];
-}
-.landscape-device.is-mobile
-  #main-area.fullWidthMainArea
-  .middle-fullscreen-wrapper
-  .all-webcam-wrapper.vertical-webcams
-  .all-webcam-wrapper-inner
-  .video-camera-item {
-  @apply w-full;
-}
-.landscape-device.is-mobile
-  #main-area.fullWidthMainArea
-  .middle-fullscreen-wrapper.verticalsWebcamsActivated
-  .screen-share-video
-  button {
-  @apply bottom-[55px];
-}
-
 .portrait-device.is-mobile .middle-fullscreen-wrapper .screen-share-video {
   @apply h-full m-0 p-2;
 }
@@ -515,12 +345,6 @@
   @apply m-0 p-2 h-full;
 }
 
-.landscape-device.is-tablet
-  #main-area.fullWidthMainArea
-  .middle-fullscreen-wrapper.verticalsWebcamsActivated
-  .all-webcam-wrapper {
-  height: 100%;
-}
 .landscape-device.is-tablet
   .camera-row-1.total-items-5.inner-items-2
   .video-camera-item {
@@ -553,52 +377,6 @@
 .portrait-device.is-tablet .camera-row-0.total-items-3 .video-camera-item {
   @apply w-full h-1/3;
 }
-/* Portrait tablet: content heights above the bottom bar.
-   Whiteboard, notepad, and external-link define their own heights in JSX
-   (h-[calc(100%-50px)]). Screen-share (h-full) and external-media (no JSX
-   height) get a small gap here because the wrapper's pb-[110px] already
-   reserves the 110px bottom bar. */
-.portrait-device.is-tablet
-  #main-area.fullWidthMainArea
-  .middle-fullscreen-wrapper.verticalsWebcamsActivated
-  .screen-share-video {
-  @apply h-[calc(100%-10px)] mt-0;
-}
-.portrait-device.is-tablet
-  #main-area.fullWidthMainArea
-  .middle-fullscreen-wrapper.verticalsWebcamsActivated
-  .screen-share-video
-  button {
-  @apply absolute bottom-0;
-}
-.portrait-device.is-tablet
-  #main-area.fullWidthMainArea
-  .middle-fullscreen-wrapper.verticalsWebcamsActivated
-  .Div-external-media-player {
-  @apply h-[calc(100%-10px)] mt-0;
-}
-.portrait-device.is-tablet
-  #main-area.fullWidthMainArea
-  .all-webcam-wrapper.vertical-webcams
-  .all-webcam-wrapper-inner {
-  display: flex !important;
-  @apply justify-center;
-}
-.portrait-device.is-tablet
-  #main-area.fullWidthMainArea
-  .all-webcam-wrapper.vertical-webcams
-  .all-webcam-wrapper-inner
-  button.next-cam {
-  @apply -right-[42px] w-[100px] left-auto h-5 top-[45px] -rotate-90;
-}
-.portrait-device.is-tablet
-  #main-area.fullWidthMainArea
-  .all-webcam-wrapper.vertical-webcams
-  .all-webcam-wrapper-inner
-  button.previous-cam {
-  @apply right-auto w-[100px] -left-[42px] h-5 top-[45px] -rotate-90 pt-0;
-}
-
 .webcam-prev-page .icon {
   inset-inline-end: auto;
   transform: rotate(180deg);

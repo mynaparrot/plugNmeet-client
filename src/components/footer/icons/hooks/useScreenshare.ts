@@ -6,7 +6,7 @@ import { NativeMediaSource } from 'plugnmeet-protocol-js';
 import { store, useAppDispatch, useAppSelector } from '../../../../store';
 import { updateIsActiveScreenshare } from '../../../../store/slices/bottomIconsActivitySlice';
 import { updateScreenSharing } from '../../../../store/slices/sessionSlice';
-import { getScreenShareResolution } from '../../../../helpers/utils';
+import { getScreenShareResolution, isEffectiveMediaLocked } from '../../../../helpers/utils';
 import { getMediaServerConnRoom } from '../../../../helpers/livekit/utils';
 import { addUserNotification } from '../../../../store/slices/roomSettingsSlice';
 import {
@@ -35,16 +35,18 @@ const useScreenshare = (): UseScreenshareReturn => {
   const currentRoom = getMediaServerConnRoom();
   const { t } = useTranslation();
 
-  const { isAdmin, isScreenShareAllowed, isMobileOrTablet, showTooltip } = useMemo(() => {
-    const session = store.getState().session;
-    const deviceType = session.userDeviceType;
-    return {
-      isAdmin: !!session.currentUser?.metadata?.isAdmin,
-      isScreenShareAllowed: !!session.currentRoom.metadata?.roomFeatures?.allowScreenShare,
-      isMobileOrTablet: deviceType === 'mobile' || deviceType === 'tablet',
-      showTooltip: deviceType === 'desktop',
-    };
-  }, []);
+  const { isAdmin, defaultLock, isScreenShareAllowed, isMobileOrTablet, showTooltip } =
+    useMemo(() => {
+      const session = store.getState().session;
+      const deviceType = session.userDeviceType;
+      return {
+        isAdmin: !!session.currentUser?.metadata?.isAdmin,
+        defaultLock: !!session.currentRoom.metadata?.defaultLockSettings?.lockScreenSharing,
+        isScreenShareAllowed: !!session.currentRoom.metadata?.roomFeatures?.allowScreenShare,
+        isMobileOrTablet: deviceType === 'mobile' || deviceType === 'tablet',
+        showTooltip: deviceType === 'desktop',
+      };
+    }, []);
 
   const isActiveScreenshare = useAppSelector(
     (state) => state.bottomIconsActivity.isActiveScreenshare,
@@ -57,7 +59,10 @@ const useScreenshare = (): UseScreenshareReturn => {
   const hybrid = isHybridMode();
   const { available: nativeAvailable } = useNativePublisherStatus();
 
-  const isLocked = useMemo(() => !!(isScreenshareLock && !isAdmin), [isAdmin, isScreenshareLock]);
+  const isLocked = useMemo(
+    () => isEffectiveMediaLocked({ isAdmin, userLock: isScreenshareLock, defaultLock }),
+    [isAdmin, isScreenshareLock, defaultLock],
+  );
 
   const endScreenShare = useCallback(async () => {
     if (hybrid) {

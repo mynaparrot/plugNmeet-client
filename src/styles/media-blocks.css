@@ -1,0 +1,63 @@
+.pnm-webcams {
+  @apply h-full;
+}
+
+.pnm-webcams.pnm-webcams-vertical .select-camera-number {
+  @apply hidden;
+}
+
+.middle-fullscreen-wrapper {
+  @apply relative flex-auto w-full h-full;
+}
+
+.pnm-screenshare {
+  @apply h-full w-full;
+}
+
+.pnm-screenshare button {
+  bottom: 0.5rem;
+}
+
+.pnm-screenshare video.video-player {
+  @apply h-[calc(100%-30px)] w-[calc(100%-30px)] top-[15px] start-[15px];
+}
+
+.landscape-device.is-mobile .share-screen-wrapper {
+  @apply h-full;
+}
+
+.landscape-device.is-mobile .pnm-external-media {
+  @apply h-full;
+}
+
+.landscape-device.is-mobile .pnm-external-media .media-player-inner div {
+  margin: auto;
+}
+
+.landscape-device.is-mobile .pnm-external-media .media-player-inner div div {
+  @apply pb-0;
+}
+
+.pnm-external-link {
+  @apply m-auto mt-9 p-2 sm:px-5;
+}
+
+.landscape-device.is-mobile .pnm-external-link {
+  @apply m-0 p-2;
+}
+
+.landscape-device.is-mobile .pnm-screenshare.pnm-screenshare-with-webcams button {
+  @apply bottom-[55px];
+}
+
+.portrait-device.is-tablet .pnm-screenshare.pnm-screenshare-with-webcams {
+  @apply h-[calc(100%-10px)] mt-0;
+}
+
+.portrait-device.is-tablet .pnm-screenshare.pnm-screenshare-with-webcams button {
+  @apply absolute bottom-0;
+}
+
+.portrait-device.is-tablet .pnm-external-media-with-webcams {
+  @apply h-[calc(100%-10px)] mt-0;
+}

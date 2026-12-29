@@ -29,7 +29,12 @@ import {
   updateMicrophoneConfig,
   updateSelectedAudioDevice,
 } from '../../../store/slices/roomSettingsSlice';
-import { getAudioPreset, getInputMediaDevices, sleep } from '../../../helpers/utils';
+import {
+  getAudioPreset,
+  getInputMediaDevices,
+  isEffectiveMediaLocked,
+  sleep,
+} from '../../../helpers/utils';
 import { getMediaServerConnRoom } from '../../../helpers/livekit/utils';
 import {
   applyNoiseSuppressorState,
@@ -102,7 +107,7 @@ const MicrophoneIcon = () => {
 
   // Lock if not an admin & user-specific lock is set, or fall back to room default.
   const isLocked = useMemo(
-    () => isObserver || (!isAdmin && (isMicLock ?? defaultLock)),
+    () => isObserver || isEffectiveMediaLocked({ isAdmin, userLock: isMicLock, defaultLock }),
     [isObserver, isAdmin, isMicLock, defaultLock],
   );
 

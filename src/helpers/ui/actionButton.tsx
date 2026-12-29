@@ -2,7 +2,7 @@ import React from 'react';
 import { LoadingIcon } from '../../assets/Icons/Loading';
 import clsx from 'clsx';
 
-interface IActionButtonProps {
+export interface IActionButtonProps {
   onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
   isLoading?: boolean;
   buttonType?: 'button' | 'submit' | 'reset';

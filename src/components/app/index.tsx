@@ -1,17 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import ErrorPage, { IErrorPageProps } from '../extra-pages/Error';
-import Loading from '../extra-pages/Loading';
-import Footer from '../footer';
-import Header from '../header';
-import MainAreaWithPip from '../main-area';
-import Landing from '../landing';
-import InsertE2EEKey from '../extra-pages/InsertE2EEKey';
+import type { IErrorPageProps } from '../extra-pages/Error';
+import CoreControllers, { RoomEntryEffects } from '../../engine/controllers';
+import { AppProvider } from './AppProvider';
+import LandingRoot from '../../engine/controllers/landing';
+import CoreDialogHost from '../../engine/dialogs';
+import TemplateRoot from '../../engine/templates';
 import DummyAudio from './dummyAudio';
 import ErrorBoundary from './ErrorBoundary';
+import AudioElements from '../media-elements/audios';
+import { PipProvider } from '../pip/pipProvider';
+import PublicChatPip from '../pip/publicChatPip';
 
-import { store, useAppDispatch } from '../../store';
+import { store, useAppDispatch, useAppSelector } from '../../store';
 import { addServerVersion, addToken } from '../../store/slices/sessionSlice';
 import AudioNotification from './audioNotification';
 import AudioPlayModal from './audioPlayModal';
@@ -48,6 +50,10 @@ const App = () => {
   useWatchVisibilityChange();
   const { deviceClass, orientationClass } = useWatchWindowSize(currentMediaServerConn?.room);
   useThemeSettings();
+  const isRecorderFromStore = useAppSelector((state) => !!state.session.currentUser?.isRecorder);
+  const isRecorder = (!!openConnInfo && isUserRecorder(openConnInfo.userId)) || isRecorderFromStore;
+  const openConnection = useCallback(() => setOpenConn(true), []);
+  const handleRoomReady = useCallback(() => setIsAppReady(true), []);
 
   useEffect(() => {
     // make sure we're using correct body dir
@@ -132,46 +138,66 @@ const App = () => {
 
   const renderElms = () => {
     if (loading) {
-      return <Loading text={t(`app.${roomConnectionStatus}`)} />;
+      return (
+        <TemplateRoot
+          screen="loading"
+          screenProps={{ message: t(`app.${roomConnectionStatus}`) }}
+          isRecorder={isRecorder}
+        />
+      );
     }
 
     if (error) {
-      return <ErrorPage title={error.title} text={error.text} />;
+      return (
+        <TemplateRoot
+          screen="error"
+          screenProps={{ title: error.title, text: error.text }}
+          isRecorder={isRecorder}
+        />
+      );
     }
 
     if (roomConnectionStatus === 'insert-e2ee-key') {
-      return <InsertE2EEKey setOpenConn={setOpenConn} />;
+      return <TemplateRoot screen="e2ee" isRecorder={isRecorder} />;
     }
 
     if (!isAppReady) {
-      return <Landing setIsAppReady={setIsAppReady} roomConnectionStatus={roomConnectionStatus} />;
+      return <LandingRoot isRecorder={isRecorder} />;
     }
 
     return (
       // Kept below App's connection effects so remounting never re-creates the session.
       <ErrorBoundary autoRemount>
-        <main
-          className="plugNmeet-app overflow-hidden h-full flex flex-col"
-          aria-label="Main content"
-        >
-          <Header />
-          <MainAreaWithPip />
-          <Footer />
+        <PipProvider>
+          <TemplateRoot isRecorder={isRecorder} />
+          <PublicChatPip />
+          <RoomEntryEffects />
+          <CoreControllers />
+          <CoreDialogHost />
           <AudioNotification />
           <DummyAudio />
           <ReactionsOverlay />
           {roomConnectionStatus === 'room-ready' && <AudioPlayModal />}
-        </main>
+          <AudioElements />
+        </PipProvider>
       </ErrorBoundary>
     );
   };
 
   return (
-    <div
-      className={`${orientationClass} ${deviceClass} ${userTypeClass} h-dvh bg-Gray-50 dark:bg-dark-secondary`}
+    <AppProvider
+      roomConnectionStatus={roomConnectionStatus}
+      openConnection={openConnection}
+      onRoomReady={handleRoomReady}
     >
-      {renderElms()}
-    </div>
+      <div
+        className={`${orientationClass} ${deviceClass} ${userTypeClass} ${
+          isRecorder ? 'isRecorder' : ''
+        } h-dvh bg-Gray-50 dark:bg-dark-secondary`}
+      >
+        {renderElms()}
+      </div>
+    </AppProvider>
   );
 };
 

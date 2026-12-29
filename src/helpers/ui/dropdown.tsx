@@ -16,7 +16,7 @@ export interface ISelectOption {
   text: string;
 }
 
-interface ISelectProps {
+export interface ISelectProps {
   label?: string;
   id: string;
   value: string | number | Array<string>;

@@ -2,7 +2,7 @@ import React from 'react';
 import { Field, Label, Switch } from '@headlessui/react';
 import clsx from 'clsx';
 
-interface ISettingsSwitchProps {
+export interface ISettingsSwitchProps {
   label: string;
   enabled: boolean;
   onChange: (enabled: boolean) => void;

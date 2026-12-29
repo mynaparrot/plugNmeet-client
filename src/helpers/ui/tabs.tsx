@@ -8,7 +8,7 @@ export interface ITabItem {
   content: React.ReactNode;
 }
 
-interface ITabsProps {
+export interface ITabsProps {
   uniqueKey: string;
   items: ITabItem[];
   vertical?: boolean;

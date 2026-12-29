@@ -1,0 +1,11 @@
+# Local/custom templates are ignored by default. Built-in templates and shared template infrastructure stay tracked via this allowlist;
+# add new built-in template directories or shared files here.
+/*
+!/.gitignore
+!/README.md
+!/registry.ts
+!/__tests__/
+!/default/
+!/media-room/
+!/stage/
+!/sdk/
