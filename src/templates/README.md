@@ -14,6 +14,7 @@ Working reference for templates under `client/src/templates`.
 
 - `templates/default/`: default `Layout`, `Header`, `Footer`, and named screens.
 - `templates/media-room/`: example media-focused room template reusing `default/Header`, generic main-area layout utilities, and a reduced media footer.
+- `templates/stage/`: example presentation template with full-bleed styling, a custom floating control deck, floating side panels, and custom `Loading`/`Error`/`Landing`/`Waiting` screens composed from SDK primitives.
 - `templates/sdk/`: public stable SDK plus explicit `controls`, `ui`, `landing`, and `unstable` entry points.
 - `templates/registry.ts`: template discovery and selection.
 - `engine/templates/`: template runtime, readiness markers, fallback, and error boundaries.
@@ -38,6 +39,9 @@ export default defineTemplate({
 ```
 
 - `Layout` is required. `Loading`, `Error`, `E2EEKey`, `Landing`, and `Waiting` are optional.
+- `Loading` may be a tiny synchronous component (imported eagerly). It then renders without a
+  Suspense fallback on boot and is reused while the template's lazy screens load, so the default
+  loading page never flashes. Lazy `Loading` screens are still supported.
 - The registry auto-discovers `src/templates/*/index.ts` and skips `sdk`. Duplicate ids throw.
 - Room selection uses the local Layout choice from Room Settings -> Application, then `?layout=<id>`, then config `defaultLayout`, then `default`. Unknown ids warn and are skipped.
 - The local Layout choice is an in-session room choice only; recorder and pre-room behavior are unchanged.
@@ -102,7 +106,8 @@ Panel blocks accept `onResizeStateChange`. `SidePanel` also supports `unmount`, 
 
 Header blocks: `Logo`, `RoomTitle`, `Duration`, `ConnectionStatus`, `CountdownTimer`,
 `DarkThemeSwitcher`, `UserNotifications`, `VolumeControl`, `AIAgentStatus`, `BackToMainButton`,
-`MediaDegradationBanner`, and `HeaderMenu`.
+`MediaDegradationBanner`, and `HeaderMenu`. `RoomTitle` accepts an optional `className` that
+replaces its default header text presentation; omit it for the standard header look.
 
 Preserve default compatibility hooks when reusing the default look: `#main-header`, `#main-footer`,
 `#main-area`, `.inner`, `.middle-area`, `.plugNmeet-app-main-area`, `.side-panel-resizing`,
@@ -210,8 +215,9 @@ Type-only exports: `RootState`, `AppDispatch`, `PnmApiError`, `IConnectLivekit`,
 
 The default and media-room templates stay on stable APIs except intentional static reads:
 
-- `default/Header.tsx`, `default/Footer.tsx`, and `media-room/Layout.tsx` import only `store` from
-  `../sdk/unstable` and read `store.getState().session.currentUser?.isRecorder`.
+- `default/Header.tsx`, `default/Footer.tsx`, `media-room/Layout.tsx`, and
+  `stage/StageConsole.tsx` import only `store` from `../sdk/unstable` and read
+  `store.getState().session.currentUser?.isRecorder`.
 - `useCurrentUser` was intentionally removed; do not add it back.
 
 ## 12. Styling
@@ -236,6 +242,10 @@ The default and media-room templates stay on stable APIs except intentional stat
   `.error-app-bg`, `.footer-icon-bg`, `.side-panel-bg-color`, `.primary-button`, `.secondary-button`,
   and related anchors).
 - Templates own desktop/mobile/tablet layout, orientation, dark mode, and RTL correctness.
+- Prefer template-owned classes over overriding default utilities. When a visual override must beat
+  a utility, keep it to a single narrow `!important` scoped under the template id (for example the
+  transparent `#main-header` in `stage/style.css`), and never add `overflow` to header/footer/panel
+  roots.
 
 ## 13. Loading, readiness, and switching
 

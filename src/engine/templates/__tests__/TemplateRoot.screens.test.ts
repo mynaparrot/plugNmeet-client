@@ -211,6 +211,37 @@ describe('TemplateRoot screens', () => {
     expect(document.documentElement.dataset.template).toBe('acme');
   });
 
+  it('uses a synchronous template Loading screen as the fallback for lazy screens', async () => {
+    const acmeLayout = deferred<{ default: ComponentType }>();
+    const SyncLoading = ({ message }: LoadingScreenProps) =>
+      createElement('div', { 'data-testid': 'acme-sync-loading' }, message);
+    registerTemplate({
+      id: 'acme',
+      name: 'Acme',
+      Layout: lazy(() => acmeLayout.promise),
+      Loading: SyncLoading,
+    });
+    window.history.replaceState({}, '', '/?layout=acme');
+
+    await renderRoot({ screen: 'room' });
+
+    expect(screenWrapper('room')?.getAttribute('data-template')).toBe('acme');
+    expect(screenWrapper('room')?.getAttribute('data-pnm-ready')).toBeNull();
+    expect(container.querySelector('[data-testid="acme-sync-loading"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="acme-layout"]')).toBeNull();
+
+    await act(async () => {
+      acmeLayout.resolve({
+        default: () => createElement('div', { 'data-testid': 'acme-layout' }),
+      });
+      await acmeLayout.promise;
+    });
+    await flush();
+
+    expect(container.querySelector('[data-testid="acme-layout"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="acme-sync-loading"]')).toBeNull();
+  });
+
   it('falls back to the default screen when a non-default lazy screen fails', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     const acmeLanding = deferred<{ default: ComponentType }>();

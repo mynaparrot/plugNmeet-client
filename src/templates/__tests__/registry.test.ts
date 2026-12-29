@@ -64,6 +64,13 @@ describe('createTemplateRegistry', () => {
     expect(templateRegistry.get('media-room')?.name).toBe('Media Room');
   });
 
+  it('discovers the included stage example', () => {
+    expect(templateRegistry.get('stage')?.id).toBe('stage');
+    expect(templateRegistry.get('stage')?.name).toBe('Stage');
+    expect(templateRegistry.get('stage')?.Landing).toBeDefined();
+    expect(templateRegistry.get('stage')?.Waiting).toBeDefined();
+  });
+
   it('throws on duplicate template ids', () => {
     expect(() =>
       createTemplateRegistry({

@@ -15,7 +15,13 @@ export interface Template {
   id: string;
   name: string;
   Layout: LazyExoticComponent<ComponentType>;
-  Loading?: LazyExoticComponent<ComponentType<LoadingScreenProps>>;
+  /**
+   * A synchronous Loading screen avoids the default Suspense fallback and is also
+   * used while the template's other lazy screens load.
+   */
+  Loading?:
+    | ComponentType<LoadingScreenProps>
+    | LazyExoticComponent<ComponentType<LoadingScreenProps>>;
   Error?: LazyExoticComponent<ComponentType<ErrorScreenProps>>;
   E2EEKey?: LazyExoticComponent<ComponentType>;
   Landing?: LazyExoticComponent<ComponentType>;

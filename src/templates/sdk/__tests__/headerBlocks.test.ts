@@ -190,6 +190,9 @@ describe('SDK header blocks', () => {
     };
     await renderElement(createElement(RoomTitle));
     expect(container.querySelector('h2')?.textContent).toBe('Review Room');
+
+    await renderElement(createElement(RoomTitle, { className: 'custom-title' }));
+    expect(container.querySelector('h2')?.className).toBe('custom-title');
   });
 
   it('keeps the previous room title when metadata becomes empty', async () => {

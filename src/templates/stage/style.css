@@ -1,0 +1,468 @@
+@layer template {
+  /* ── Room: theater backdrop ─────────────────────────────── */
+  [data-template='stage'] .plugNmeet-app {
+    --st-surface-1: #eef3ff;
+    --st-surface-2: #dce7fb;
+    --st-surface-3: #cfdcf6;
+    --st-spot-a: rgba(59, 130, 246, 0.22);
+    --st-spot-b: rgba(139, 92, 246, 0.18);
+    --st-spot-c: transparent;
+    --st-spot-d: transparent;
+    --st-deck-bg: rgba(255, 255, 255, 0.82);
+    --st-deck-border: rgba(255, 255, 255, 0.85);
+    --st-deck-shadow: 0 22px 44px -26px rgba(15, 36, 77, 0.65);
+    --st-deck-accent: rgba(59, 130, 246, 0.55);
+    --st-divider: rgba(100, 116, 139, 0.28);
+    --st-tile-shadow: 0 16px 28px -22px rgba(15, 36, 77, 0.55);
+    --st-panel-shadow: 0 24px 48px -28px rgba(15, 36, 77, 0.6);
+    background-color: var(--st-surface-1);
+    background-image:
+      radial-gradient(60% 55% at 12% -10%, var(--st-spot-a), transparent 70%),
+      radial-gradient(55% 50% at 88% -12%, var(--st-spot-b), transparent 70%),
+      radial-gradient(64% 48% at 50% 112%, var(--st-spot-c), transparent 72%),
+      radial-gradient(46% 40% at 50% -12%, var(--st-spot-d), transparent 70%),
+      linear-gradient(180deg, var(--st-surface-1) 0%, var(--st-surface-2) 55%, var(--st-surface-3) 100%);
+  }
+
+  [data-template='stage'] body.dark .plugNmeet-app {
+    --st-surface-1: #071022;
+    --st-surface-2: #050c19;
+    --st-surface-3: #03070f;
+    --st-spot-a: rgba(56, 189, 248, 0.22);
+    --st-spot-b: rgba(139, 92, 246, 0.24);
+    --st-spot-c: rgba(45, 212, 191, 0.12);
+    --st-spot-d: rgba(148, 197, 255, 0.1);
+    --st-deck-bg: rgba(9, 18, 36, 0.72);
+    --st-deck-border: rgba(125, 170, 255, 0.26);
+    --st-deck-shadow:
+      0 30px 60px -32px rgba(0, 0, 0, 0.95),
+      inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    --st-deck-accent: rgba(94, 234, 212, 0.55);
+    --st-divider: rgba(148, 163, 184, 0.22);
+    --st-tile-shadow:
+      0 18px 34px -24px rgba(0, 0, 0, 0.9),
+      inset 0 0 0 1px rgba(125, 170, 255, 0.1);
+    --st-panel-shadow:
+      0 28px 56px -30px rgba(0, 0, 0, 0.95),
+      inset 0 0 0 1px rgba(125, 170, 255, 0.08);
+  }
+
+  /* Single narrow override: strip the default header fill so the staging runs to the top edge. */
+  [data-template='stage'] header#main-header {
+    background: transparent !important;
+  }
+
+  [data-template='stage'] .video-camera-item {
+    box-shadow: var(--st-tile-shadow);
+  }
+
+  /* ── Room: floating side panels ─────────────────────────── */
+  [data-template='stage'] .chat-panel,
+  [data-template='stage'] .participants-panel,
+  [data-template='stage'] .polls-panel,
+  [data-template='stage'] .breakout-rooms-panel {
+    padding: 0.75rem;
+  }
+
+  [data-template='stage'] .chat-panel > .side-panel-bg-color,
+  [data-template='stage'] .participants-panel > .side-panel-bg-color,
+  [data-template='stage'] .polls-panel > .side-panel-bg-color,
+  [data-template='stage'] .breakout-rooms-panel > .side-panel-bg-color {
+    border-width: 1px;
+    border-radius: 1.125rem;
+    box-shadow: var(--st-panel-shadow);
+  }
+
+  [data-template='stage'] .chat-panel .message-form {
+    border-bottom-left-radius: 1.125rem;
+    border-bottom-right-radius: 1.125rem;
+  }
+
+  /* Shared notepad only when docked as a side panel; the floating window keeps its own frame. */
+  [data-template='stage'] .shared-notepad-panel:has(.notepad-side-panel) {
+    padding: 0.75rem;
+  }
+
+  [data-template='stage'] .shared-notepad-panel .notepad-side-panel {
+    border-width: 1px;
+    border-radius: 1.125rem;
+    box-shadow: var(--st-panel-shadow);
+  }
+
+  [data-template='stage'] .shared-notepad-panel .notepad-side-panel .inner {
+    border-radius: 1.0625rem;
+  }
+
+  [data-template='stage'] .shared-notepad-panel .notepad-side-panel .inner > div:first-child {
+    border-top-left-radius: 1.0625rem;
+    border-top-right-radius: 1.0625rem;
+  }
+
+  /* ── Room: floating vertical webcam rail ────────────────── */
+  /* Side rail only; the portrait bottom bar keeps its default compact layout. */
+  [data-template='stage'] .pnm-webcams-vertical:not(.vertical-bottom-layout) {
+    margin-top: 0.75rem;
+    margin-inline-end: 0.75rem;
+    max-height: calc(100% - 1.5rem);
+    border-width: 1px;
+    border-radius: 1.125rem;
+    box-shadow: var(--st-panel-shadow);
+  }
+
+  /* ── Room: floating notifications panel ─────────────────── */
+  [data-template='stage'] .notifications-panel {
+    margin-top: 0.75rem;
+    margin-inline-end: 0.75rem;
+    border-width: 1px;
+    border-radius: 1.125rem;
+    box-shadow: var(--st-panel-shadow);
+  }
+
+  /* ── Room: whiteboard card corners ──────────────────────── */
+  [data-template='stage'] .wb-canvas-stage {
+    border-radius: 1.125rem;
+    box-shadow: var(--st-panel-shadow);
+  }
+
+  /* ── Room: floating console ─────────────────────────────── */
+  [data-template='stage'] .stage-console {
+    position: relative;
+    z-index: 100;
+    display: flex;
+    justify-content: center;
+    padding: 0 0.5rem 0.5rem;
+  }
+
+  [data-template='stage'] .stage-console-deck {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    width: fit-content;
+    max-width: 100%;
+    min-height: 54px;
+    padding: 0.375rem 0.5rem;
+    border: 1px solid var(--st-deck-border);
+    border-radius: 1.375rem;
+    background-color: var(--st-deck-bg);
+    box-shadow: var(--st-deck-shadow);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+  }
+
+  [data-template='stage'] body.dark .stage-console-deck {
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    backdrop-filter: blur(20px) saturate(140%);
+  }
+
+  [data-template='stage'] .stage-console-deck::before {
+    content: '';
+    position: absolute;
+    top: -1px;
+    left: 18%;
+    right: 18%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--st-deck-accent), transparent);
+  }
+
+  [data-template='stage'] .stage-console-group {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  [data-template='stage'] .stage-console-divider {
+    flex-shrink: 0;
+    width: 1px;
+    height: 1.5rem;
+    margin-inline: 0.25rem;
+    background: var(--st-divider);
+  }
+
+  @media (min-width: 768px) {
+    [data-template='stage'] .stage-console {
+      padding: 0 1.25rem 0.875rem;
+    }
+
+    [data-template='stage'] .stage-console-deck {
+      gap: 0.5rem;
+      padding: 0.5rem 0.875rem;
+      border-radius: 1.75rem;
+    }
+  }
+
+  @media (min-width: 1700px) {
+    [data-template='stage'] .stage-console-deck {
+      min-height: 68px;
+    }
+  }
+
+  /* ── Pre-room gate (Landing / Waiting) ──────────────────── */
+  [data-template='stage'] .stage-gate {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    display: flex;
+    justify-content: center;
+    padding: 1.25rem;
+    background-color: #050a14;
+    background-image:
+      radial-gradient(58% 62% at 12% -12%, rgba(59, 130, 246, 0.38), transparent 68%),
+      radial-gradient(52% 58% at 88% -14%, rgba(139, 92, 246, 0.34), transparent 68%),
+      radial-gradient(46% 42% at 50% 112%, rgba(34, 211, 238, 0.18), transparent 72%),
+      linear-gradient(168deg, #0a1730 0%, #071120 55%, #040912 100%);
+  }
+
+  [data-template='stage'] .stage-gate-shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+    width: 100%;
+    max-width: 58rem;
+    margin: auto;
+  }
+
+  [data-template='stage'] .stage-gate-poster {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.875rem;
+    min-width: 0;
+  }
+
+  [data-template='stage'] .stage-gate-brand {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.375rem 0.75rem;
+    border-radius: 0.875rem;
+    background: rgba(255, 255, 255, 0.94);
+    box-shadow: 0 20px 44px -24px rgba(2, 8, 24, 0.95);
+  }
+
+  [data-template='stage'] .stage-gate-brand-corner {
+    position: absolute;
+    top: 1.25rem;
+    inset-inline-start: 1.25rem;
+    z-index: 1;
+  }
+
+  [data-template='stage'] .stage-gate-kicker {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  [data-template='stage'] .stage-gate-room-title {
+    color: rgba(191, 219, 254, 0.92);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    line-height: 1.4;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+  }
+
+  [data-template='stage'] .stage-gate-title {
+    margin: 0;
+    color: #ffffff;
+    font-size: clamp(1.875rem, 4.4vw, 3rem);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  [data-template='stage'] .stage-gate-lede {
+    margin: 0;
+    max-width: 34rem;
+    color: rgba(214, 227, 255, 0.82);
+    font-size: 0.9375rem;
+    line-height: 1.65;
+  }
+
+  [data-template='stage'] .stage-gate-loading-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  [data-template='stage'] .stage-gate-spinner {
+    flex-shrink: 0;
+    width: 1.75rem;
+    height: 1.75rem;
+    color: rgba(191, 219, 254, 0.25);
+  }
+
+  [data-template='stage'] .stage-gate-loading-text {
+    margin: 0;
+    color: #e2ecff;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+  }
+
+  [data-template='stage'] .stage-gate-message {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    margin: auto;
+    width: 100%;
+    max-width: 27rem;
+    padding: 2rem 1.5rem;
+    text-align: center;
+    border: 1px solid rgba(148, 184, 255, 0.22);
+    border-radius: 1.5rem;
+    background-color: rgba(14, 26, 47, 0.92);
+    background-image: radial-gradient(120% 90% at 50% -30%, rgba(59, 130, 246, 0.22), transparent 62%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.05),
+      0 34px 80px -36px rgba(2, 8, 24, 0.95);
+  }
+
+  [data-template='stage'] .stage-gate-message-error {
+    border-color: rgba(248, 113, 113, 0.28);
+    background-image: radial-gradient(120% 90% at 50% -30%, rgba(248, 113, 113, 0.2), transparent 62%);
+  }
+
+  [data-template='stage'] .stage-gate-alert-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3rem;
+    height: 3rem;
+    border: 1px solid rgba(248, 113, 113, 0.32);
+    border-radius: 1rem;
+    background-color: rgba(248, 113, 113, 0.12);
+    color: #fca5a5;
+  }
+
+  [data-template='stage'] .stage-gate-alert-icon {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  [data-template='stage'] .stage-gate-message-title {
+    margin: 0;
+    color: #ffffff;
+    font-size: clamp(1.375rem, 2.4vw, 1.875rem);
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+
+  [data-template='stage'] .stage-gate-message-text {
+    margin: 0;
+    max-width: 24rem;
+    color: rgba(214, 227, 255, 0.82);
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+
+  [data-template='stage'] .stage-gate-card {
+    --st-gate-text: #0f172a;
+    --st-gate-surface: rgba(255, 255, 255, 0.96);
+    --st-gate-border: rgba(255, 255, 255, 0.35);
+    display: flex;
+    flex-direction: column;
+    padding: 1rem;
+    border: 1px solid var(--st-gate-border);
+    border-radius: 1.5rem;
+    background-color: var(--st-gate-surface);
+    box-shadow: 0 34px 80px -36px rgba(2, 8, 24, 0.95);
+    color: var(--st-gate-text);
+  }
+
+  [data-template='stage'] body.dark .stage-gate-card {
+    --st-gate-text: #f1f5f9;
+    --st-gate-surface: rgba(9, 18, 34, 0.92);
+    --st-gate-border: rgba(120, 160, 255, 0.2);
+  }
+
+  [data-template='stage'] .stage-gate-body {
+    padding-top: 0.875rem;
+  }
+
+  [data-template='stage'] .stage-gate-actions {
+    display: grid;
+    gap: 0.625rem;
+  }
+
+  [data-template='stage'] .stage-gate-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.5rem 1.25rem;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      transform 150ms ease,
+      box-shadow 150ms ease,
+      background-color 150ms ease;
+  }
+
+  [data-template='stage'] .stage-gate-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  [data-template='stage'] .stage-gate-btn-primary {
+    color: #ffffff;
+    background-color: #2563eb;
+    background-image: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+    box-shadow: 0 16px 32px -18px rgba(37, 99, 235, 0.9);
+  }
+
+  [data-template='stage'] .stage-gate-btn-primary:hover:not(:disabled) {
+    background-image: linear-gradient(135deg, #1d4ed8 0%, #4338ca 100%);
+  }
+
+  [data-template='stage'] .stage-gate-btn-secondary {
+    color: var(--st-gate-text);
+    background-color: transparent;
+    border-color: rgba(148, 163, 184, 0.5);
+  }
+
+  [data-template='stage'] .stage-gate-btn-secondary:hover:not(:disabled) {
+    background-color: rgba(148, 163, 184, 0.14);
+  }
+
+  [data-template='stage'] .stage-gate-status {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.625rem;
+    min-height: 2.75rem;
+    color: var(--st-gate-text);
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  @media (min-width: 640px) {
+    [data-template='stage'] .stage-gate-card {
+      padding: 1.25rem;
+    }
+  }
+
+  @media (min-width: 900px) {
+    [data-template='stage'] .stage-gate-shell {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 25rem);
+      align-items: center;
+      gap: 3rem;
+    }
+
+    [data-template='stage'] .stage-gate-poster {
+      gap: 1rem;
+    }
+  }
+}

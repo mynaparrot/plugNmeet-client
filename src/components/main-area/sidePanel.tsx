@@ -85,7 +85,7 @@ const SidePanel = ({
             ? `${panelClass} w-full absolute h-full z-10 top-0 left-0 pointer-events-none`
             : `${panelClass} group/sidepanel bottom-0 absolute w-full ${APP_LAYOUT_CLASSES.sidePanel.width} end-0 ${
                 isExpanded ? 'h-full z-40' : APP_LAYOUT_CLASSES.sidePanel.mobileHeight
-              } md:h-full transition-[height] duration-200 ease-in-out`
+              } md:h-full transition-[height,transform,translate] duration-200 ease-in-out`
         }
         role="complementary"
         aria-label={ariaLabel}

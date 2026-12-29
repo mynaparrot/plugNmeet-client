@@ -141,6 +141,18 @@ export const TemplateSurface = ({
     </>
   );
 
+  // Templates that ship a Loading screen use it for Suspense fallbacks too, so a
+  // custom loading design never flashes the default page while a screen chunk loads.
+  const TemplateLoading = template.Loading;
+  const fallback =
+    templateId !== DEFAULT_TEMPLATE_ID && TemplateLoading ? (
+      <Suspense fallback={<Loading text="" />}>
+        <TemplateLoading message={screen === 'loading' ? (loadingProps?.message ?? '') : ''} />
+      </Suspense>
+    ) : (
+      <Loading text="" />
+    );
+
   return (
     <TemplateIdContext.Provider value={templateId}>
       <div
@@ -150,7 +162,7 @@ export const TemplateSurface = ({
         data-pnm-screen={screen}
         data-template={templateId}
       >
-        <Suspense fallback={<Loading text="" />}>
+        <Suspense fallback={fallback}>
           {templateId === DEFAULT_TEMPLATE_ID || !onTemplateError ? (
             content
           ) : (

@@ -20,7 +20,7 @@ import { HeaderMenuIcon } from '../../../assets/Icons/HeaderMenuIcon';
 
 export const Logo = () => <HeaderLogo />;
 
-export const RoomTitle = () => {
+export const RoomTitle: React.FC<{ className?: string }> = ({ className }) => {
   const roomTitle = useAppSelector((state) => state.session.currentRoom.metadata?.roomTitle);
   const [title, setTitle] = useState('');
 
@@ -31,7 +31,12 @@ export const RoomTitle = () => {
   }, [roomTitle]);
 
   return (
-    <h2 className="header-title text-xs sm:text-sm 3xl:text-base font-medium text-Gray-950 dark:text-white leading-tight text-center cursor-text truncate min-w-0">
+    <h2
+      className={
+        className ??
+        'header-title text-xs sm:text-sm 3xl:text-base font-medium text-Gray-950 dark:text-white leading-tight text-center cursor-text truncate min-w-0'
+      }
+    >
       {title}
     </h2>
   );

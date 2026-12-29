@@ -191,6 +191,31 @@
           <section class="section">
             <div class="section-head">
               <span class="step">3</span>
+              <h3>Theme</h3>
+              <span class="hint">Room layout for this join</span>
+            </div>
+            <div class="grid grid-2">
+              <div class="field">
+                <label for="layout_select">Theme</label>
+                <select id="layout_select">
+                  <option value="default">Default</option>
+                  <option value="stage">Stage</option>
+                  <option value="media-room">Media Room</option>
+                  <option value="custom">Custom id…</option>
+                </select>
+                <p class="sub">Added to the join URL as layout=&lt;id&gt;. Default keeps the standard room.</p>
+              </div>
+              <div class="field" id="layout-custom" hidden>
+                <label for="layout_input">Custom theme id</label>
+                <input type="text" id="layout_input" placeholder="stage" />
+                <p class="sub">Must match a compiled-in template id; unknown ids fall back to Default.</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="section">
+            <div class="section-head">
+              <span class="step">4</span>
               <h3>Participant</h3>
               <span class="hint">Used for the join token</span>
             </div>
@@ -225,7 +250,7 @@
 
           <section class="section">
             <div class="section-head">
-              <span class="step">4</span>
+              <span class="step">5</span>
               <h3>Agent persona</h3>
               <span class="hint">Topic and behavior</span>
             </div>
@@ -257,7 +282,7 @@
 
           <details class="fold" id="customize-agent">
             <summary>
-              <span class="step">5</span>
+              <span class="step">6</span>
               <span class="fold-title"><h3>Customize agent</h3><span>Personality, voice and tool limits</span></span>
               <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6" /></svg>
             </summary>
@@ -499,7 +524,7 @@
 
           <details class="fold">
             <summary>
-              <span class="step">6</span>
+              <span class="step">7</span>
               <span class="fold-title"><h3>Advanced settings</h3><span>MCP, BYOK and room lifecycle</span></span>
               <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6" /></svg>
             </summary>
@@ -658,6 +683,10 @@
               <span class="summary-item">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
                 <b id="sum-duration">30 min</b>
+              </span>
+              <span class="summary-item">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18" /></svg>
+                <b id="sum-layout">Default</b>
               </span>
               <span class="summary-item" id="sum-mcp-wrap" hidden>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3H7a2 2 0 0 0-2 2v3" /><path d="M15 3h2a2 2 0 0 1 2 2v3" /><path d="M9 21H7a2 2 0 0 1-2-2v-3" /><path d="M15 21h2a2 2 0 0 0 2-2v-3" /><path d="M9 12h6" /></svg>
