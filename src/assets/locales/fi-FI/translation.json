@@ -176,6 +176,9 @@
       "allow-audio-notification": "Ota ääni-ilmoitukset käyttöön",
       "application": "Sovellus",
       "language": "Kieli",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "Videon laatu",
       "screen-share-quality": "Näytön jakamisen laatu",
       "high": "Korkea",
@@ -474,7 +477,7 @@
       "has-raised-hand": "{{user}} on nostanut kätensä.",
       "you-raised-hand": "Olet nostanut kätesi.",
       "muted-all-microphone": "Kaikki mikrofonit on mykistetty.",
-      "whiteboard-in-progress": "The whiteboard cannot be closed while it is in progress.",
+      "whiteboard-in-progress": "Only the presenter can change whiteboard visibility.",
       "notepad-in-progress": "The shared notepad cannot be closed while it is in progress.",
       "no-suitable-track-found": "Sopivaa rataa ei löytynyt mykistykseen tai mykistyksen poistamiseen.",
       "failed-to-mute-unmute-track": "Ei onnistuttu mykistämään tai poistamaan trackia.",
@@ -1107,6 +1110,8 @@
     "dial-in-info": "Soittotiedot"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "Ota automaattinen chat-paneelin sulkeminen käyttöön",
     "duration-after-last-message": "Kesto viimeisen viestin jälkeen (minuuteissa)",
     "duration-after-last-message-help": "Chat-paneeli sulkeutuu automaattisesti tämän tauon jälkeen."
@@ -1211,6 +1216,7 @@
       "unexpected": "Jotain meni pieleen. Yritä uudelleen.",
       "end-failed": "The room could not be ended. Please try again.",
       "feature-not-allowed": "This feature is not enabled for this room.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "SIP dial-in is already enabled for this room.",
       "ingress-already-created": "A live stream is already running for this room.",
       "invalid-url": "Only http and https URLs are allowed.",
