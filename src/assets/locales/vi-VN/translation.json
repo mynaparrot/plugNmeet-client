@@ -176,6 +176,9 @@
       "allow-audio-notification": "Bật thông báo bằng âm thanh",
       "application": "Ứng dụng",
       "language": "Ngôn ngữ",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "Chất lượng video",
       "screen-share-quality": "Chất lượng chia sẻ màn hình",
       "high": "Cao",
@@ -474,7 +477,7 @@
       "has-raised-hand": "{{user}} đã giơ tay lên.",
       "you-raised-hand": "Bạn đã giơ tay lên.",
       "muted-all-microphone": "Tất cả các micrô đã bị tắt tiếng.",
-      "whiteboard-in-progress": "The whiteboard cannot be closed while it is in progress.",
+      "whiteboard-in-progress": "Only the presenter can change whiteboard visibility.",
       "notepad-in-progress": "The shared notepad cannot be closed while it is in progress.",
       "no-suitable-track-found": "Không tìm thấy track phù hợp để tắt tiếng/bật tiếng.",
       "failed-to-mute-unmute-track": "Không thể tắt tiếng/bật tiếng bản nhạc.",
@@ -1107,6 +1110,8 @@
     "dial-in-info": "Thông tin quay số"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "Bật bảng trò chuyện tự động đóng",
     "duration-after-last-message": "Thời lượng sau tin nhắn cuối cùng (tính bằng phút)",
     "duration-after-last-message-help": "Bảng trò chuyện sẽ tự động đóng sau khoảng thời gian không hoạt động này."
@@ -1211,6 +1216,7 @@
       "unexpected": "Something went wrong. Please try again.",
       "end-failed": "The room could not be ended. Please try again.",
       "feature-not-allowed": "This feature is not enabled for this room.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "SIP dial-in is already enabled for this room.",
       "ingress-already-created": "A live stream is already running for this room.",
       "invalid-url": "Only http and https URLs are allowed.",
