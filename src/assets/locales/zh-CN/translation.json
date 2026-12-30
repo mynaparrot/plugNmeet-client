@@ -176,6 +176,9 @@
       "allow-audio-notification": "启用声音通知",
       "application": "应用",
       "language": "语言",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "视频质量",
       "screen-share-quality": "屏幕共享质量",
       "high": "高",
@@ -474,7 +477,7 @@
       "has-raised-hand": "{{user}} 已举手。",
       "you-raised-hand": "您已举手。",
       "muted-all-microphone": "所有麦克风已被静音。",
-      "whiteboard-in-progress": "主讲人打开白板期间无法将其关闭。",
+      "whiteboard-in-progress": "Only the presenter can change whiteboard visibility.",
       "notepad-in-progress": "主讲人打开共享记事本期间无法将其关闭。",
       "no-suitable-track-found": "找不到合适的轨道可以静音或解除静音。",
       "failed-to-mute-unmute-track": "无法静音/取消静音轨道。",
@@ -1107,6 +1110,8 @@
     "dial-in-info": "拨入信息"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "启用自动关闭聊天面板",
     "duration-after-last-message": "最后一条消息后的时长（分钟）",
     "duration-after-last-message-help": "聊天面板将在这段时间内自动关闭。"
@@ -1211,6 +1216,7 @@
       "unexpected": "出了点问题。请再试一次。",
       "end-failed": "无法结束该房间，请重试。",
       "feature-not-allowed": "此房间未启用该功能。",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "此房间的 SIP 拨入已启用。",
       "ingress-already-created": "此房间已有正在进行的直播。",
       "invalid-url": "仅允许使用 http 和 https 网址。",
