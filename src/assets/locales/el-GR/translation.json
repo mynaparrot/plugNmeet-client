@@ -176,6 +176,9 @@
       "allow-audio-notification": "Ενεργοποίηση ηχητικών ειδοποιήσεων",
       "application": "Εφαρμογή",
       "language": "Γλώσσα",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "Ποιότητα βίντεο",
       "screen-share-quality": "Ποιότητα κοινής χρήσης οθόνης",
       "high": "Υψηλή",
@@ -474,7 +477,7 @@
       "has-raised-hand": "Ο χρήστης {{user}} έχει σηκώσει το χέρι του.",
       "you-raised-hand": "Έχετε σηκώσει το χέρι σας.",
       "muted-all-microphone": "Όλα τα μικρόφωνα έχουν τεθεί σε σίγαση.",
-      "whiteboard-in-progress": "The whiteboard cannot be closed while it is in progress.",
+      "whiteboard-in-progress": "Only the presenter can change whiteboard visibility.",
       "notepad-in-progress": "The shared notepad cannot be closed while it is in progress.",
       "no-suitable-track-found": "Δεν βρέθηκε κατάλληλο κομμάτι για σίγαση/κατάργηση σίγασης.",
       "failed-to-mute-unmute-track": "Αποτυχία σίγασης/κατάργησης σίγασης κομματιού.",
@@ -1107,6 +1110,8 @@
     "dial-in-info": "Πληροφορίες κλήσης"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "Ενεργοποίηση αυτόματου κλεισίματος του πίνακα συνομιλίας",
     "duration-after-last-message": "Διάρκεια μετά το τελευταίο μήνυμα (σε λεπτά)",
     "duration-after-last-message-help": "Ο πίνακας συνομιλίας θα κλείσει αυτόματα μετά από αυτήν τη διάρκεια αδράνειας."
@@ -1211,6 +1216,7 @@
       "unexpected": "Κάτι πήγε στραβά. Δοκιμάστε ξανά.",
       "end-failed": "The room could not be ended. Please try again.",
       "feature-not-allowed": "This feature is not enabled for this room.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "SIP dial-in is already enabled for this room.",
       "ingress-already-created": "A live stream is already running for this room.",
       "invalid-url": "Only http and https URLs are allowed.",
