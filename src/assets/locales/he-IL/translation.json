@@ -176,6 +176,9 @@
       "allow-audio-notification": "הפעלת הודעות קול",
       "application": "יישום",
       "language": "שפה",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "איכות וידאו",
       "screen-share-quality": "איכות שיתוף המסך",
       "high": "גבוה",
@@ -474,7 +477,7 @@
       "has-raised-hand": "{{user}} הרימו את ידם.",
       "you-raised-hand": "הרמת את ידך.",
       "muted-all-microphone": "כל המיקרופונים הושתקו.",
-      "whiteboard-in-progress": "The whiteboard cannot be closed while it is in progress.",
+      "whiteboard-in-progress": "Only the presenter can change whiteboard visibility.",
       "notepad-in-progress": "The shared notepad cannot be closed while it is in progress.",
       "no-suitable-track-found": "לא נמצא שיר מתאים להשתקה או להסיר את ההשתקה.",
       "failed-to-mute-unmute-track": "לא הצלחתי להשתיק או להפסיק את הרצועה.",
@@ -1107,6 +1110,8 @@
     "dial-in-info": "מידע על חיוג"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "הפעלת לוח צ'אט עם סגירה אוטומטית",
     "duration-after-last-message": "משך ההודעה האחרונה (בדקות)",
     "duration-after-last-message-help": "לוח הצ'אט ייסגר אוטומטית לאחר תקופה זו של חוסר פעילות."
@@ -1211,6 +1216,7 @@
       "unexpected": "Something went wrong. Please try again.",
       "end-failed": "The room could not be ended. Please try again.",
       "feature-not-allowed": "This feature is not enabled for this room.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "SIP dial-in is already enabled for this room.",
       "ingress-already-created": "A live stream is already running for this room.",
       "invalid-url": "Only http and https URLs are allowed.",
