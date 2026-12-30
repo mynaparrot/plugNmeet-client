@@ -176,6 +176,9 @@
       "allow-audio-notification": "音声通知を有効にする",
       "application": "アプリケーション",
       "language": "言語",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "ビデオ品質",
       "screen-share-quality": "画面共有品質",
       "high": "高",
@@ -474,7 +477,7 @@
       "has-raised-hand": "{{user}} が手を挙げました。",
       "you-raised-hand": "あなたは手を挙げました。",
       "muted-all-microphone": "すべてのマイクがミュートされました。",
-      "whiteboard-in-progress": "発表者がホワイトボードを開いている間は閉じられません。",
+      "whiteboard-in-progress": "Only the presenter can change whiteboard visibility.",
       "notepad-in-progress": "発表者が共有メモ帳を開いている間は閉じられません。",
       "no-suitable-track-found": "ミュート/ミュート解除できる適切なトラックが見つかりませんでした。",
       "failed-to-mute-unmute-track": "トラックのミュート/ミュート解除に失敗しました。",
@@ -1107,6 +1110,8 @@
     "dial-in-info": "ダイヤルイン情報"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "チャットパネルの自動クローズを有効にする",
     "duration-after-last-message": "最後のメッセージからの時間（分）",
     "duration-after-last-message-help": "この非アクティブ期間が経過すると、チャットパネルは自動的に閉じます。"
@@ -1211,6 +1216,7 @@
       "unexpected": "問題が発生しました。もう一度お試しください。",
       "end-failed": "ルームを終了できませんでした。もう一度お試しください。",
       "feature-not-allowed": "このルームではこの機能が有効になっていません。",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "このルームではSIPダイヤルインがすでに有効になっています。",
       "ingress-already-created": "このルームではライブ配信がすでに実行中です。",
       "invalid-url": "http と https のURLのみ使用できます。",
