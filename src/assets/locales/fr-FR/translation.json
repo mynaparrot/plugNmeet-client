@@ -176,6 +176,9 @@
       "allow-audio-notification": "Activer les notifications sonores",
       "application": "Application",
       "language": "Langue",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "Qualité vidéo",
       "screen-share-quality": "Qualité du partage d’écran",
       "high": "Élevée",
@@ -474,7 +477,7 @@
       "has-raised-hand": "{{user}} a levé la main.",
       "you-raised-hand": "Vous avez levé la main.",
       "muted-all-microphone": "Tous les microphones ont été coupés.",
-      "whiteboard-in-progress": "Le tableau blanc ouvert par le présentateur ne peut pas être fermé.",
+      "whiteboard-in-progress": "Only the presenter can change whiteboard visibility.",
       "notepad-in-progress": "Le bloc-notes partagé ouvert par le présentateur ne peut pas être fermé.",
       "no-suitable-track-found": "Aucune piste appropriée n’a été trouvée pour couper ou réactiver le son.",
       "failed-to-mute-unmute-track": "Échec de la coupure ou de la réactivation de la piste.",
@@ -1107,6 +1110,8 @@
     "dial-in-info": "Informations d’appel"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "Activer la fermeture automatique du panneau de chat",
     "duration-after-last-message": "Durée après le dernier message (en minutes)",
     "duration-after-last-message-help": "Le panneau de discussion se fermera automatiquement après cette période d’inactivité."
@@ -1211,6 +1216,7 @@
       "unexpected": "Une erreur est survenue. Veuillez réessayer.",
       "end-failed": "La salle n’a pas pu être fermée. Veuillez réessayer.",
       "feature-not-allowed": "Cette fonction n’est pas activée pour cette salle.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "L’appel entrant SIP est déjà activé pour cette salle.",
       "ingress-already-created": "Une diffusion en direct est déjà en cours pour cette salle.",
       "invalid-url": "Seules les URL http et https sont autorisées.",
