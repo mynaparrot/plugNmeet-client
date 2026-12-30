@@ -281,13 +281,18 @@
   @apply border-Blue2-500;
 }
 
+/* Height of the horizontal (top/bottom) webcam strip. */
+:root {
+  --webcam-strip-height: 110px;
+}
+
 .middle-fullscreen-wrapper.verticalsWebcamsActivated {
-  @apply pb-[110px] md:pb-0 md:pe-[212px] transition-all duration-300;
+  @apply pb-[var(--webcam-strip-height)] md:pb-0 md:pe-[212px] transition-all duration-300;
 }
 
 /* Force bottom space instead of right space when in portrait orientation */
 .portrait-device .middle-fullscreen-wrapper.verticalsWebcamsActivated {
-  @apply pb-[110px]! pe-0! md:pb-[110px]! md:pe-0!;
+  @apply pb-[var(--webcam-strip-height)]! pe-0! md:pb-[var(--webcam-strip-height)]! md:pe-0!;
 }
 
 /* Landscape on mobile/tablet: narrower right strip than desktop */
@@ -319,11 +324,11 @@
 }
 
 .middle-fullscreen-wrapper.verticalsWebcamsActivated[data-webcam-dock='top'] {
-  @apply md:pe-0! md:ps-0! md:pb-0! md:pt-[110px]!;
+  @apply md:pe-0! md:ps-0! md:pb-0! md:pt-[var(--webcam-strip-height)]!;
 }
 
 .middle-fullscreen-wrapper.verticalsWebcamsActivated[data-webcam-dock='bottom'] {
-  @apply md:pe-0! md:ps-0! md:pt-0! md:pb-[110px]!;
+  @apply md:pe-0! md:ps-0! md:pt-0! md:pb-[var(--webcam-strip-height)]!;
 }
 
 /*
@@ -342,7 +347,7 @@
 
 .middle-fullscreen-wrapper.verticalsWebcamsActivated[data-webcam-dock='bottom']
   .speechService {
-  padding-bottom: 110px;
+  padding-bottom: var(--webcam-strip-height);
 }
 
 .vertical-webcams .all-webcam-wrapper-inner .video-camera-item {

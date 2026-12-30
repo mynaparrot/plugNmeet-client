@@ -74,6 +74,10 @@ export interface StageDockingProviderProps {
   children?: ReactNode;
 }
 
+/**
+ * Opt-in docking context: `sidePanel` and `webcamStrip` are independent flags, and
+ * mobile/unwrapped stages keep their existing layout.
+ */
 export const StageDockingProvider = ({
   sidePanel = false,
   webcamStrip = false,

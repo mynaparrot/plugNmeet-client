@@ -48,6 +48,6 @@ export const APP_LAYOUT_CLASSES = {
     stripWidth: 'md:w-[212px]',
     stripWidthExtended: 'xl:w-[416px]',
     stripWidthCompact: 'w-[140px]',
-    bottomBarHeight: 'h-[110px]',
+    bottomBarHeight: 'h-[var(--webcam-strip-height)]',
   },
 } as const;

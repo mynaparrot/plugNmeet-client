@@ -89,7 +89,9 @@ export const DefaultStage = () => {
         <div className={middleAreaClasses}>
           <div
             className={`absolute ${
-              shiftActiveSpeakersForTopStrip ? 'top-[118px]' : 'top-2'
+              shiftActiveSpeakersForTopStrip
+                ? 'top-[calc(var(--webcam-strip-height)+0.5rem)]'
+                : 'top-2'
             } start-1/2 ltr:-translate-x-1/2 rtl:translate-x-1/2 z-[9999] pointer-events-none w-full [will-change:transform] [backface-visibility:hidden]`}
           >
             <ActiveSpeakers />

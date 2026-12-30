@@ -344,7 +344,7 @@
   }
 
   [data-template='media-room'] .middle-fullscreen-wrapper.verticalsWebcamsActivated[data-webcam-dock='top'] .active-speakers-wrap {
-    top: 110px !important;
+    top: var(--webcam-strip-height) !important;
   }
 
   [data-template='media-room'] .active-speakers-wrap .speaker {

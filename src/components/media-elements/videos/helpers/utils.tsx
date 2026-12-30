@@ -433,6 +433,34 @@ export const formatNextPreButton = (remaining: ReactElement<VideoParticipantProp
   );
 };
 
+// Horizontal (top/bottom docked) webcam strip: the strip height is fixed, so each 16:9 tile is a fixed ~172px wide in Chrome
+//  and a slot spans ~181px with the row gap. Budgeting 190px per slot keeps a full page inside the strip.
+export const HORIZONTAL_PAGE_SLOT_WIDTH = 190;
+// 3 is both the floor and the unmeasured default: the middle pages hold `perPage - 2` participants,
+// so a smaller capacity could stall pagination.
+export const HORIZONTAL_PER_PAGE_MIN = 3;
+export const HORIZONTAL_PER_PAGE_MAX = 8;
+
+export const getHorizontalPerPage = (innerWidth: number) =>
+  Math.min(
+    Math.max(Math.floor(innerWidth / HORIZONTAL_PAGE_SLOT_WIDTH), HORIZONTAL_PER_PAGE_MIN),
+    HORIZONTAL_PER_PAGE_MAX,
+  );
+
+// Vertical (side docked, non-extended) desktop strip: measured in Chrome, a 16:9 tile is ~110px
+// tall at the 194px inner width, the pagination control is 112px and the column gap is 8px.
+// Budgeting the tallest slot plus one gap per slot keeps a full page inside the strip.
+export const VERTICAL_PAGE_SLOT_HEIGHT = 120;
+// 3 is both the floor and the unmeasured fallback, for the same reason as the horizontal strip:
+// middle pages hold `perPage - 2` participants, so a smaller capacity could stall pagination.
+export const VERTICAL_PER_PAGE_MIN = 3;
+
+export const getVerticalPerPage = (innerHeight: number, maxPerPage: number) =>
+  Math.min(
+    Math.max(Math.floor(innerHeight / VERTICAL_PAGE_SLOT_HEIGHT), VERTICAL_PER_PAGE_MIN),
+    maxPerPage,
+  );
+
 export const getTotalWebcamPages = (
   totalItems: number,
   perPage: number,

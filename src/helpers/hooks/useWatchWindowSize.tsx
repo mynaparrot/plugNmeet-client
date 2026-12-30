@@ -19,6 +19,33 @@ const RESIZE_DEBOUNCE_DELAY_MS = 150;
 const SCREEN_HEIGHT_DEBOUNCE_DELAY_MS = 500;
 const SIDE_PANEL_BREAKPOINT_PX = 1024;
 
+// Shared ResizeObserver wrapper: reports the element's rounded content-box size
+// and returns a cleanup that disconnects the observer.
+export const observeElementSize = (
+  element: Element,
+  callback: (width: number, height: number) => void,
+): (() => void) => {
+  if (typeof ResizeObserver === 'undefined') {
+    return () => {};
+  }
+
+  const observer = new ResizeObserver((entries) => {
+    const entry = entries[0];
+
+    if (!entry) {
+      return;
+    }
+
+    const { width, height } = entry.contentRect;
+
+    callback(Math.round(width), Math.round(height));
+  });
+
+  observer.observe(element);
+
+  return () => observer.disconnect();
+};
+
 const useWatchWindowSize = (currentRoom: Room | undefined) => {
   const dispatch = useAppDispatch();
   const noSleepRef = useRef<NoSleep | null>(null);
@@ -78,19 +105,7 @@ const useWatchWindowSize = (currentRoom: Room | undefined) => {
       prevWidthRef.current = width;
     };
 
-    const resizeObserver = new ResizeObserver((entries) => {
-      const entry = entries[0];
-
-      if (!entry) {
-        return;
-      }
-
-      const { width, height } = entry.contentRect;
-
-      handleResize(Math.round(width), Math.round(height));
-    });
-
-    resizeObserver.observe(document.body);
+    const disconnectBodyResize = observeElementSize(document.body, handleResize);
 
     dispatch(updateScreenHeight(window.innerHeight));
 
@@ -103,7 +118,7 @@ const useWatchWindowSize = (currentRoom: Room | undefined) => {
 
     return () => {
       debouncedDispatchWidth.cancel();
-      resizeObserver.disconnect();
+      disconnectBodyResize();
     };
   }, [adjustScreenSize, debouncedDispatchWidth, dispatch]);
 

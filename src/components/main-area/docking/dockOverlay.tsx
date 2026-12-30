@@ -1,5 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 
 import { getDockZoneStyle, type DockKind, type DockRect, type StageDock } from './dockPositions';
 
@@ -35,9 +36,8 @@ const getPreviewTransform = (pointerX: number, pointerY: number) => {
   return `translate3d(${x}px, ${y}px, 0)`;
 };
 
-const zoneLabel = (zone: StageDock) => zone.charAt(0).toUpperCase() + zone.slice(1);
-
 const DockOverlay = ({ kind, label, rect, zone, pointerX, pointerY }: DockOverlayProps) => {
+  const { t } = useTranslation();
   const zones: StageDock[] =
     kind === 'sidePanel' ? ['left', 'right'] : ['left', 'right', 'top', 'bottom'];
 
@@ -60,7 +60,7 @@ const DockOverlay = ({ kind, label, rect, zone, pointerX, pointerY }: DockOverla
         className="pointer-events-none absolute inset-x-0 top-3 flex justify-center"
       >
         <span className="rounded-full border border-white/20 bg-Gray-950/85 px-3 py-1.5 text-xs font-medium text-white shadow-lg backdrop-blur-sm">
-          Drag to a highlighted edge · Esc to cancel
+          {t('docking.overlay-hint')}
         </span>
       </div>
       {zones.map((candidate) => {
@@ -80,7 +80,7 @@ const DockOverlay = ({ kind, label, rect, zone, pointerX, pointerY }: DockOverla
                 : 'scale-100 border-white/70 bg-white/10 text-white/90'
             }`}
           >
-            {zoneLabel(candidate)}
+            {t(`docking.dock.${candidate}`)}
           </div>
         );
       })}

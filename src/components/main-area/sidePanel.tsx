@@ -102,8 +102,7 @@ const SidePanel = ({
             kind="sidePanel"
             dock={panelDock}
             onDock={onDock}
-            label="Move side panel"
-            className="absolute top-1 start-1/2 ltr:-translate-x-1/2 rtl:translate-x-1/2 z-50 opacity-0 group-hover/sidepanel:opacity-100 focus-visible:opacity-100 transition-opacity"
+            className="absolute top-1 start-1/2 ltr:-translate-x-1/2 rtl:translate-x-1/2 z-50 opacity-50 group-hover/sidepanel:opacity-100 focus-visible:opacity-100 transition-opacity"
           />
         ) : null}
         {/* PC-only drag handle on the inner edge. Hidden on

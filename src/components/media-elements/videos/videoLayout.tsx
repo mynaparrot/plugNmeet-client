@@ -13,8 +13,12 @@ import {
   getElmsForPCExtendedVerticalView,
   getElmsForTablet,
   getElmsForTabletPortrait,
+  getHorizontalPerPage,
   getTotalWebcamPages,
+  getVerticalPerPage,
+  HORIZONTAL_PER_PAGE_MIN,
 } from './helpers/utils';
+import { observeElementSize } from '../../../helpers/hooks/useWatchWindowSize';
 import { useDeviceInfo } from './helpers/useDeviceInfo';
 import { AngleDown } from '../../../assets/Icons/AngleDown';
 import { updateHasWebcamPages } from '../../../store/slices/roomSettingsSlice';
@@ -33,10 +37,12 @@ interface IPaginatedParticipantsResult {
   participantsToRender: ReactElement[];
 }
 
+// Capacity is measured from the rendered strip: width for the horizontal dock, height for the non-extended side strip.
+type StripMeasureMode = 'horizontal' | 'vertical' | null;
+
 // Desktop / PC
 const DESKTOP_PER_PAGE = 24,
   PC_VERTICAL_PER_PAGE = 5,
-  PC_HORIZONTAL_PER_PAGE = 5,
   PC_EXTENDED_VERTICAL_PER_PAGE = 10,
   // Tablet
   TABLET_PER_PAGE = 9,
@@ -80,6 +86,9 @@ const VideoLayout = ({
 
   const [webcamPerPage, setWebcamPerPage] = useState<number>(DESKTOP_PER_PAGE);
   const [currentPage, setCurrentPage] = useState<number>(0);
+  // Only the derived capacities are stored, never the measured sizes.
+  const [horizontalPerPage, setHorizontalPerPage] = useState<number>(HORIZONTAL_PER_PAGE_MIN);
+  const [verticalPerPage, setVerticalPerPage] = useState<number>(PC_VERTICAL_PER_PAGE);
 
   // The pin renders in the strip on page 1 only — it consumes strip
   // slots there (1 normal, 2 extended), never on pages 2+.
@@ -90,6 +99,68 @@ const VideoLayout = ({
   const enabledVerticalViewMode = useMemo(() => {
     return !!isVertical || typeof pinParticipant !== 'undefined';
   }, [isVertical, pinParticipant]);
+
+  // Only the desktop strips are sized by their own container: the horizontal dock follows the
+  // rendered strip width (window size, actual side panel width and media-room control rail
+  // included), the non-extended side strip follows the rendered strip height. Extended, recorder
+  // and the pinned grid keep their fixed capacity.
+  const shouldMeasureHorizontalStrip = isHorizontalWebcamStrip && enabledVerticalViewMode;
+  const shouldMeasureVerticalStrip =
+    isDesktop &&
+    enabledVerticalViewMode &&
+    !isHorizontalWebcamStrip &&
+    !extendedVerticalCamView &&
+    !isRecorder;
+  const stripMeasureMode: StripMeasureMode = shouldMeasureHorizontalStrip
+    ? 'horizontal'
+    : shouldMeasureVerticalStrip
+      ? 'vertical'
+      : null;
+  const hasPinParticipant = !!pinParticipant;
+
+  useEffect(() => {
+    if (!stripMeasureMode) {
+      return;
+    }
+
+    const isHorizontal = stripMeasureMode === 'horizontal';
+    // Unmeasured fallback: the horizontal floor and the vertical maximum.
+    const applyFallback = () => {
+      if (isHorizontal) {
+        setHorizontalPerPage(HORIZONTAL_PER_PAGE_MIN);
+      } else {
+        setVerticalPerPage(PC_VERTICAL_PER_PAGE);
+      }
+    };
+
+    const inner = document.querySelector<HTMLElement>(
+      isHorizontal
+        ? '#main-area .vertical-webcams-wrapper.vertical-bottom-layout > .inner'
+        : '#main-area .vertical-webcams-wrapper:not(.vertical-bottom-layout) > .inner',
+    );
+
+    if (!inner || typeof ResizeObserver === 'undefined') {
+      applyFallback();
+      return;
+    }
+
+    const update = (width: number, height: number) => {
+      if (isHorizontal) {
+        setHorizontalPerPage(getHorizontalPerPage(width));
+      } else {
+        // Never above the fixed desktop maximum, however tall the strip is.
+        setVerticalPerPage(getVerticalPerPage(height, PC_VERTICAL_PER_PAGE));
+      }
+    };
+
+    const rect = inner.getBoundingClientRect();
+    update(Math.round(rect.width), Math.round(rect.height));
+
+    return observeElementSize(inner, update);
+    // The strip node is (re)mounted when the vertical view, the pin or the webcams change while
+    // the strip itself stays active, so those values have to re-attach the observer.
+    // eslint-disable-next-line react/exhaustive-effect-dependencies
+  }, [stripMeasureMode, isVertical, hasPinParticipant, totalNumWebcams]);
 
   useEffect(() => {
     // 1. Determine the default value based on device type.
@@ -145,9 +216,13 @@ const VideoLayout = ({
       // PC
       if (enabledVerticalViewMode) {
         if (isHorizontalWebcamStrip) {
-          perPage = PC_HORIZONTAL_PER_PAGE;
+          perPage = horizontalPerPage;
         } else {
-          perPage = extendedVerticalCamView ? PC_EXTENDED_VERTICAL_PER_PAGE : PC_VERTICAL_PER_PAGE;
+          perPage = extendedVerticalCamView
+            ? PC_EXTENDED_VERTICAL_PER_PAGE
+            : shouldMeasureVerticalStrip
+              ? verticalPerPage
+              : PC_VERTICAL_PER_PAGE;
         }
       } else {
         perPage = DESKTOP_PER_PAGE;
@@ -159,6 +234,9 @@ const VideoLayout = ({
     setWebcamPerPage(Math.min(perPage, effectiveUserLimit));
   }, [
     extendedVerticalCamView,
+    horizontalPerPage,
+    verticalPerPage,
+    shouldMeasureVerticalStrip,
     isHorizontalWebcamStrip,
     enabledVerticalViewMode,
     isMobile,
@@ -374,8 +452,8 @@ const VideoLayout = ({
 
   useEffect(() => {
     // This effect manages page number resets.
-    // It resets to page 1 if the current page becomes invalid due to changes
-    // in participant count or layout (which affects webcamPerPage).
+    // It clamps to the last valid page when a smaller capacity or participant count shrinks the
+    // page count, so resizing cannot leave an empty page, and moves page 0 to page 1.
     const totalPages = getTotalWebcamPages(
       allParticipantsCount,
       webcamPerPage,
@@ -383,7 +461,9 @@ const VideoLayout = ({
       pinStripSlots,
     );
 
-    if (currentPage > totalPages || (allParticipantsCount > 0 && currentPage === 0)) {
+    if (currentPage > totalPages) {
+      setCurrentPage(Math.max(totalPages, 1));
+    } else if (allParticipantsCount > 0 && currentPage === 0) {
       setCurrentPage(1);
     }
     // eslint-disable-next-line

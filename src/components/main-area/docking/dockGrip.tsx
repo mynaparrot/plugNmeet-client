@@ -5,7 +5,9 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 
+import { MAIN_AREA_DIMENSIONS } from '../../../helpers/dimensions';
 import DockOverlay from './dockOverlay';
 import {
   getArrowDock,
@@ -18,10 +20,7 @@ import {
   type WebcamStripDock,
 } from './dockPositions';
 
-const PC_BREAKPOINT_PX = 1024;
-
 interface DockGripBaseProps {
-  label: string;
   className?: string;
 }
 
@@ -45,7 +44,9 @@ interface DragState {
 }
 
 const DockGrip = (props: DockGripProps) => {
-  const { kind, dock, label, className = '' } = props;
+  const { kind, dock, className = '' } = props;
+  const { t } = useTranslation();
+  const label = t(kind === 'sidePanel' ? 'docking.move-side-panel' : 'docking.move-webcam-strip');
   const buttonRef = useRef<HTMLButtonElement>(null);
   const dragRef = useRef<{
     pointerId: number;
@@ -105,7 +106,7 @@ const DockGrip = (props: DockGripProps) => {
     if (event.pointerType === 'mouse' && event.button !== 0) {
       return;
     }
-    if (window.innerWidth < PC_BREAKPOINT_PX) {
+    if (window.innerWidth < MAIN_AREA_DIMENSIONS.breakpoints.pc) {
       return;
     }
 
@@ -202,8 +203,11 @@ const DockGrip = (props: DockGripProps) => {
       <button
         ref={buttonRef}
         type="button"
-        aria-label={`${label}. Current dock: ${dock}.`}
-        title="Drag to dock, or use arrow keys"
+        aria-label={t('docking.grip-aria-label', {
+          label,
+          dock: t(`docking.dock.${dock}`),
+        })}
+        title={t('docking.grip-title')}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}

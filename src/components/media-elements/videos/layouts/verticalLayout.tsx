@@ -103,8 +103,7 @@ const VerticalLayout = ({
           kind="webcamStrip"
           dock={desktopDock}
           onDock={updateWebcamStripDock}
-          label="Move webcam strip"
-          className="absolute top-1 start-1/2 ltr:-translate-x-1/2 rtl:translate-x-1/2 z-50 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+          className="absolute top-1 start-1/2 ltr:-translate-x-1/2 rtl:translate-x-1/2 z-50 opacity-50 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
         />
       ) : null}
 
