@@ -176,6 +176,9 @@
       "allow-audio-notification": "Aktifkan notifikasi suara",
       "application": "Aplikasi",
       "language": "Bahasa",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "Kualitas Video",
       "screen-share-quality": "Kualitas berbagi layar",
       "high": "Tinggi",
@@ -474,7 +477,7 @@
       "has-raised-hand": "{{user}} telah mengangkat tangan.",
       "you-raised-hand": "Anda telah mengangkat tangan.",
       "muted-all-microphone": "Semua mikrofon telah dibisukan.",
-      "whiteboard-in-progress": "The whiteboard cannot be closed while it is in progress.",
+      "whiteboard-in-progress": "Only the presenter can change whiteboard visibility.",
       "notepad-in-progress": "The shared notepad cannot be closed while it is in progress.",
       "no-suitable-track-found": "Tidak ditemukan track yang cocok untuk membisukan/membatalkan bisu.",
       "failed-to-mute-unmute-track": "Gagal membisukan/membatalkan bisu track.",
@@ -1107,6 +1110,8 @@
     "dial-in-info": "Informasi Panggilan Masuk"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "Aktifkan panel obrolan tutup otomatis",
     "duration-after-last-message": "Durasi setelah pesan terakhir (dalam menit)",
     "duration-after-last-message-help": "Panel obrolan akan ditutup secara otomatis setelah durasi tidak aktif ini."
@@ -1211,6 +1216,7 @@
       "unexpected": "Something went wrong. Please try again.",
       "end-failed": "The room could not be ended. Please try again.",
       "feature-not-allowed": "This feature is not enabled for this room.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "SIP dial-in is already enabled for this room.",
       "ingress-already-created": "A live stream is already running for this room.",
       "invalid-url": "Only http and https URLs are allowed.",
