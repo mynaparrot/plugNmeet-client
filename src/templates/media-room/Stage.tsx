@@ -17,13 +17,7 @@ import ControlRail from './ControlRail';
 const Stage = () => {
   const [isResizing, setIsResizing] = useState(false);
 
-  const {
-    columnCameraWidth,
-    columnCameraPosition,
-    activeSidePanel,
-    hasScreenShareSubscribers,
-    hasVideoSubscribers,
-  } = useMainAreaState();
+  const { activeSidePanel, hasScreenShareSubscribers, hasVideoSubscribers } = useMainAreaState();
 
   const mainAreaCustomCSS = useMainAreaCustomCSS({
     hasScreenShareSubscribers,
@@ -43,7 +37,7 @@ const Stage = () => {
   });
 
   const hasOpenSidePanel = activeSidePanel === 'CHAT' || activeSidePanel === 'PARTICIPANTS';
-  const mainAreaClasses = `plugNmeet-app-main-area overflow-hidden relative flex flex-1 w-full ${mainAreaCustomCSS} column-camera-width-${columnCameraWidth} column-camera-position-${columnCameraPosition} ${isResizing ? 'side-panel-resizing' : ''}`;
+  const mainAreaClasses = `plugNmeet-app-main-area overflow-hidden relative flex flex-1 w-full ${mainAreaCustomCSS} ${isResizing ? 'side-panel-resizing' : ''}`;
   const middleAreaClasses = `middle-area relative w-full transition-all duration-300 ${hasOpenSidePanel ? APP_LAYOUT_CLASSES.middleAreaOpen : ''} ${isResizing ? 'transition-none!' : ''}`;
 
   return (

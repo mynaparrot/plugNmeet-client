@@ -18,6 +18,8 @@ import {
 import { useDeviceInfo } from './helpers/useDeviceInfo';
 import { AngleDown } from '../../../assets/Icons/AngleDown';
 import { updateHasWebcamPages } from '../../../store/slices/roomSettingsSlice';
+import { isHorizontalWebcamDock } from '../../main-area/docking/dockPositions';
+import { useStageDocking } from '../../main-area/docking/stageDocking';
 
 interface IVideoLayoutProps {
   allParticipants: ReactElement<VideoParticipantProps>[];
@@ -34,6 +36,7 @@ interface IPaginatedParticipantsResult {
 // Desktop / PC
 const DESKTOP_PER_PAGE = 24,
   PC_VERTICAL_PER_PAGE = 5,
+  PC_HORIZONTAL_PER_PAGE = 5,
   PC_EXTENDED_VERTICAL_PER_PAGE = 10,
   // Tablet
   TABLET_PER_PAGE = 9,
@@ -70,6 +73,10 @@ const VideoLayout = ({
 
   const isRecorder = store.getState().session.currentUser?.isRecorder;
   const { isMobile, isTablet, isDesktop, isSidebarOpen, isPortrait } = useDeviceInfo();
+  const { webcamStripEnabled, webcamStripDock } = useStageDocking();
+  const isHorizontalWebcamStrip =
+    webcamStripEnabled && isDesktop && isHorizontalWebcamDock(webcamStripDock);
+  const extendedVerticalCamView = isEnabledExtendedVerticalCamView && !isHorizontalWebcamStrip;
 
   const [webcamPerPage, setWebcamPerPage] = useState<number>(DESKTOP_PER_PAGE);
   const [currentPage, setCurrentPage] = useState<number>(0);
@@ -77,7 +84,7 @@ const VideoLayout = ({
   // The pin renders in the strip on page 1 only — it consumes strip
   // slots there (1 normal, 2 extended), never on pages 2+.
   const pinInStrip = !!pinParticipant && !!isVertical;
-  const pinStripSlots = pinInStrip ? (isEnabledExtendedVerticalCamView ? 2 : 1) : 0;
+  const pinStripSlots = pinInStrip ? (extendedVerticalCamView ? 2 : 1) : 0;
 
   // Derive view mode directly from props to prevent unnecessary re-renders via local state
   const enabledVerticalViewMode = useMemo(() => {
@@ -137,9 +144,11 @@ const VideoLayout = ({
     } else {
       // PC
       if (enabledVerticalViewMode) {
-        perPage = isEnabledExtendedVerticalCamView
-          ? PC_EXTENDED_VERTICAL_PER_PAGE
-          : PC_VERTICAL_PER_PAGE;
+        if (isHorizontalWebcamStrip) {
+          perPage = PC_HORIZONTAL_PER_PAGE;
+        } else {
+          perPage = extendedVerticalCamView ? PC_EXTENDED_VERTICAL_PER_PAGE : PC_VERTICAL_PER_PAGE;
+        }
       } else {
         perPage = DESKTOP_PER_PAGE;
       }
@@ -149,7 +158,8 @@ const VideoLayout = ({
     //    This ensures the user's data saving preference is always respected as a hard ceiling.
     setWebcamPerPage(Math.min(perPage, effectiveUserLimit));
   }, [
-    isEnabledExtendedVerticalCamView,
+    extendedVerticalCamView,
+    isHorizontalWebcamStrip,
     enabledVerticalViewMode,
     isMobile,
     isTablet,
@@ -306,7 +316,7 @@ const VideoLayout = ({
     const participantsToRender = paginatedParticipants.participantsToRender;
 
     // Non-extended: the pin becomes a regular first tile of the list (page 1 only).
-    const prependPinToList = pinInStrip && currentPage <= 1 && !isEnabledExtendedVerticalCamView;
+    const prependPinToList = pinInStrip && currentPage <= 1 && !extendedVerticalCamView;
     const items = prependPinToList
       ? [pinParticipant, ...participantsToRender]
       : participantsToRender;
@@ -331,7 +341,7 @@ const VideoLayout = ({
       layout = getElmsForTablet(items, enabledVerticalViewMode, isSidebarOpen);
     } else {
       // PC
-      if (enabledVerticalViewMode && isEnabledExtendedVerticalCamView) {
+      if (enabledVerticalViewMode && extendedVerticalCamView) {
         // Extended: the pin renders via the pinCam-item wrapper in VerticalLayout.
         layout = getElmsForPCExtendedVerticalView(participantsToRender);
       } else {
@@ -347,7 +357,7 @@ const VideoLayout = ({
     isPortrait,
     enabledVerticalViewMode,
     isSidebarOpen,
-    isEnabledExtendedVerticalCamView,
+    extendedVerticalCamView,
     selfViewFloating,
     pinParticipant,
     pinInStrip,
@@ -394,7 +404,7 @@ const VideoLayout = ({
         totalNumWebcams={totalNumWebcams}
         currentPage={currentPage}
         isSidebarOpen={isSidebarOpen}
-        isEnabledExtendedVerticalCamView={isEnabledExtendedVerticalCamView}
+        isEnabledExtendedVerticalCamView={extendedVerticalCamView}
         isDesktop={isDesktop}
       />
     );
@@ -411,7 +421,7 @@ const VideoLayout = ({
         totalNumWebcams={totalNumWebcams}
         currentPage={currentPage}
         isSidebarOpen={isSidebarOpen}
-        isEnabledExtendedVerticalCamView={isEnabledExtendedVerticalCamView}
+        isEnabledExtendedVerticalCamView={extendedVerticalCamView}
         isDesktop={isDesktop}
       />
     );

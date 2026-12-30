@@ -11,8 +11,6 @@ const h = vi.hoisted(() => ({
   currentUser: null as null | { isRecorder?: boolean },
   recordingBlock: { allowed: false, active: false },
   mainArea: {
-    columnCameraWidth: 3,
-    columnCameraPosition: 'left',
     activeSidePanel: 'PARTICIPANTS' as string | null,
     hasScreenShareSubscribers: true,
     hasVideoSubscribers: true,
@@ -27,6 +25,7 @@ const h = vi.hoisted(() => ({
   },
   middleAreaOpen:
     'pb-[300px] md:pb-0 md:pe-[var(--side-panel-width,300px)] 3xl:pe-[var(--side-panel-width,340px)]',
+  docking: { sidePanel: false, webcamStrip: false },
 }));
 
 vi.mock('react-i18next', () => ({
@@ -49,6 +48,18 @@ vi.mock('../../sdk', async () => {
 
   return {
     defineTemplate: (template: unknown) => template,
+    StageDockingProvider: ({
+      children,
+      sidePanel = false,
+      webcamStrip = false,
+    }: {
+      children?: React.ReactNode;
+      sidePanel?: boolean;
+      webcamStrip?: boolean;
+    }) => {
+      h.docking = { sidePanel, webcamStrip };
+      return React.createElement(React.Fragment, null, children);
+    },
     useBlockState: (id: string) =>
       id === 'recording' ? h.recordingBlock : { allowed: false, active: false },
     APP_LAYOUT_CLASSES: { middleAreaOpen: h.middleAreaOpen },
@@ -146,8 +157,6 @@ const testIds = (elements: ArrayLike<Element>) =>
 beforeEach(() => {
   h.currentUser = null;
   h.mainArea = {
-    columnCameraWidth: 3,
-    columnCameraPosition: 'left',
     activeSidePanel: 'PARTICIPANTS',
     hasScreenShareSubscribers: true,
     hasVideoSubscribers: true,
@@ -161,6 +170,7 @@ beforeEach(() => {
     showVideoElms: true,
     pinCamUserId: 'user-1',
   };
+  h.docking = { sidePanel: false, webcamStrip: false };
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -185,6 +195,7 @@ describe('media-room template', () => {
 
   it('composes Header followed by Stage', async () => {
     await render(createElement(Room));
+    expect(h.docking).toEqual({ sidePanel: false, webcamStrip: true });
     const children = Array.from(container.querySelector('main')?.children ?? []);
     expect(children.map((child) => child.tagName)).toEqual(['HEADER', 'SPAN', 'DIV']);
     expect(children[0].id).toBe('main-header');

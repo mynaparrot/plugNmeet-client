@@ -48,14 +48,11 @@ export interface IRoomSettings {
   videoObjectFit: VideoObjectFit;
   selectedTemplateId: string | null;
 
-  selectedTabLeftPanel: number;
   selectedChatOption: string;
   initiatePrivateChat: InitiatePrivateChat;
   unreadMsgFrom: Array<string>;
   selectedChatTransLang: string;
 
-  columnCameraWidth: ColumnCameraWidth;
-  columnCameraPosition: ColumnCameraPosition;
   visibleHeader: boolean;
   visibleFooter: boolean;
   azureTokenInfo?: AzureTokenInfo;
@@ -103,18 +100,6 @@ export interface InitiatePrivateChat {
 export interface UnreadMsgFromPayload {
   task: 'ADD' | 'DEL';
   id: string;
-}
-
-export enum ColumnCameraWidth {
-  FULL_WIDTH = 'full',
-  MEDIUM_WIDTH = 'medium',
-  SMALL_WIDTH = 'small',
-}
-
-export enum ColumnCameraPosition {
-  LEFT = 'left',
-  TOP = 'top',
-  BOTTOM = 'bottom',
 }
 
 export interface UserNotification {

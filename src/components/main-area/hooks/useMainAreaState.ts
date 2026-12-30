@@ -7,8 +7,6 @@ import { CurrentConnectionEvents } from '../../../helpers/livekit/types';
 export const useMainAreaState = () => {
   const currentConnection = getMediaServerConn();
 
-  const columnCameraWidth = useAppSelector((state) => state.roomSettings.columnCameraWidth);
-  const columnCameraPosition = useAppSelector((state) => state.roomSettings.columnCameraPosition);
   const activeSidePanel = useAppSelector((state) => state.bottomIconsActivity.activeSidePanel);
   const isActiveSharedNotePad = useAppSelector(
     (state) => state.bottomIconsActivity.isActiveSharedNotePad,
@@ -51,8 +49,6 @@ export const useMainAreaState = () => {
   }, [currentConnection]);
 
   return {
-    columnCameraWidth,
-    columnCameraPosition,
     activeSidePanel,
     isActiveSharedNotePad,
     isActiveScreenSharingView,

@@ -67,4 +67,9 @@ describe('SDK UI exports', () => {
     expect(sdk.useMainAreaCustomCSS).toBe('useMainAreaCustomCSS');
     expect(sdk.APP_LAYOUT_CLASSES.middleAreaOpen).toContain('pb-[300px]');
   });
+
+  it('exports StageDockingProvider without exposing its context hook', () => {
+    expect(sdk.StageDockingProvider).toBeTypeOf('function');
+    expect(sdk).not.toHaveProperty('useStageDocking');
+  });
 });

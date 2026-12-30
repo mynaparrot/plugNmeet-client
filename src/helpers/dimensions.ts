@@ -38,6 +38,10 @@ export const APP_LAYOUT_CLASSES = {
   },
   middleAreaOpen:
     'pb-[300px] md:pb-0 md:pe-[var(--side-panel-width,300px)] 3xl:pe-[var(--side-panel-width,340px)]',
+  middleAreaOpenLeft:
+    'pb-[300px] md:pb-0 md:pl-[var(--side-panel-width,300px)] 3xl:pl-[var(--side-panel-width,340px)]',
+  middleAreaOpenRight:
+    'pb-[300px] md:pb-0 md:pr-[var(--side-panel-width,300px)] 3xl:pr-[var(--side-panel-width,340px)]',
   activeSpeakersOpen:
     'md:w-[calc(100%-var(--side-panel-width,300px))] 3xl:w-[calc(100%-var(--side-panel-width,340px))]',
   verticalWebcams: {

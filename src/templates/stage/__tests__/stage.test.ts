@@ -55,6 +55,24 @@ vi.mock('../../sdk', async () => {
   const React = await import('react');
   return {
     defineTemplate: <T>(template: T) => template,
+    StageDockingProvider: ({
+      children,
+      sidePanel,
+      webcamStrip,
+    }: {
+      children?: React.ReactNode;
+      sidePanel?: boolean;
+      webcamStrip?: boolean;
+    }) =>
+      React.createElement(
+        'div',
+        {
+          'data-testid': 'stage-docking-provider',
+          'data-side-panel': String(!!sidePanel),
+          'data-webcam-strip': String(!!webcamStrip),
+        },
+        children,
+      ),
     DefaultStage: () => React.createElement('div', { 'data-testid': 'default-stage' }),
     Logo: () => React.createElement('span', { 'data-testid': 'stage-logo' }),
     RoomTitle: ({ className }: { className?: string }) =>
@@ -178,7 +196,10 @@ describe('stage room', () => {
     render(createElement(Room));
 
     expect(container.querySelector('[data-testid="default-header"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="default-stage"]')).not.toBeNull();
+    const stageDocking = container.querySelector('[data-testid="stage-docking-provider"]');
+    expect(stageDocking?.getAttribute('data-side-panel')).toBe('true');
+    expect(stageDocking?.getAttribute('data-webcam-strip')).toBe('true');
+    expect(stageDocking?.querySelector('[data-testid="default-stage"]')).not.toBeNull();
 
     const footer = container.querySelector('#main-footer');
     expect(footer?.getAttribute('aria-label')).toBe('footer.aria-label');

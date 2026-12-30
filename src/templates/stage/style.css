@@ -109,6 +109,18 @@
     box-shadow: var(--st-panel-shadow);
   }
 
+  [data-template='stage'] .pnm-webcams-vertical[data-webcam-dock='left']:not(.vertical-bottom-layout) {
+    margin-inline-start: 0;
+    margin-inline-end: 0;
+    margin-left: 0.75rem;
+  }
+
+  [data-template='stage'] .pnm-webcams-vertical[data-webcam-dock='right']:not(.vertical-bottom-layout) {
+    margin-inline-start: 0;
+    margin-inline-end: 0;
+    margin-right: 0.75rem;
+  }
+
   /* ── Room: floating notifications panel ─────────────────── */
   [data-template='stage'] .notifications-panel {
     margin-top: 0.75rem;

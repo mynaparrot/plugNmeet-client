@@ -59,6 +59,8 @@ export {
   Whiteboard,
 } from './blocks/stage';
 export { DefaultStage } from './blocks/defaultStage';
+export { StageDockingProvider } from '../../components/main-area/docking/stageDocking';
+export type { StageDockingProviderProps } from '../../components/main-area/docking/stageDocking';
 export { default as LayoutWrapper } from '../../components/main-area/layoutWrapper';
 export type { ILayoutWrapperProps } from '../../components/main-area/layoutWrapper';
 export { useVideoLayout } from '../../components/main-area/hooks/useVideoLayout';

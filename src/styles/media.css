@@ -302,6 +302,30 @@
   @apply xl:pe-[416px];
 }
 
+.middle-fullscreen-wrapper.verticalsWebcamsActivated[data-webcam-dock='left'] {
+  @apply md:pe-0! md:ps-0! md:pb-0! md:pl-[212px]!;
+}
+
+.middle-fullscreen-wrapper.verticalsWebcamsActivated[data-webcam-dock='left'].extendedVerticalCamView {
+  @apply xl:pl-[416px]!;
+}
+
+.middle-fullscreen-wrapper.verticalsWebcamsActivated[data-webcam-dock='right'] {
+  @apply md:pe-0! md:ps-0! md:pb-0! md:pr-[212px]!;
+}
+
+.middle-fullscreen-wrapper.verticalsWebcamsActivated[data-webcam-dock='right'].extendedVerticalCamView {
+  @apply xl:pr-[416px]!;
+}
+
+.middle-fullscreen-wrapper.verticalsWebcamsActivated[data-webcam-dock='top'] {
+  @apply md:pe-0! md:ps-0! md:pb-0! md:pt-[110px]!;
+}
+
+.middle-fullscreen-wrapper.verticalsWebcamsActivated[data-webcam-dock='bottom'] {
+  @apply md:pe-0! md:ps-0! md:pt-0! md:pb-[110px]!;
+}
+
 /*
  * `.speechService` is absolutely positioned against its wrapper, so its
  * containing block is that wrapper's *padding* box - which still includes the
@@ -314,6 +338,11 @@
 .speechService {
   padding-inline: inherit;
   transition: padding 300ms;
+}
+
+.middle-fullscreen-wrapper.verticalsWebcamsActivated[data-webcam-dock='bottom']
+  .speechService {
+  padding-bottom: 110px;
 }
 
 .vertical-webcams .all-webcam-wrapper-inner .video-camera-item {

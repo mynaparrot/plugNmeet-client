@@ -6,6 +6,8 @@ import {
   type ISidePanelDragHandleProps,
 } from './hooks/useSidePanelResize';
 import { APP_LAYOUT_CLASSES } from '../../helpers/dimensions';
+import DockGrip from './docking/dockGrip';
+import { getDefaultDock, type SidePanelDock } from './docking/dockPositions';
 
 interface SidePanelProps {
   isActive: boolean;
@@ -18,6 +20,8 @@ interface SidePanelProps {
   panelWidthForA11y?: number | null;
   onNudgeWidth?: (delta: number) => void;
   onResetWidth?: () => void;
+  panelDock?: SidePanelDock;
+  onDock?: (dock: SidePanelDock) => void;
   unmount?: boolean;
   isFloating?: boolean;
 }
@@ -35,6 +39,8 @@ const SidePanel = ({
   panelWidthForA11y = null,
   onNudgeWidth,
   onResetWidth,
+  panelDock = getDefaultDock(),
+  onDock,
   unmount = true,
   isFloating = false,
 }: SidePanelProps) => {
@@ -58,24 +64,23 @@ const SidePanel = ({
   // On panel switch the old panel closes instantly; a real close keeps the slide-out.
   const instantLeave = !isActive && anyPanelActive;
   const slide = isFloating || instantLeave ? '' : 'transform transition ease-in-out duration-300';
+  const hasPhysicalDock = !isFloating && !!onDock;
+  const isPhysicalLeft = panelDock === 'left';
+  const slideOutClasses = hasPhysicalDock
+    ? isPhysicalLeft
+      ? 'translate-y-full md:translate-y-0 md:-translate-x-full'
+      : 'translate-y-full md:translate-y-0 md:translate-x-full'
+    : 'translate-y-full md:translate-y-0 md:ltr:translate-x-full md:rtl:-translate-x-full';
   return (
     <Transition
       show={isActive}
       unmount={unmount}
       enter={isFloating ? '' : 'transform transition ease-in-out duration-300'}
-      enterFrom={
-        isFloating
-          ? ''
-          : 'translate-y-full md:translate-y-0 md:ltr:translate-x-full md:rtl:-translate-x-full'
-      }
+      enterFrom={isFloating ? '' : slideOutClasses}
       enterTo={isFloating ? '' : 'translate-y-0 md:translate-x-0'}
       leave={slide}
       leaveFrom={slide ? 'translate-y-0 md:translate-x-0' : ''}
-      leaveTo={
-        slide
-          ? 'translate-y-full md:translate-y-0 md:ltr:translate-x-full md:rtl:-translate-x-full'
-          : ''
-      }
+      leaveTo={slide ? slideOutClasses : ''}
       afterEnter={() => onToggle(true)}
       afterLeave={() => onToggle(false)}
     >
@@ -83,14 +88,25 @@ const SidePanel = ({
         className={
           isFloating
             ? `${panelClass} w-full absolute h-full z-10 top-0 left-0 pointer-events-none`
-            : `${panelClass} group/sidepanel bottom-0 absolute w-full ${APP_LAYOUT_CLASSES.sidePanel.width} end-0 ${
+            : `${panelClass} group/sidepanel bottom-0 absolute w-full ${APP_LAYOUT_CLASSES.sidePanel.width} ${
+                hasPhysicalDock ? (isPhysicalLeft ? 'left-0' : 'right-0') : 'end-0'
+              } ${
                 isExpanded ? 'h-full z-40' : APP_LAYOUT_CLASSES.sidePanel.mobileHeight
               } md:h-full transition-[height,transform,translate] duration-200 ease-in-out`
         }
         role="complementary"
         aria-label={ariaLabel}
       >
-        {/* PC-only drag handle on the inner (start) edge. Hidden on
+        {!isFloating && onDock ? (
+          <DockGrip
+            kind="sidePanel"
+            dock={panelDock}
+            onDock={onDock}
+            label="Move side panel"
+            className="absolute top-1 start-1/2 ltr:-translate-x-1/2 rtl:translate-x-1/2 z-50 opacity-0 group-hover/sidepanel:opacity-100 focus-visible:opacity-100 transition-opacity"
+          />
+        ) : null}
+        {/* PC-only drag handle on the inner edge. Hidden on
             mobile/tablet where the panel is a bottom sheet. */}
         {!isFloating && dragHandleProps ? (
           <div
@@ -103,15 +119,13 @@ const SidePanel = ({
             tabIndex={0}
             onKeyDown={(e) => {
               const step = e.shiftKey ? 20 : 10;
+              const isPhysicalRight = panelDock === 'right';
               if (e.key === 'ArrowLeft') {
                 e.preventDefault();
-                // Panel is docked to `end`: in LTR ArrowLeft widens.
-                const isRTL = document.documentElement.dir === 'rtl';
-                onNudgeWidth?.(isRTL ? -step : step);
+                onNudgeWidth?.(isPhysicalRight ? step : -step);
               } else if (e.key === 'ArrowRight') {
                 e.preventDefault();
-                const isRTL = document.documentElement.dir === 'rtl';
-                onNudgeWidth?.(isRTL ? step : -step);
+                onNudgeWidth?.(isPhysicalRight ? -step : step);
               } else if (e.key === 'Home') {
                 e.preventDefault();
                 onNudgeWidth?.(SIDE_PANEL_MIN_WIDTH - (panelWidthForA11y ?? 0));
@@ -122,7 +136,13 @@ const SidePanel = ({
             }}
             onDoubleClick={() => onResetWidth?.()}
             title="Drag to resize (double-click to reset)"
-            className="hidden md:block absolute top-0 bottom-0 start-0 w-[12px] -ms-[6px] cursor-col-resize z-30 touch-none select-none outline-none"
+            className={`hidden md:block absolute top-0 bottom-0 ${
+              hasPhysicalDock
+                ? isPhysicalLeft
+                  ? 'right-0 -mr-[6px]'
+                  : 'left-0 -ml-[6px]'
+                : 'start-0 -ms-[6px]'
+            } w-[12px] cursor-col-resize z-30 touch-none select-none outline-none`}
             {...dragHandleProps}
           >
             <span

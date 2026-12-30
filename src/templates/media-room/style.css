@@ -343,6 +343,10 @@
     padding-top: 0.5rem;
   }
 
+  [data-template='media-room'] .middle-fullscreen-wrapper.verticalsWebcamsActivated[data-webcam-dock='top'] .active-speakers-wrap {
+    top: 110px !important;
+  }
+
   [data-template='media-room'] .active-speakers-wrap .speaker {
     box-shadow: 0 8px 18px -12px rgba(15, 23, 42, 0.45);
   }

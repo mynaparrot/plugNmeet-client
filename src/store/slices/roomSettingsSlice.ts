@@ -3,8 +3,6 @@ import { VideoQuality } from 'livekit-client';
 import type { Theme } from '@excalidraw/excalidraw/element/types';
 
 import {
-  ColumnCameraPosition,
-  ColumnCameraWidth,
   DeviceSessionStorageKeys,
   IMaxNumDisplayWebcams,
   IMediaDegradation,
@@ -86,7 +84,6 @@ const initialState: IRoomSettings = {
   videoObjectFit: VideoObjectFit.CONTAIN,
   selectedTemplateId: null,
 
-  selectedTabLeftPanel: 0,
   selectedChatOption: 'public',
   initiatePrivateChat: {
     name: '',
@@ -95,8 +92,6 @@ const initialState: IRoomSettings = {
   unreadMsgFrom: [],
   selectedChatTransLang: '',
 
-  columnCameraWidth: ColumnCameraWidth.FULL_WIDTH,
-  columnCameraPosition: ColumnCameraPosition.LEFT,
   visibleHeader: true,
   visibleFooter: true,
   isPNMWindowTabVisible: true,
@@ -232,14 +227,8 @@ const roomSettingsSlice = createSlice({
     updateTheme: (state, action: PayloadAction<string>) => {
       state.theme = action.payload as Theme;
     },
-    updateVideoObjectFit: (state, action: PayloadAction<VideoObjectFit>) => {
-      state.videoObjectFit = action.payload;
-    },
     updateSelectedTemplateId: (state, action: PayloadAction<string | null>) => {
       state.selectedTemplateId = action.payload;
-    },
-    updateSelectedTabLeftPanel: (state, action: PayloadAction<number>) => {
-      state.selectedTabLeftPanel = action.payload;
     },
     updateSelectedChatOption: (state, action: PayloadAction<string>) => {
       state.selectedChatOption = action.payload;
@@ -258,12 +247,6 @@ const roomSettingsSlice = createSlice({
       } else if (action.payload.task === 'DEL') {
         state.unreadMsgFrom = tmp.filter((id) => id !== action.payload.id);
       }
-    },
-    updateColumnCameraWidth: (state, action: PayloadAction<ColumnCameraWidth>) => {
-      state.columnCameraWidth = action.payload;
-    },
-    updateColumnCameraPosition: (state, action: PayloadAction<ColumnCameraPosition>) => {
-      state.columnCameraPosition = action.payload;
     },
     toggleHeaderVisibility: (state) => {
       state.visibleHeader = !state.visibleHeader;
@@ -354,14 +337,10 @@ export const {
   updateRoomScreenShareAudioVolume,
   updateRoomVideoQuality,
   updateTheme,
-  updateVideoObjectFit,
   updateSelectedTemplateId,
-  updateSelectedTabLeftPanel,
   updateSelectedChatOption,
   updateInitiatePrivateChat,
   updateUnreadMsgFrom,
-  updateColumnCameraWidth,
-  updateColumnCameraPosition,
   toggleHeaderVisibility,
   toggleFooterVisibility,
   updateAzureTokenInfo,

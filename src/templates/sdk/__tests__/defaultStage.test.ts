@@ -14,8 +14,6 @@ const h = vi.hoisted(() => ({
   centralInputs: [] as Array<Record<string, unknown>>,
   mainArea: {
     current: {
-      columnCameraWidth: 3,
-      columnCameraPosition: 'right',
       activeSidePanel: 'CHAT',
       isActiveSharedNotePad: true,
       hasScreenShareSubscribers: false,
@@ -166,7 +164,10 @@ const renderStage = async () => {
 };
 
 beforeEach(() => {
-  h.state.current = {};
+  h.state.current = {
+    session: { userDeviceType: 'desktop' },
+    bottomIconsActivity: { screenWidth: 1024 },
+  };
   h.placement = 'central';
   h.centralVisible = true;
   h.customInputs = [];
@@ -174,8 +175,6 @@ beforeEach(() => {
   h.layoutInputs = [];
   h.centralInputs = [];
   h.mainArea.current = {
-    columnCameraWidth: 3,
-    columnCameraPosition: 'right',
     activeSidePanel: 'CHAT',
     isActiveSharedNotePad: true,
     hasScreenShareSubscribers: false,
@@ -208,8 +207,6 @@ describe('SDK DefaultStage', () => {
 
     const main = container.querySelector<HTMLElement>('#main-area');
     expect(main?.className).toContain('custom-css');
-    expect(main?.className).toContain('column-camera-width-3');
-    expect(main?.className).toContain('column-camera-position-right');
 
     const middle = container.querySelector<HTMLElement>('.middle-area');
     expect(middle?.className).toContain('pb-[300px]');

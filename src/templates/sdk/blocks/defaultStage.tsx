@@ -10,6 +10,8 @@ import { useMainAreaState } from '../../../components/main-area/hooks/useMainAre
 import { useMainAreaCustomCSS } from '../../../components/main-area/hooks/useMainAreaCustomCSS';
 import { useVideoLayout } from '../../../components/main-area/hooks/useVideoLayout';
 import LayoutWrapper from '../../../components/main-area/layoutWrapper';
+import { useStageDocking } from '../../../components/main-area/docking/stageDocking';
+import { useIsDesktopLayout } from '../../../components/main-area/hooks/useIsDesktopLayout';
 import {
   ActiveSpeakers,
   ExternalLink,
@@ -24,10 +26,11 @@ import { BreakoutRooms, Chat, Participants, Polls, SharedNotepad } from './panel
 
 export const DefaultStage = () => {
   const [isResizing, setIsResizing] = useState(false);
+  const isDesktop = useIsDesktopLayout();
+  const { sidePanelEnabled, sidePanelDock, webcamStripEnabled, webcamStripDock } =
+    useStageDocking();
 
   const {
-    columnCameraWidth,
-    columnCameraPosition,
     activeSidePanel,
     isActiveSharedNotePad,
     hasScreenShareSubscribers,
@@ -64,16 +67,31 @@ export const DefaultStage = () => {
     hasVideoSubscribers,
   });
 
-  const mainAreaClasses = `plugNmeet-app-main-area overflow-hidden relative flex flex-1 w-full ${customCSS} column-camera-width-${columnCameraWidth} column-camera-position-${columnCameraPosition} ${isResizing ? 'side-panel-resizing' : ''}`;
+  const hasPhysicalSidePanelDock = sidePanelEnabled && isDesktop;
+  const effectiveWebcamDock = webcamStripEnabled && isDesktop ? webcamStripDock : null;
+  const showWebcamStrip = showVideoElms && (showVerticalVideoView || !!pinCamUserId);
+  const shiftActiveSpeakersForTopStrip =
+    !!effectiveWebcamDock && effectiveWebcamDock === 'top' && showWebcamStrip;
+
+  const mainAreaClasses = `plugNmeet-app-main-area overflow-hidden relative flex flex-1 w-full ${customCSS} ${isResizing ? 'side-panel-resizing' : ''}`;
+  const middleAreaOpenClass = hasPhysicalSidePanelDock
+    ? sidePanelDock === 'left'
+      ? APP_LAYOUT_CLASSES.middleAreaOpenLeft
+      : APP_LAYOUT_CLASSES.middleAreaOpenRight
+    : APP_LAYOUT_CLASSES.middleAreaOpen;
   const middleAreaClasses = `middle-area relative transition-all duration-300 w-full ${
-    activeSidePanel ? APP_LAYOUT_CLASSES.middleAreaOpen : ''
+    activeSidePanel ? middleAreaOpenClass : ''
   } ${isResizing ? 'transition-none!' : ''}`;
 
   return (
     <div id="main-area" className={mainAreaClasses}>
       <div className="inner flex justify-between flex-1 min-w-0">
         <div className={middleAreaClasses}>
-          <div className="absolute top-2 start-1/2 ltr:-translate-x-1/2 rtl:translate-x-1/2 z-[9999] pointer-events-none w-full [will-change:transform] [backface-visibility:hidden]">
+          <div
+            className={`absolute ${
+              shiftActiveSpeakersForTopStrip ? 'top-[118px]' : 'top-2'
+            } start-1/2 ltr:-translate-x-1/2 rtl:translate-x-1/2 z-[9999] pointer-events-none w-full [will-change:transform] [backface-visibility:hidden]`}
+          >
             <ActiveSpeakers />
           </div>
           <LayoutWrapper

@@ -4,6 +4,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import { store, useAppDispatch } from '../../../store';
 import { updateIsEnabledExtendedVerticalCamView } from '../../../store/slices/bottomIconsActivitySlice';
 import { APP_LAYOUT_CLASSES, MAIN_AREA_DIMENSIONS } from '../../../helpers/dimensions';
+import { getDefaultDock, type SidePanelDock } from '../docking/dockPositions';
 
 export const SIDE_PANEL_MIN_WIDTH = MAIN_AREA_DIMENSIONS.sidePanel.minWidth;
 export const SIDE_PANEL_MAX_WIDTH = MAIN_AREA_DIMENSIONS.sidePanel.maxWidth;
@@ -25,6 +26,7 @@ export interface ISidePanelDragHandleProps {
 interface IUseSidePanelResizeOptions {
   isRecorder: boolean;
   isActive?: boolean;
+  panelDock?: SidePanelDock;
   onResizeEnd?: () => void;
 }
 
@@ -78,6 +80,7 @@ const persistWidth = (width: number | null) => {
 export const useSidePanelResize = ({
   isRecorder,
   isActive = false,
+  panelDock = getDefaultDock(),
   onResizeEnd,
 }: IUseSidePanelResizeOptions) => {
   const dispatch = useAppDispatch();
@@ -88,15 +91,22 @@ export const useSidePanelResize = ({
 
   const widthRef = useRef<number | null>(panelWidth);
   widthRef.current = panelWidth;
+
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
     startWidth: number;
     prevWidth: number | null;
+    widthDelta: number;
   } | null>(null);
+
   const pendingRef = useRef<number | null>(null);
   const isRecorderRef = useRef(isRecorder);
   isRecorderRef.current = isRecorder;
+
+  const panelDockRef = useRef<SidePanelDock>(panelDock);
+  panelDockRef.current = panelDock;
+
   const onResizeEndRef = useRef(onResizeEnd);
   onResizeEndRef.current = onResizeEnd;
 
@@ -154,11 +164,13 @@ export const useSidePanelResize = ({
 
       const prevWidth = widthRef.current;
       const startWidth = prevWidth ?? getDefaultPanelWidth();
+      const isPhysicalRight = panelDockRef.current === 'right';
       dragRef.current = {
         pointerId: e.pointerId,
         startX: e.clientX,
         startWidth,
         prevWidth,
+        widthDelta: isPhysicalRight ? -1 : 1,
       };
       pendingRef.current = startWidth;
       // Commit immediately so the layout switches to var-based widths
@@ -188,10 +200,8 @@ export const useSidePanelResize = ({
       if (!drag || e.pointerId !== drag.pointerId) {
         return;
       }
-      // Panel is docked to `end`: LTR = right edge, dragging left widens.
-      const isRTL = document.documentElement.dir === 'rtl';
       const dx = e.clientX - drag.startX;
-      const next = clampWidth(drag.startWidth + (isRTL ? dx : -dx));
+      const next = clampWidth(drag.startWidth + drag.widthDelta * dx);
       pendingRef.current = next;
       setMainAreaVar(next);
     },

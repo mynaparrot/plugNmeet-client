@@ -5,6 +5,8 @@ import { throttle } from 'es-toolkit';
 import { useAppSelector } from '../../store';
 import { getMediaServerConn } from '../../helpers/livekit/utils';
 import { APP_LAYOUT_CLASSES } from '../../helpers/dimensions';
+import { useStageDocking } from '../main-area/docking/stageDocking';
+import { useIsDesktopLayout } from '../main-area/hooks/useIsDesktopLayout';
 import { IActiveSpeaker } from '../../store/slices/interfaces/activeSpeakers';
 import { aiAgentSelector } from '../../store/slices/aiAgentSlice';
 import { activeSpeakersSelector } from '../../store/slices/activeSpeakersSlice';
@@ -42,6 +44,10 @@ const WORKING_DOT_DELAYS = [0, 150, 300];
 
 const ActiveSpeakers = ({ activeSidePanel }) => {
   const { t } = useTranslation();
+  const isDesktop = useIsDesktopLayout();
+  const { sidePanelEnabled, sidePanelDock } = useStageDocking();
+  const anchorClass =
+    sidePanelEnabled && isDesktop ? (sidePanelDock === 'left' ? 'right-0' : 'left-0') : 'start-0';
   const activeSpeakers = useActiveSpeakers();
   const focusActiveSpeakerWebcam = useAppSelector(
     (state) => state.roomSettings.focusActiveSpeakerWebcam,
@@ -81,7 +87,7 @@ const ActiveSpeakers = ({ activeSidePanel }) => {
   return (
     (activeSpeakers.length > 0 || isAgentBusy) && (
       <div
-        className={`active-speakers-wrap flex items-center justify-center absolute top-0 start-0 pointer-events-none ${activeSidePanel ? APP_LAYOUT_CLASSES.activeSpeakersOpen : 'w-full'}`}
+        className={`active-speakers-wrap flex items-center justify-center absolute top-0 ${anchorClass} pointer-events-none ${activeSidePanel ? APP_LAYOUT_CLASSES.activeSpeakersOpen : 'w-full'}`}
       >
         {isAgentBusy && (
           <div className="ai-agent-activity m-1 px-3 py-1 text-[12px] font-medium rounded-2xl inline-flex items-center gap-1.5 bg-Blue text-white shadow-sm border border-Blue/20">

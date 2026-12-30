@@ -1,6 +1,9 @@
 import React, { ReactNode, useMemo } from 'react';
 
 import { useAppSelector } from '../../store';
+import { useStageDocking } from './docking/stageDocking';
+import { isHorizontalWebcamDock } from './docking/dockPositions';
+import { useIsDesktopLayout } from './hooks/useIsDesktopLayout';
 
 export interface ILayoutWrapperProps {
   isActiveScreenShare: boolean;
@@ -20,6 +23,11 @@ const LayoutWrapper = ({
   const isEnabledExtendedVerticalCamView = useAppSelector(
     (state) => state.bottomIconsActivity.isEnabledExtendedVerticalCamView,
   );
+  const isDesktop = useIsDesktopLayout();
+  const { webcamStripEnabled, webcamStripDock } = useStageDocking();
+  const webcamDock = webcamStripEnabled && isDesktop ? webcamStripDock : null;
+  const isHorizontalDock = webcamDock ? isHorizontalWebcamDock(webcamDock) : false;
+  const showExtendedView = isEnabledExtendedVerticalCamView && !isHorizontalDock;
 
   const cssClasses = useMemo(() => {
     const classes = new Set<string>(['relative']);
@@ -34,7 +42,7 @@ const LayoutWrapper = ({
         if (showVerticalVideoView) {
           classes.add('verticalsWebcamsActivated');
         }
-        if (isEnabledExtendedVerticalCamView) {
+        if (showExtendedView) {
           classes.add('extendedVerticalCamView');
         }
         if (pinCamUserId) {
@@ -50,7 +58,7 @@ const LayoutWrapper = ({
         if (showVerticalVideoView) {
           classes.add('verticalsWebcamsActivated');
         }
-        if (isEnabledExtendedVerticalCamView) {
+        if (showExtendedView) {
           classes.add('extendedVerticalCamView');
         }
         if (pinCamUserId) {
@@ -63,15 +71,13 @@ const LayoutWrapper = ({
       }
     }
     return Array.from(classes).join(' ').trim();
-  }, [
-    isActiveScreenShare,
-    showVideoElms,
-    showVerticalVideoView,
-    isEnabledExtendedVerticalCamView,
-    pinCamUserId,
-  ]);
+  }, [isActiveScreenShare, showVideoElms, showVerticalVideoView, showExtendedView, pinCamUserId]);
 
-  return <div className={cssClasses}>{children}</div>;
+  return (
+    <div className={cssClasses} data-webcam-dock={webcamDock ?? undefined}>
+      {children}
+    </div>
+  );
 };
 
 export default LayoutWrapper;

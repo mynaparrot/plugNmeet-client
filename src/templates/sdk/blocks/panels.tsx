@@ -13,6 +13,9 @@ import {
 } from '../../../helpers/aiAgentSession';
 import SidePanelBase from '../../../components/main-area/sidePanel';
 import { useSidePanelResize } from '../../../components/main-area/hooks/useSidePanelResize';
+import { useIsDesktopLayout } from '../../../components/main-area/hooks/useIsDesktopLayout';
+import { useStageDocking } from '../../../components/main-area/docking/stageDocking';
+import { getDefaultDock } from '../../../components/main-area/docking/dockPositions';
 import { useSharedNotepad } from '../../../components/main-area/hooks/useSharedNotepad';
 import LazyFeatureFallback from '../../../components/main-area/lazyFeatureFallback';
 import ChatComponent from '../../../components/chat';
@@ -86,6 +89,10 @@ export const SidePanel = ({
   const anyPanelActive = useAppSelector(
     (state) => state.bottomIconsActivity.activeSidePanel !== null,
   );
+  const isDesktop = useIsDesktopLayout();
+  const { sidePanelEnabled, sidePanelDock, updateSidePanelDock, isRTL } = useStageDocking();
+  const canDock = sidePanelEnabled && isDesktop;
+  const panelDock = canDock ? sidePanelDock : getDefaultDock(isRTL);
 
   const onToggle = useCallback(() => {
     handleSidePanelToggle();
@@ -94,6 +101,7 @@ export const SidePanel = ({
   const { panelWidth, isResizing, dragHandleProps, nudgeWidth, resetWidth } = useSidePanelResize({
     isRecorder,
     isActive,
+    panelDock,
     onResizeEnd: whiteboard.active ? refreshWhiteboard : undefined,
   });
 
@@ -112,6 +120,8 @@ export const SidePanel = ({
       panelWidthForA11y={panelWidth}
       onNudgeWidth={nudgeWidth}
       onResetWidth={resetWidth}
+      panelDock={panelDock}
+      onDock={canDock ? updateSidePanelDock : undefined}
       unmount={unmount}
       isFloating={isFloating}
     >
