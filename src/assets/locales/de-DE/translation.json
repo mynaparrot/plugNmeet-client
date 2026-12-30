@@ -176,6 +176,9 @@
       "allow-audio-notification": "Tonbenachrichtigungen aktivieren",
       "application": "Anwendung",
       "language": "Sprache",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "Videoqualität",
       "screen-share-quality": "Qualität der Bildschirmfreigabe",
       "high": "Hoch",
@@ -1099,6 +1102,8 @@
     "dial-in-info": "Einwahlinformationen"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "Automatisches Schließen des Chat-Panels aktivieren",
     "duration-after-last-message": "Dauer nach der letzten Nachricht (in Minuten)",
     "duration-after-last-message-help": "Das Chat-Panel schließt sich nach dieser Dauer der Inaktivität automatisch."
@@ -1203,6 +1208,7 @@
       "unexpected": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.",
       "end-failed": "Der Raum konnte nicht beendet werden. Bitte versuchen Sie es erneut.",
       "feature-not-allowed": "Diese Funktion ist für diesen Raum nicht aktiviert.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "Die SIP-Einwahl ist für diesen Raum bereits aktiviert.",
       "ingress-already-created": "Für diesen Raum läuft bereits ein Live-Stream.",
       "invalid-url": "Es sind nur HTTP- und HTTPS-URLs zulässig.",
@@ -1376,6 +1382,19 @@
   "ingress": {
     "errors": {
       "not-allowed": "Sie sind nicht berechtigt, für diesen Raum einen Live-Stream-Eingang zu erstellen."
+    }
+  },
+  "docking": {
+    "move-side-panel": "Move side panel",
+    "move-webcam-strip": "Move webcam strip",
+    "grip-aria-label": "{{label}}. Current dock: {{dock}}.",
+    "grip-title": "Drag to dock, or use arrow keys",
+    "overlay-hint": "Drag to a highlighted edge · Esc to cancel",
+    "dock": {
+      "left": "Left",
+      "right": "Right",
+      "top": "Top",
+      "bottom": "Bottom"
     }
   }
 }

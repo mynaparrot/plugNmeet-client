@@ -176,6 +176,9 @@
       "allow-audio-notification": "Activar notificaciones de sonido",
       "application": "Aplicación",
       "language": "Idioma",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "Calidad de vídeo",
       "screen-share-quality": "Calidad de pantalla compartida",
       "high": "Alta",
@@ -1099,6 +1102,8 @@
     "dial-in-info": "Información de acceso telefónico"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "Activar el cierre automático del panel de chat",
     "duration-after-last-message": "Duración desde el último mensaje (en minutos)",
     "duration-after-last-message-help": "El panel de chat se cerrará automáticamente tras este periodo de inactividad."
@@ -1203,6 +1208,7 @@
       "unexpected": "Se ha producido un error. Por favor, inténtelo de nuevo.",
       "end-failed": "No se pudo finalizar la sala. Por favor, inténtelo de nuevo.",
       "feature-not-allowed": "Esta función no está habilitada en esta sala.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "El acceso telefónico SIP ya está habilitado en esta sala.",
       "ingress-already-created": "Ya hay una transmisión en vivo en curso en esta sala.",
       "invalid-url": "Solo se permiten URL http y https.",
@@ -1376,6 +1382,19 @@
   "ingress": {
     "errors": {
       "not-allowed": "No tiene permiso para crear una entrada de transmisión en esta sala."
+    }
+  },
+  "docking": {
+    "move-side-panel": "Move side panel",
+    "move-webcam-strip": "Move webcam strip",
+    "grip-aria-label": "{{label}}. Current dock: {{dock}}.",
+    "grip-title": "Drag to dock, or use arrow keys",
+    "overlay-hint": "Drag to a highlighted edge · Esc to cancel",
+    "dock": {
+      "left": "Left",
+      "right": "Right",
+      "top": "Top",
+      "bottom": "Bottom"
     }
   }
 }

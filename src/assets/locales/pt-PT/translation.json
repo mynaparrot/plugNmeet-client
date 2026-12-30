@@ -176,6 +176,9 @@
       "allow-audio-notification": "Ativar notificações sonoras",
       "application": "Aplicação",
       "language": "Idioma",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "Qualidade de vídeo",
       "screen-share-quality": "Qualidade de partilha de ecrã",
       "high": "Alta",
@@ -1099,6 +1102,8 @@
     "dial-in-info": "Informações de chamada"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "Ativar fecho automático do painel de chat",
     "duration-after-last-message": "Duração após a última mensagem (em minutos)",
     "duration-after-last-message-help": "O painel de chat fechar-se-á automaticamente após este período de inatividade."
@@ -1203,6 +1208,7 @@
       "unexpected": "Ocorreu um erro. Por favor, tente novamente.",
       "end-failed": "Não foi possível terminar a sala. Por favor, tente novamente.",
       "feature-not-allowed": "Esta funcionalidade não está ativada nesta sala.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "A chamada de entrada SIP já está ativada nesta sala.",
       "ingress-already-created": "Já está a decorrer uma transmissão em direto nesta sala.",
       "invalid-url": "Apenas são permitidos URLs http e https.",
@@ -1376,6 +1382,19 @@
   "ingress": {
     "errors": {
       "not-allowed": "Não tem autorização para criar uma entrada de transmissão em direto nesta sala."
+    }
+  },
+  "docking": {
+    "move-side-panel": "Move side panel",
+    "move-webcam-strip": "Move webcam strip",
+    "grip-aria-label": "{{label}}. Current dock: {{dock}}.",
+    "grip-title": "Drag to dock, or use arrow keys",
+    "overlay-hint": "Drag to a highlighted edge · Esc to cancel",
+    "dock": {
+      "left": "Left",
+      "right": "Right",
+      "top": "Top",
+      "bottom": "Bottom"
     }
   }
 }

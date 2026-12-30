@@ -176,6 +176,9 @@
       "allow-audio-notification": "Activați notificările sonore",
       "application": "Aplicație",
       "language": "Limbă",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "Calitate video",
       "screen-share-quality": "Calitatea partajării ecranului",
       "high": "Înalt",
@@ -1099,6 +1102,8 @@
     "dial-in-info": "Informații dial-in"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "Activează panoul de închidere automată a chatului",
     "duration-after-last-message": "Durata după ultimul mesaj (în minute)",
     "duration-after-last-message-help": "Panoul de chat se va închide automat după această perioadă de inactivitate."
@@ -1203,6 +1208,7 @@
       "unexpected": "Ceva nu a funcționat. Încercați din nou.",
       "end-failed": "The room could not be ended. Please try again.",
       "feature-not-allowed": "This feature is not enabled for this room.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "SIP dial-in is already enabled for this room.",
       "ingress-already-created": "A live stream is already running for this room.",
       "invalid-url": "Only http and https URLs are allowed.",
@@ -1376,6 +1382,19 @@
   "ingress": {
     "errors": {
       "not-allowed": "You are not allowed to create an ingress for this room."
+    }
+  },
+  "docking": {
+    "move-side-panel": "Move side panel",
+    "move-webcam-strip": "Move webcam strip",
+    "grip-aria-label": "{{label}}. Current dock: {{dock}}.",
+    "grip-title": "Drag to dock, or use arrow keys",
+    "overlay-hint": "Drag to a highlighted edge · Esc to cancel",
+    "dock": {
+      "left": "Left",
+      "right": "Right",
+      "top": "Top",
+      "bottom": "Bottom"
     }
   }
 }

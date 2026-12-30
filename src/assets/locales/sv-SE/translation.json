@@ -176,6 +176,9 @@
       "allow-audio-notification": "Aktivera ljudaviseringar",
       "application": "Applikation",
       "language": "Språk",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "Videokvalitet",
       "screen-share-quality": "Skärmdelningskvalitet",
       "high": "Hög",
@@ -1099,6 +1102,8 @@
     "dial-in-info": "Information om uppringning"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "Aktivera automatisk stängning av chattpanelen",
     "duration-after-last-message": "Varaktighet efter senaste meddelande (i minuter)",
     "duration-after-last-message-help": "Chattpanelen stängs automatiskt efter denna tid av inaktivitet."
@@ -1203,6 +1208,7 @@
       "unexpected": "Något gick fel. Försök igen.",
       "end-failed": "Rummet kunde inte avslutas. Försök igen.",
       "feature-not-allowed": "Den här funktionen är inte aktiverad för det här rummet.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "SIP-uppringning är redan aktiverad för det här rummet.",
       "ingress-already-created": "En livestream pågår redan för det här rummet.",
       "invalid-url": "Endast http- och https-URL:er tillåts.",
@@ -1376,6 +1382,19 @@
   "ingress": {
     "errors": {
       "not-allowed": "You are not allowed to create an ingress for this room."
+    }
+  },
+  "docking": {
+    "move-side-panel": "Move side panel",
+    "move-webcam-strip": "Move webcam strip",
+    "grip-aria-label": "{{label}}. Current dock: {{dock}}.",
+    "grip-title": "Drag to dock, or use arrow keys",
+    "overlay-hint": "Drag to a highlighted edge · Esc to cancel",
+    "dock": {
+      "left": "Left",
+      "right": "Right",
+      "top": "Top",
+      "bottom": "Bottom"
     }
   }
 }

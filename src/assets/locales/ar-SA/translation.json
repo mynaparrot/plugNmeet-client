@@ -176,6 +176,9 @@
       "allow-audio-notification": "تفعيل إشعارات الصوت",
       "application": "التطبيق",
       "language": "اللغة",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "جودة الفيديو",
       "screen-share-quality": "جودة مشاركة الشاشة",
       "high": "عالية",
@@ -1099,6 +1102,8 @@
     "dial-in-info": "معلومات الاتصال الهاتفي"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "تفعيل الإغلاق التلقائي للوحة الدردشة",
     "duration-after-last-message": "المدة بعد آخر رسالة (بالدقائق)",
     "duration-after-last-message-help": "ستُغلق لوحة الدردشة تلقائياً بعد هذه المدة من عدم النشاط."
@@ -1203,6 +1208,7 @@
       "unexpected": "حدث خطأ ما. يرجى المحاولة مرة أخرى.",
       "end-failed": "تعذر إنهاء الغرفة. يرجى المحاولة مرة أخرى.",
       "feature-not-allowed": "هذه الميزة غير مفعّلة لهذه الغرفة.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "الاتصال الهاتفي عبر SIP مفعّل بالفعل لهذه الغرفة.",
       "ingress-already-created": "يوجد بث مباشر قيد التشغيل بالفعل لهذه الغرفة.",
       "invalid-url": "يُسمح فقط بعناوين URL التي تبدأ بـ http وhttps.",
@@ -1376,6 +1382,19 @@
   "ingress": {
     "errors": {
       "not-allowed": "غير مسموح لك بإنشاء إدخال بث مباشر لهذه الغرفة."
+    }
+  },
+  "docking": {
+    "move-side-panel": "Move side panel",
+    "move-webcam-strip": "Move webcam strip",
+    "grip-aria-label": "{{label}}. Current dock: {{dock}}.",
+    "grip-title": "Drag to dock, or use arrow keys",
+    "overlay-hint": "Drag to a highlighted edge · Esc to cancel",
+    "dock": {
+      "left": "Left",
+      "right": "Right",
+      "top": "Top",
+      "bottom": "Bottom"
     }
   }
 }

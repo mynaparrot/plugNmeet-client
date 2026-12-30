@@ -176,6 +176,9 @@
       "allow-audio-notification": "音声通知を有効にする",
       "application": "アプリケーション",
       "language": "言語",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "ビデオ品質",
       "screen-share-quality": "画面共有品質",
       "high": "高",
@@ -1099,6 +1102,8 @@
     "dial-in-info": "ダイヤルイン情報"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "チャットパネルの自動クローズを有効にする",
     "duration-after-last-message": "最後のメッセージからの時間（分）",
     "duration-after-last-message-help": "この非アクティブ期間が経過すると、チャットパネルは自動的に閉じます。"
@@ -1203,6 +1208,7 @@
       "unexpected": "問題が発生しました。もう一度お試しください。",
       "end-failed": "ルームを終了できませんでした。もう一度お試しください。",
       "feature-not-allowed": "このルームではこの機能が有効になっていません。",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "このルームではSIPダイヤルインがすでに有効になっています。",
       "ingress-already-created": "このルームではライブ配信がすでに実行中です。",
       "invalid-url": "http と https のURLのみ使用できます。",
@@ -1376,6 +1382,19 @@
   "ingress": {
     "errors": {
       "not-allowed": "このルームのライブ配信入力を作成する権限がありません。"
+    }
+  },
+  "docking": {
+    "move-side-panel": "Move side panel",
+    "move-webcam-strip": "Move webcam strip",
+    "grip-aria-label": "{{label}}. Current dock: {{dock}}.",
+    "grip-title": "Drag to dock, or use arrow keys",
+    "overlay-hint": "Drag to a highlighted edge · Esc to cancel",
+    "dock": {
+      "left": "Left",
+      "right": "Right",
+      "top": "Top",
+      "bottom": "Bottom"
     }
   }
 }

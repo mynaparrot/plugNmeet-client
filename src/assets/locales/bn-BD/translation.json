@@ -176,6 +176,9 @@
       "allow-audio-notification": "শব্দ বিজ্ঞপ্তি সক্রিয় করুন",
       "application": "অ্যাপ্লিকেশন",
       "language": "ভাষা",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "ভিডিওর গুণমান",
       "screen-share-quality": "স্ক্রিন শেয়ারিং কোয়ালিটি",
       "high": "উচ্চ",
@@ -1099,6 +1102,8 @@
     "dial-in-info": "ডায়াল-ইন তথ্য"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "চ্যাট প্যানেল স্বয়ংক্রিয়ভাবে বন্ধ করা সক্রিয় করুন",
     "duration-after-last-message": "শেষ বার্তার পরে সময়কাল (মিনিটে)",
     "duration-after-last-message-help": "এই নির্দিষ্ট সময় পর্যন্ত নিষ্ক্রিয় থাকার পর চ্যাট প্যানেলটি স্বয়ংক্রিয়ভাবে বন্ধ হয়ে যাবে।"
@@ -1203,6 +1208,7 @@
       "unexpected": "কিছু ভুল হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।",
       "end-failed": "রুমটি শেষ করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।",
       "feature-not-allowed": "এই রুমের জন্য এই বৈশিষ্ট্যটি সক্রিয় করা হয়নি।",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "এই রুমের জন্য SIP ডায়াল-ইন ইতিমধ্যে সক্রিয় আছে।",
       "ingress-already-created": "এই রুমের জন্য একটি লাইভ স্ট্রিম ইতিমধ্যে চলছে।",
       "invalid-url": "শুধুমাত্র http এবং https URL অনুমোদিত।",
@@ -1376,6 +1382,19 @@
   "ingress": {
     "errors": {
       "not-allowed": "এই রুমে লাইভ স্ট্রিম ইনপুট তৈরি করার অনুমতি আপনার নেই।"
+    }
+  },
+  "docking": {
+    "move-side-panel": "Move side panel",
+    "move-webcam-strip": "Move webcam strip",
+    "grip-aria-label": "{{label}}. Current dock: {{dock}}.",
+    "grip-title": "Drag to dock, or use arrow keys",
+    "overlay-hint": "Drag to a highlighted edge · Esc to cancel",
+    "dock": {
+      "left": "Left",
+      "right": "Right",
+      "top": "Top",
+      "bottom": "Bottom"
     }
   }
 }

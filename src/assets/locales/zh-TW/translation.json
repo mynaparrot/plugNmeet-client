@@ -176,6 +176,9 @@
       "allow-audio-notification": "啟用聲音通知",
       "application": "應用程式",
       "language": "語言",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "視訊品質",
       "screen-share-quality": "螢幕分享品質",
       "high": "高",
@@ -1099,6 +1102,8 @@
     "dial-in-info": "撥入資訊"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "啟用自動關閉聊天面板",
     "duration-after-last-message": "最後一則訊息後的持續時間（以分鐘計）",
     "duration-after-last-message-help": "聊天面板將在這段時間內自動關閉。"
@@ -1203,6 +1208,7 @@
       "unexpected": "發生錯誤。請再試一次。",
       "end-failed": "無法結束會議。請再試一次。",
       "feature-not-allowed": "此會議室未啟用此功能。",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "此會議室已啟用 SIP 撥入。",
       "ingress-already-created": "此會議室已有進行中的直播。",
       "invalid-url": "僅允許 http 與 https 網址。",
@@ -1376,6 +1382,19 @@
   "ingress": {
     "errors": {
       "not-allowed": "您無權為此房間建立直播輸入。"
+    }
+  },
+  "docking": {
+    "move-side-panel": "Move side panel",
+    "move-webcam-strip": "Move webcam strip",
+    "grip-aria-label": "{{label}}. Current dock: {{dock}}.",
+    "grip-title": "Drag to dock, or use arrow keys",
+    "overlay-hint": "Drag to a highlighted edge · Esc to cancel",
+    "dock": {
+      "left": "Left",
+      "right": "Right",
+      "top": "Top",
+      "bottom": "Bottom"
     }
   }
 }

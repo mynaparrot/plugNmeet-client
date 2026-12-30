@@ -176,6 +176,9 @@
       "allow-audio-notification": "소리 알림 활성화",
       "application": "애플리케이션",
       "language": "언어",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "영상 품질",
       "screen-share-quality": "화면 공유 품질",
       "high": "높음",
@@ -1099,6 +1102,8 @@
     "dial-in-info": "다이얼 인 정보"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "자동 닫기 채팅 패널 활성화",
     "duration-after-last-message": "마지막 메시지 이후 시간(분)",
     "duration-after-last-message-help": "이 비활성 기간이 지나면 채팅 패널이 자동으로 닫힙니다."
@@ -1203,6 +1208,7 @@
       "unexpected": "문제가 발생했습니다. 다시 시도하십시오.",
       "end-failed": "룸을 종료할 수 없습니다. 다시 시도하십시오.",
       "feature-not-allowed": "이 회의에서는 해당 기능이 활성화되어 있지 않습니다.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "이 룸에서는 SIP 다이얼 인이 이미 활성화되어 있습니다.",
       "ingress-already-created": "이 룸에서는 이미 라이브 스트리밍이 진행 중입니다.",
       "invalid-url": "http와 https URL만 사용할 수 있습니다.",
@@ -1376,6 +1382,19 @@
   "ingress": {
     "errors": {
       "not-allowed": "이 룸의 라이브 스트림 입력을 만들 권한이 없습니다."
+    }
+  },
+  "docking": {
+    "move-side-panel": "Move side panel",
+    "move-webcam-strip": "Move webcam strip",
+    "grip-aria-label": "{{label}}. Current dock: {{dock}}.",
+    "grip-title": "Drag to dock, or use arrow keys",
+    "overlay-hint": "Drag to a highlighted edge · Esc to cancel",
+    "dock": {
+      "left": "Left",
+      "right": "Right",
+      "top": "Top",
+      "bottom": "Bottom"
     }
   }
 }

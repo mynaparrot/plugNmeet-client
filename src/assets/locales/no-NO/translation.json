@@ -176,6 +176,9 @@
       "allow-audio-notification": "Aktiver lydvarsler",
       "application": "Søknad",
       "language": "Språk",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "Videokvalitet",
       "screen-share-quality": "Skjermdelingskvalitet",
       "high": "Høy",
@@ -1099,6 +1102,8 @@
     "dial-in-info": "Informasjon om innringing"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "Aktiver automatisk lukking av chatpanelet",
     "duration-after-last-message": "Varighet etter siste melding (i minutter)",
     "duration-after-last-message-help": "Chatpanelet lukkes automatisk etter denne perioden med inaktivitet."
@@ -1203,6 +1208,7 @@
       "unexpected": "Noe gikk galt. Vennligst prøv igjen.",
       "end-failed": "Rommet kunne ikke avsluttes. Vennligst prøv igjen.",
       "feature-not-allowed": "Denne funksjonen er ikke aktivert for dette rommet.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "SIP-innringing er allerede aktivert for dette rommet.",
       "ingress-already-created": "En direktesending kjører allerede for dette rommet.",
       "invalid-url": "Bare http- og https-URL-er er tillatt.",
@@ -1376,6 +1382,19 @@
   "ingress": {
     "errors": {
       "not-allowed": "You are not allowed to create an ingress for this room."
+    }
+  },
+  "docking": {
+    "move-side-panel": "Move side panel",
+    "move-webcam-strip": "Move webcam strip",
+    "grip-aria-label": "{{label}}. Current dock: {{dock}}.",
+    "grip-title": "Drag to dock, or use arrow keys",
+    "overlay-hint": "Drag to a highlighted edge · Esc to cancel",
+    "dock": {
+      "left": "Left",
+      "right": "Right",
+      "top": "Top",
+      "bottom": "Bottom"
     }
   }
 }
