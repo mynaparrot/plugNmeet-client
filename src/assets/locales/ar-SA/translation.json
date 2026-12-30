@@ -176,6 +176,9 @@
       "allow-audio-notification": "تفعيل إشعارات الصوت",
       "application": "التطبيق",
       "language": "اللغة",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "جودة الفيديو",
       "screen-share-quality": "جودة مشاركة الشاشة",
       "high": "عالية",
@@ -474,7 +477,7 @@
       "has-raised-hand": "رفع {{user}} يده.",
       "you-raised-hand": "لقد رفعت يدك.",
       "muted-all-microphone": "تم كتم صوت جميع الميكروفونات.",
-      "whiteboard-in-progress": "لا يمكن إغلاق السبورة ما دامت مفتوحة من قِبل المقدِّم.",
+      "whiteboard-in-progress": "Only the presenter can change whiteboard visibility.",
       "notepad-in-progress": "لا يمكن إغلاق المفكرة المشتركة ما دامت مفتوحة من قِبل المقدِّم.",
       "no-suitable-track-found": "لم يتم العثور على مسار مناسب لكتمه أو إلغاء كتمه.",
       "failed-to-mute-unmute-track": "تعذر كتم المسار أو إلغاء كتمه.",
@@ -1107,6 +1110,8 @@
     "dial-in-info": "معلومات الاتصال الهاتفي"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "تفعيل الإغلاق التلقائي للوحة الدردشة",
     "duration-after-last-message": "المدة بعد آخر رسالة (بالدقائق)",
     "duration-after-last-message-help": "ستُغلق لوحة الدردشة تلقائياً بعد هذه المدة من عدم النشاط."
@@ -1211,6 +1216,7 @@
       "unexpected": "حدث خطأ ما. يرجى المحاولة مرة أخرى.",
       "end-failed": "تعذر إنهاء الغرفة. يرجى المحاولة مرة أخرى.",
       "feature-not-allowed": "هذه الميزة غير مفعّلة لهذه الغرفة.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "الاتصال الهاتفي عبر SIP مفعّل بالفعل لهذه الغرفة.",
       "ingress-already-created": "يوجد بث مباشر قيد التشغيل بالفعل لهذه الغرفة.",
       "invalid-url": "يُسمح فقط بعناوين URL التي تبدأ بـ http وhttps.",
