@@ -176,6 +176,9 @@
       "allow-audio-notification": "Ativar notificações sonoras",
       "application": "Aplicação",
       "language": "Idioma",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "Qualidade de vídeo",
       "screen-share-quality": "Qualidade de partilha de ecrã",
       "high": "Alta",
@@ -474,7 +477,7 @@
       "has-raised-hand": "{{user}} levantou a mão.",
       "you-raised-hand": "Levantou a mão.",
       "muted-all-microphone": "Todos os microfones foram silenciados.",
-      "whiteboard-in-progress": "Não é possível fechar o quadro branco aberto pelo apresentador.",
+      "whiteboard-in-progress": "Only the presenter can change whiteboard visibility.",
       "notepad-in-progress": "Não é possível fechar o bloco de notas partilhado aberto pelo apresentador.",
       "no-suitable-track-found": "Não foi encontrada nenhuma faixa adequada para silenciar/reativar.",
       "failed-to-mute-unmute-track": "Não foi possível silenciar/reativar a faixa.",
@@ -1107,6 +1110,8 @@
     "dial-in-info": "Informações de chamada"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "Ativar fecho automático do painel de chat",
     "duration-after-last-message": "Duração após a última mensagem (em minutos)",
     "duration-after-last-message-help": "O painel de chat fechar-se-á automaticamente após este período de inatividade."
@@ -1211,6 +1216,7 @@
       "unexpected": "Ocorreu um erro. Por favor, tente novamente.",
       "end-failed": "Não foi possível terminar a sala. Por favor, tente novamente.",
       "feature-not-allowed": "Esta funcionalidade não está ativada nesta sala.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "A chamada de entrada SIP já está ativada nesta sala.",
       "ingress-already-created": "Já está a decorrer uma transmissão em direto nesta sala.",
       "invalid-url": "Apenas são permitidos URLs http e https.",
