@@ -176,6 +176,9 @@
       "allow-audio-notification": "Aktiver lydvarsler",
       "application": "Søknad",
       "language": "Språk",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "Videokvalitet",
       "screen-share-quality": "Skjermdelingskvalitet",
       "high": "Høy",
@@ -474,7 +477,7 @@
       "has-raised-hand": "{{user}} har rakt opp hånden.",
       "you-raised-hand": "Du har rakt opp hånden.",
       "muted-all-microphone": "Alle mikrofoner er dempet.",
-      "whiteboard-in-progress": "The whiteboard cannot be closed while it is in progress.",
+      "whiteboard-in-progress": "Only the presenter can change whiteboard visibility.",
       "notepad-in-progress": "The shared notepad cannot be closed while it is in progress.",
       "no-suitable-track-found": "Ingen egnet spor funnet for mute/unmute.",
       "failed-to-mute-unmute-track": "Mislyktes i å mute/unmute sporet.",
@@ -1107,6 +1110,8 @@
     "dial-in-info": "Informasjon om innringing"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "Aktiver automatisk lukking av chatpanelet",
     "duration-after-last-message": "Varighet etter siste melding (i minutter)",
     "duration-after-last-message-help": "Chatpanelet lukkes automatisk etter denne perioden med inaktivitet."
@@ -1211,6 +1216,7 @@
       "unexpected": "Noe gikk galt. Vennligst prøv igjen.",
       "end-failed": "Rommet kunne ikke avsluttes. Vennligst prøv igjen.",
       "feature-not-allowed": "Denne funksjonen er ikke aktivert for dette rommet.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "SIP-innringing er allerede aktivert for dette rommet.",
       "ingress-already-created": "En direktesending kjører allerede for dette rommet.",
       "invalid-url": "Bare http- og https-URL-er er tillatt.",
