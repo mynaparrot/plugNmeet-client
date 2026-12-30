@@ -176,6 +176,9 @@
       "allow-audio-notification": "Geluidsmeldingen inschakelen",
       "application": "Toepassing",
       "language": "Taal",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "Video kwaliteit",
       "screen-share-quality": "Schermdelingskwaliteit",
       "high": "Hoog",
@@ -474,7 +477,7 @@
       "has-raised-hand": "{{user}} heeft hun hand opgestoken.",
       "you-raised-hand": "U hebt uw hand opgestoken.",
       "muted-all-microphone": "Alle microfoons zijn gedempt.",
-      "whiteboard-in-progress": "The whiteboard cannot be closed while it is in progress.",
+      "whiteboard-in-progress": "Only the presenter can change whiteboard visibility.",
       "notepad-in-progress": "The shared notepad cannot be closed while it is in progress.",
       "no-suitable-track-found": "Geen geschikte track gevonden om te dempen/ontmuten.",
       "failed-to-mute-unmute-track": "Niet geslaagd om de track te dempen/unmute.",
@@ -1107,6 +1110,8 @@
     "dial-in-info": "Inbelinformatie"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "Chatpaneel automatisch sluiten",
     "duration-after-last-message": "Duur na het laatste bericht (in minuten)",
     "duration-after-last-message-help": "Het chatpaneel sluit automatisch na deze periode van inactiviteit."
@@ -1211,6 +1216,7 @@
       "unexpected": "Er is iets misgegaan. Probeer het opnieuw.",
       "end-failed": "De vergadering kon niet worden beëindigd. Probeer het opnieuw.",
       "feature-not-allowed": "Deze functie is niet ingeschakeld voor deze vergadering.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "SIP-inbelen is al ingeschakeld voor deze vergadering.",
       "ingress-already-created": "Er loopt al een livestream voor deze vergadering.",
       "invalid-url": "Alleen http- en https-URL's zijn toegestaan.",
