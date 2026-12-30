@@ -176,6 +176,9 @@
       "allow-audio-notification": "Abiliti notifiche sonore",
       "application": "Applicazione",
       "language": "Lingua",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "Qualità video",
       "screen-share-quality": "Qualità della condivisione dello schermo",
       "high": "Alta",
@@ -474,7 +477,7 @@
       "has-raised-hand": "{{user}} ha alzato la mano.",
       "you-raised-hand": "Lei ha alzato la mano.",
       "muted-all-microphone": "Tutti i microfoni sono stati disattivati.",
-      "whiteboard-in-progress": "Non è possibile chiudere la lavagna aperta dal presentatore.",
+      "whiteboard-in-progress": "Only the presenter can change whiteboard visibility.",
       "notepad-in-progress": "Non è possibile chiudere il blocco note condiviso aperto dal presentatore.",
       "no-suitable-track-found": "Non è stata trovata una traccia adatta per silenziare o riattivare il silenzio.",
       "failed-to-mute-unmute-track": "Non sono riuscito a silenziare o disattivare la traccia.",
@@ -1107,6 +1110,8 @@
     "dial-in-info": "Informazioni di accesso"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "Abiliti chiusura automatica del pannello chat",
     "duration-after-last-message": "Durata dopo l'ultimo messaggio (in minuti)",
     "duration-after-last-message-help": "Il pannello della chat si chiuderà automaticamente dopo questa durata di inattività."
@@ -1211,6 +1216,7 @@
       "unexpected": "Si è verificato un errore. Riprovi.",
       "end-failed": "Non è stato possibile terminare la stanza. Riprovi.",
       "feature-not-allowed": "Questa funzione non è abilitata per questa stanza.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "La composizione SIP è già abilitata per questa stanza.",
       "ingress-already-created": "Una diretta streaming è già in corso per questa stanza.",
       "invalid-url": "Sono consentiti solo URL http e https.",
