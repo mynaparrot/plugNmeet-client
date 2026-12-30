@@ -176,6 +176,9 @@
       "allow-audio-notification": "Включить звуковые уведомления",
       "application": "Приложение",
       "language": "Язык",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "Качество видео",
       "screen-share-quality": "Качество совместного использования экрана",
       "high": "Высокое",
@@ -474,7 +477,7 @@
       "has-raised-hand": "{{user}} поднял руку.",
       "you-raised-hand": "Вы подняли руку.",
       "muted-all-microphone": "Все микрофоны отключены.",
-      "whiteboard-in-progress": "The whiteboard cannot be closed while it is in progress.",
+      "whiteboard-in-progress": "Only the presenter can change whiteboard visibility.",
       "notepad-in-progress": "The shared notepad cannot be closed while it is in progress.",
       "no-suitable-track-found": "Подходящей дорожки для отключения или включения звука не найдено.",
       "failed-to-mute-unmute-track": "Не удалось заглушить/включить звук дорожки.",
@@ -1107,6 +1110,8 @@
     "dial-in-info": "Информация для звонка"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "Включите автоматическое закрытие панели чата",
     "duration-after-last-message": "Длительность после последнего сообщения (в минутах)",
     "duration-after-last-message-help": "Панель чата автоматически закроется после этого периода бездействия."
@@ -1211,6 +1216,7 @@
       "unexpected": "Something went wrong. Please try again.",
       "end-failed": "The room could not be ended. Please try again.",
       "feature-not-allowed": "This feature is not enabled for this room.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "SIP dial-in is already enabled for this room.",
       "ingress-already-created": "A live stream is already running for this room.",
       "invalid-url": "Only http and https URLs are allowed.",
