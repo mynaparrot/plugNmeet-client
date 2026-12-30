@@ -2,7 +2,6 @@ import React, { startTransition, useEffect, useMemo, useState } from 'react';
 
 import {
   DEFAULT_TEMPLATE_ID,
-  resolveStartupTemplateId,
   resolveRoomTemplateId,
   resolveTemplateId,
   templateRegistry,
@@ -92,9 +91,8 @@ export const TemplateRoot = (props: TemplateRootProps) => {
       return DEFAULT_TEMPLATE_ID;
     }
     if (templateId === undefined) {
-      return screen === 'room'
-        ? resolveRoomTemplateId(templateRegistry, { selectedTemplateId, isRecorder })
-        : resolveStartupTemplateId(templateRegistry, { isRecorder });
+      // A committed selection carries over to the room's loading/end/error screens.
+      return resolveRoomTemplateId(templateRegistry, { selectedTemplateId, isRecorder });
     }
     return resolveTemplateId(templateRegistry, [templateId]);
   }, [isRecorder, screen, templateId, selectedTemplateId]);

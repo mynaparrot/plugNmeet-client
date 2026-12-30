@@ -17,7 +17,6 @@ import {
   DEFAULT_TEMPLATE_ID,
   getTemplateCandidates,
   getTemplates,
-  resolveStartupTemplateId,
   resolveRoomTemplateId,
   resolveTemplateId,
   templateRegistry,
@@ -119,27 +118,6 @@ describe('resolveTemplateId', () => {
 
     expect(resolveTemplateId(found, ['missing', '  '])).toBe(DEFAULT_TEMPLATE_ID);
     expect(warn).toHaveBeenCalledWith('Unknown template id "missing", skipping.');
-  });
-});
-
-describe('startup template resolution', () => {
-  it('uses ?template before defaultTemplate and default for non-recorders', () => {
-    vi.stubGlobal('window', { location: { search: '?template=acme' } });
-    hoisted.getConfigValue.mockReturnValue('configured');
-    const found = registry('default', 'acme', 'configured');
-
-    expect(resolveStartupTemplateId(found)).toBe('acme');
-    expect(resolveStartupTemplateId(found, { isRecorder: false })).toBe('acme');
-    expect(hoisted.getConfigValue).toHaveBeenCalledWith('defaultTemplate');
-  });
-
-  it('always returns default for a known recorder without reading template config', () => {
-    vi.stubGlobal('window', { location: { search: '?template=acme' } });
-    hoisted.getConfigValue.mockReturnValue('configured');
-    const found = registry('default', 'acme', 'configured');
-
-    expect(resolveStartupTemplateId(found, { isRecorder: true })).toBe(DEFAULT_TEMPLATE_ID);
-    expect(hoisted.getConfigValue).not.toHaveBeenCalled();
   });
 });
 

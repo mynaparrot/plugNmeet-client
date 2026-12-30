@@ -41,10 +41,9 @@ export default defineTemplate({
 ## Selection and resolution
 
 - Redux `roomSettings.selectedTemplateId` is the single committed selection source. `switchTemplate(id)` updates it for an allowed local change. Room metadata updates set it to `TemplateFeatures.template_id` when the template id or revision changes, `disable_runtime_change` is true, or `lock_for_users` applies to a non-admin user. Otherwise metadata updates preserve it; old servers without `TemplateFeatures` also preserve it.
-- `registry.ts` resolves ids with `resolveRoomTemplateId` and `resolveStartupTemplateId`; `TemplateRoot` calls them based on screen and recorder state. Empty/unknown ids are skipped with a warning; the final fallback is always `default`.
-- Normal room screen: `selectedTemplateId` -> `?template=<id>` -> `config.js` `defaultTemplate` -> `default`.
+- `registry.ts` resolves ids with `resolveRoomTemplateId`; `TemplateRoot` also honors an explicit `templateId` prop. Empty/unknown ids are skipped with a warning; the final fallback is always `default`.
+- Non-recorder screens (`room`, plus `loading`, `error`, `e2ee`, `landing`, `waiting`): `selectedTemplateId` -> `?template=<id>` -> `config.js` `defaultTemplate` -> `default`. A committed selection therefore carries over to the room's loading/end/error screens; at startup nothing is selected yet.
 - Recorder/RTMP-bot room screen: `?template=<id>` -> `selectedTemplateId` -> `config.js` `defaultTemplate` -> `default`.
-- Pre-room non-recorder screens (`loading`, `error`, `e2ee`, `landing`, `waiting`): `?template=<id>` -> `config.js` `defaultTemplate` -> `default`.
 - Recorder/RTMP-bot pre-room screens always render `default`.
 - `useTemplate()` returns the effective template id for the current screen, including fallback to `default`.
 

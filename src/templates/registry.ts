@@ -79,13 +79,3 @@ export function resolveRoomTemplateId(
     : [options.selectedTemplateId, urlTemplateId, configTemplateId];
   return resolveTemplateId(registry, candidates);
 }
-
-export function resolveStartupTemplateId(
-  registry: TemplateRegistry = templateRegistry,
-  options: { isRecorder?: boolean } = {},
-): string {
-  if (options.isRecorder) {
-    return DEFAULT_TEMPLATE_ID;
-  }
-  return resolveTemplateId(registry, getTemplateCandidates());
-}

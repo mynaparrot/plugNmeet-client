@@ -238,6 +238,7 @@ const RtmpModal = () => {
                 value: template.id,
                 text: template.name,
               }))}
+              direction="horizontal"
               helpText={t('recorder-bot-options.template-help')}
             />
             <SettingsSwitch

@@ -399,6 +399,39 @@ describe('TemplateRoot screens', () => {
     expect(document.documentElement.dataset.template).toBe('acme');
   });
 
+  it('uses config defaultTemplate on startup screens until ?template overrides it', async () => {
+    hoisted.getConfigValue.mockReturnValue('acme');
+    setDefaultTemplate({ Loading: loadingScreen('default') });
+    registerTemplate({
+      id: 'acme',
+      name: 'Acme',
+      Room: room('acme'),
+      Loading: loadingScreen('acme'),
+    });
+    registerTemplate({
+      id: 'bravo',
+      name: 'Bravo',
+      Room: room('bravo'),
+      Loading: loadingScreen('bravo'),
+    });
+
+    await renderRoot({ screen: 'loading', screenProps: { message: 'Connecting' } });
+    await flush();
+
+    expect(container.querySelector('[data-testid="acme-loading"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="default-loading"]')).toBeNull();
+    expect(hoisted.getConfigValue).toHaveBeenCalledWith('defaultTemplate');
+
+    await unmountRoot();
+    root = createRoot(container);
+    window.history.replaceState({}, '', '/?template=bravo');
+    await renderRoot({ screen: 'loading', screenProps: { message: 'Connecting' } });
+    await flush();
+
+    expect(container.querySelector('[data-testid="bravo-loading"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="acme-loading"]')).toBeNull();
+  });
+
   it('owns the errorPage id and screen marker on the error and e2ee wrappers', async () => {
     setDefaultTemplate({
       Error: errorScreen('default'),

@@ -106,6 +106,13 @@ const hookComponent = (testId: string) =>
     }),
   );
 
+const screenComponent = (testId: string) =>
+  lazy(() =>
+    Promise.resolve({
+      default: () => createElement('div', { 'data-testid': testId }, testId),
+    }),
+  );
+
 const deferred = <T>() => {
   let resolve!: (value: T) => void;
   let reject!: (reason?: unknown) => void;
@@ -276,30 +283,109 @@ describe('TemplateRoot', () => {
     expect(container.querySelector('[data-testid="acme-room"]')).toBeNull();
   });
 
-  it('keeps ?template ahead of selected selection for recorder rooms and non-room screens', async () => {
+  it('keeps ?template ahead of the selection for recorder rooms', async () => {
     window.history.replaceState({}, '', '/?template=acme');
-    const loadingModule = (id: string) => ({
-      default: () => createElement('div', { 'data-testid': `${id}-loading` }, id),
-    });
-    registerTemplate('acme', Promise.resolve(roomModule('acme')), {
-      Loading: lazy(() => Promise.resolve(loadingModule('acme'))),
-    });
-    registerTemplate('bravo', Promise.resolve(roomModule('bravo')), {
-      Loading: lazy(() => Promise.resolve(loadingModule('bravo'))),
-    });
+    registerTemplate('acme');
+    registerTemplate('bravo');
     await selectTemplate('bravo');
 
-    await renderRoot({ screen: 'loading', screenProps: { message: 'Loading' } });
-    await flush();
-    expect(container.querySelector('[data-testid="acme-loading"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="bravo-loading"]')).toBeNull();
-
-    await unmountRoot();
-    root = createRoot(container);
     await renderRoot({ screen: 'room', isRecorder: true });
     await flush();
     expect(container.querySelector('[data-testid="acme-room"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="bravo-room"]')).toBeNull();
+  });
+
+  it('carries the runtime selection from the room to loading and error screens', async () => {
+    registerTemplate('acme', Promise.resolve(roomModule('acme')), {
+      Loading: screenComponent('acme-loading'),
+      Error: screenComponent('acme-error'),
+    });
+
+    await renderRoot();
+    await flush();
+    expect(container.querySelector('[data-testid="default-room"]')).not.toBeNull();
+
+    await selectTemplate('acme');
+    await flush();
+    expect(container.querySelector('[data-testid="acme-room"]')).not.toBeNull();
+
+    await renderRoot({ screen: 'loading', screenProps: { message: 'Reconnecting' } });
+    await flush();
+    expect(container.querySelector('[data-testid="acme-loading"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="default-room"]')).toBeNull();
+    expect(
+      container.querySelector('[data-pnm-screen="loading"]')?.getAttribute('data-template'),
+    ).toBe('acme');
+    expect(document.documentElement.dataset.template).toBe('acme');
+
+    await renderRoot({
+      screen: 'error',
+      screenProps: { title: 'Room ended', text: 'The room has ended' },
+    });
+    await flush();
+    expect(container.querySelector('[data-testid="acme-error"]')).not.toBeNull();
+    expect(document.documentElement.dataset.template).toBe('acme');
+  });
+
+  it('returns non-room screens to the default resolution once the selection is cleared', async () => {
+    templateRegistry.set(DEFAULT_TEMPLATE_ID, {
+      id: DEFAULT_TEMPLATE_ID,
+      name: 'Default',
+      Room: lazy(() => Promise.resolve({ default: DefaultRoom })),
+      Loading: screenComponent('default-loading'),
+    });
+    registerTemplate('acme', Promise.resolve(roomModule('acme')), {
+      Loading: screenComponent('acme-loading'),
+    });
+    await selectTemplate('acme');
+
+    await renderRoot({ screen: 'loading', screenProps: { message: 'Loading' } });
+    await flush();
+    expect(container.querySelector('[data-testid="acme-loading"]')).not.toBeNull();
+
+    await selectTemplate(null);
+    await flush();
+    expect(container.querySelector('[data-testid="default-loading"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="acme-loading"]')).toBeNull();
+  });
+
+  it('keeps an explicit templateId ahead of the selection on non-room screens', async () => {
+    registerTemplate('acme', Promise.resolve(roomModule('acme')), {
+      Loading: screenComponent('acme-loading'),
+    });
+    registerTemplate('bravo', Promise.resolve(roomModule('bravo')), {
+      Loading: screenComponent('bravo-loading'),
+    });
+    await selectTemplate('acme');
+
+    await renderRoot({
+      screen: 'loading',
+      templateId: 'bravo',
+      screenProps: { message: 'Loading' },
+    });
+    await flush();
+
+    expect(container.querySelector('[data-testid="bravo-loading"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="acme-loading"]')).toBeNull();
+  });
+
+  it('keeps default screens for a recorder even when a template is selected', async () => {
+    templateRegistry.set(DEFAULT_TEMPLATE_ID, {
+      id: DEFAULT_TEMPLATE_ID,
+      name: 'Default',
+      Room: lazy(() => Promise.resolve({ default: DefaultRoom })),
+      Loading: screenComponent('default-loading'),
+    });
+    registerTemplate('acme', Promise.resolve(roomModule('acme')), {
+      Loading: screenComponent('acme-loading'),
+    });
+    await selectTemplate('acme');
+
+    await renderRoot({ screen: 'loading', isRecorder: true, screenProps: { message: 'Joining' } });
+    await flush();
+
+    expect(container.querySelector('[data-testid="default-loading"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="acme-loading"]')).toBeNull();
   });
 
   it('exposes the committed template id through useTemplate', async () => {
