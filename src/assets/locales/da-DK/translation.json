@@ -176,6 +176,9 @@
       "allow-audio-notification": "Aktivér lydnotifikationer",
       "application": "Applikation",
       "language": "Sprog",
+      "template": "Template",
+      "template-sync": "Sync to everyone",
+      "template-applied": "Template applied to everyone",
       "video-quality": "Videokvalitet",
       "screen-share-quality": "Kvalitet af skærmdeling",
       "high": "Høj",
@@ -474,7 +477,7 @@
       "has-raised-hand": "{{user}} har rakt hånden op.",
       "you-raised-hand": "Du har rakt hånden op.",
       "muted-all-microphone": "Alle mikrofoner er blevet slået fra.",
-      "whiteboard-in-progress": "The whiteboard cannot be closed while it is in progress.",
+      "whiteboard-in-progress": "Only the presenter can change whiteboard visibility.",
       "notepad-in-progress": "The shared notepad cannot be closed while it is in progress.",
       "no-suitable-track-found": "Der blev ikke fundet et passende spor at slå lyden til eller fra på.",
       "failed-to-mute-unmute-track": "Det lykkedes ikke at slå sporet til eller fra.",
@@ -1107,6 +1110,8 @@
     "dial-in-info": "Oplysninger om opkald"
   },
   "recorder-bot-options": {
+    "template": "Template",
+    "template-help": "The Default template is used unless another is selected.",
     "enable-auto-close-chat-panel": "Aktivér automatisk lukning af chatpanelet",
     "duration-after-last-message": "Varighed efter sidste besked (i minutter)",
     "duration-after-last-message-help": "Chatpanelet lukkes automatisk efter denne periode uden aktivitet."
@@ -1211,6 +1216,7 @@
       "unexpected": "Noget gik galt. Prøv venligst igen.",
       "end-failed": "Rummet kunne ikke afsluttes. Prøv venligst igen.",
       "feature-not-allowed": "Denne funktion er ikke aktiveret for dette rum.",
+      "template-change-disabled": "Template changes are disabled for this room.",
       "sip-dial-in-already-enabled": "SIP-opkald er allerede aktiveret for dette rum.",
       "ingress-already-created": "Der kører allerede en livestream for dette rum.",
       "invalid-url": "Kun http- og https-URL'er er tilladte.",
