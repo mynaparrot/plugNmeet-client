@@ -32,6 +32,7 @@ import {
 } from '../../store/slices/roomSettingsSlice';
 import { participantsSelector } from '../../store/slices/participantSlice';
 import { canControlSharedNotepad } from '../../components/shared-notepad/helpers/sharedNotepadVisibility';
+import { templateRegistry } from '../registry';
 
 export { setSharedNotepadActive, setWhiteboardActive };
 export type { StageActionResult };
@@ -59,7 +60,6 @@ export const closePanel = (): void => {
 };
 
 export const switchTemplate = async (id: string): Promise<void> => {
-  const { templateRegistry } = await import('../registry');
   if (!templateRegistry.has(id)) {
     return;
   }
@@ -77,7 +77,6 @@ export const switchTemplate = async (id: string): Promise<void> => {
 };
 
 export const updateRoomTemplate = async (id: string): Promise<CommonResponse | undefined> => {
-  const { templateRegistry } = await import('../registry');
   if (!templateRegistry.has(id)) {
     return;
   }

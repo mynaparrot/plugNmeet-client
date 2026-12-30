@@ -117,10 +117,12 @@ vi.mock('../../../components/footer/modals/webcam/webcamPreview', async () => {
   };
 });
 
+// The registry must initialize first: template modules import the SDK barrel, which
+// re-exports the actions that read the registry.
+import { DEFAULT_TEMPLATE_ID, templateRegistry } from '../../registry';
 import defaultTemplate from '../index';
 import { TemplateRoot } from '../../../engine/templates';
 import type { TemplateRootProps } from '../../../engine/templates';
-import { DEFAULT_TEMPLATE_ID, templateRegistry } from '../../registry';
 import type { ErrorScreenProps, LoadingScreenProps } from '../../sdk';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
