@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 
 import { ShareScreenIconSVG } from '../../../assets/Icons/ShareScreenIconSVG';
+import { LockIconSVG } from '../../../assets/Icons/LockIconSVG';
 import useScreenshare from './hooks/useScreenshare';
 
 const ScreenshareIcon = () => {
@@ -72,7 +73,7 @@ const ScreenshareIcon = () => {
         <ShareScreenIconSVG classes="w-auto h-4 3xl:h-5" />
         {!isActiveShare && (
           <span className="add absolute -top-2 -end-2 z-10">
-            {isLocked ? <i className="pnm-lock primaryColor" /> : null}
+            {isLocked ? <LockIconSVG classes="h-4 w-auto primaryColor" /> : null}
           </span>
         )}
       </div>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { useAppSelector } from '../../../../store';
 import IconWrapper from './iconWrapper';
+import { EyeSlashIconSVG } from '../../../../assets/Icons/EyeSlashIconSVG';
 import { participantsSelector } from '../../../../store/slices/participantSlice';
 
 interface VisibilityIconProps {
@@ -15,7 +16,7 @@ const VisibilityIcon = ({ userId }: VisibilityIconProps) => {
   return (
     visibility === 'hidden' && (
       <IconWrapper>
-        <i className="pnm-eye-slash text-Gray-950 dark:text-white text-sm 3xl:text-base" />
+        <EyeSlashIconSVG classes="h-[11px] 3xl:h-3 w-auto text-Gray-950 dark:text-white" />
       </IconWrapper>
     )
   );

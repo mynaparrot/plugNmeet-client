@@ -26,6 +26,7 @@ import { getMediaServerConnRoom } from '../../../helpers/livekit/utils';
 import { Camera } from '../../../assets/Icons/Camera';
 import { CameraOff } from '../../../assets/Icons/CameraOff';
 import { PlusIcon } from '../../../assets/Icons/PlusIcon';
+import { LockIconSVG } from '../../../assets/Icons/LockIconSVG';
 import useWebcamPublisher from './hooks/useWebcamPublisher';
 import {
   isHybridMode,
@@ -250,7 +251,7 @@ const WebcamIcon = () => {
           <>
             <Camera classes={'h-4 3xl:h-5 w-auto'} />
             <span className="add absolute -top-2 -end-2 z-10">
-              {isWebcamLocked ? <i className="pnm-lock primaryColor" /> : <PlusIcon />}
+              {isWebcamLocked ? <LockIconSVG classes="h-4 w-auto primaryColor" /> : <PlusIcon />}
             </span>
           </>
         );

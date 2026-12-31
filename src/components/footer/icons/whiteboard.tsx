@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { store, useAppDispatch, useAppSelector } from '../../../store';
 import { addUserNotification } from '../../../store/slices/roomSettingsSlice';
 import { WhiteBoardIconSVG } from '../../../assets/Icons/WhiteBoardIconSVG';
+import { LockIconSVG } from '../../../assets/Icons/LockIconSVG';
 import { participantsSelector } from '../../../store/slices/participantSlice';
 import { isWorkspaceControlledByAIAgent } from '../../../helpers/aiAgentSession';
 import { canControlWhiteboard } from '../../whiteboard/helpers/whiteboardVisibility';
@@ -95,10 +96,7 @@ const WhiteboardIcon = () => {
         >
           <span className="tooltip">{tooltipText}</span>
           {isLockedControl && (
-            <i
-              aria-hidden="true"
-              className="pnm-lock primaryColor absolute top-1 end-1 text-[10px]"
-            />
+            <LockIconSVG classes="primaryColor absolute top-1 end-1 h-2.5 w-auto" />
           )}
           <WhiteBoardIconSVG />
         </div>

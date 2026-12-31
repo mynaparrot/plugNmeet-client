@@ -17,6 +17,9 @@ import { broadcastCurrentPageNumber } from './helpers/handleRequests';
 import sendAPIRequest from '../../helpers/api/plugNmeetAPI';
 import { getWhiteboardController, saveWhiteboardLastPage } from './collab';
 import { isAIAgentSessionRoom } from '../../helpers/aiAgentSession';
+import { ArrowLeftShortIconSVG } from '../../assets/Icons/ArrowLeftShortIconSVG';
+import { ArrowRightShortIconSVG } from '../../assets/Icons/ArrowRightShortIconSVG';
+import { PresenterIconSVG } from '../../assets/Icons/PresenterIconSVG';
 
 interface IFooterUIProps {
   excalidrawAPI: ExcalidrawImperativeAPI | null;
@@ -155,7 +158,7 @@ const FooterUI = ({
           disabled={currentPage <= 1}
           aria-label={t('whiteboard.previous-page')}
         >
-          <i className="pnm-arrow-left-short text-black dark:text-white text-xl opacity-50 rtl:rotate-180" />
+          <ArrowLeftShortIconSVG classes="h-[9px] w-auto text-black dark:text-white opacity-50 rtl:rotate-180" />
         </button>
         <select
           id="pages"
@@ -178,7 +181,7 @@ const FooterUI = ({
           disabled={currentPage >= totalPages}
           aria-label={t('whiteboard.next-page')}
         >
-          <i className="pnm-arrow-right-short text-black dark:text-white text-xl opacity-50 rtl:rotate-180" />
+          <ArrowRightShortIconSVG classes="h-[9px] w-auto text-black dark:text-white opacity-50 rtl:rotate-180" />
         </button>
       </div>
     );
@@ -198,7 +201,7 @@ const FooterUI = ({
             onClick={takeOverPresenter}
             aria-label={t('whiteboard.take-over-presenter')}
           >
-            <i className="pnm-presenter text-[14px]" />
+            <PresenterIconSVG classes="h-3.5 w-auto" />
           </button>
         )}
         {!isRecorder && (

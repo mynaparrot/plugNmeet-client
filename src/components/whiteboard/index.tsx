@@ -31,6 +31,7 @@ import WhiteboardAI from './ai';
 import { store, useAppDispatch, useAppSelector } from '../../store';
 import { addUserNotification } from '../../store/slices/roomSettingsSlice';
 import { isWorkspaceControlledByAIAgent } from '../../helpers/aiAgentSession';
+import { AttachmentIconSVG } from '../../assets/Icons/AttachmentIconSVG';
 import { broadcastAppStateChanges, broadcastCurrentFileId } from './helpers/handleRequests';
 import usePrevious from './helpers/hooks/usePrevious';
 import useWhiteboardSetup from './helpers/hooks/useWhiteboardSetup';
@@ -840,7 +841,7 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
                   onClick={() => setIsOpenManageFilesUI(true)}
                   className="wb-manage-upload-file ml-1 focus-ring"
                 >
-                  <i className="pnm-attachment text-[13px]" />
+                  <AttachmentIconSVG classes="h-[13px] w-auto" />
                   {t('whiteboard.manage-files')}
                 </button>
               </div>
@@ -979,7 +980,7 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
                   }}
                 >
                   <div className="dropdown-menu-item__icon">
-                    <i className="pnm-attachment text-[13px]" />
+                    <AttachmentIconSVG classes="h-[13px] w-auto" />
                   </div>
                   <div className="dropdown-menu-item__text">
                     {t('whiteboard.manage-files-menu-title')}

@@ -9,6 +9,7 @@ import {
   ParticipantsIcon,
   ReactionsIcon,
   RecordingIcon,
+  RecIconSVG,
   ScreenShareIcon,
   WebcamIcon,
 } from '../sdk/controls';
@@ -26,7 +27,7 @@ const RecordingStatus = () => {
     >
       <div className="footer-icon-bg relative h-full w-full flex items-center justify-center rounded-[12px] 3xl:rounded-[15px] border border-Red-200 dark:border-Red-400 shadow-IconBox has-tooltip text-Red-600 dark:text-Red-200">
         <span className="tooltip">{label}</span>
-        <i className="pnm-rec text-[11px] lg:text-[12px]" aria-hidden="true" />
+        <RecIconSVG classes="h-[7px] w-auto" />
       </div>
     </div>
   );

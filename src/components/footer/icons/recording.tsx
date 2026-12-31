@@ -10,6 +10,7 @@ import { RecordingEvent, RecordingType, SelectedRecordingType } from './recordin
 import useLocalRecording from './recording/useLocalRecording';
 import useCloudRecording from './recording/useCloudRecording';
 import { addUserNotification } from '../../../store/slices/roomSettingsSlice';
+import { RecIconSVG } from '../../../assets/Icons/RecIconSVG';
 
 const RecordingIcon = () => {
   const dispatch = useAppDispatch();
@@ -264,7 +265,7 @@ const RecordingIcon = () => {
       >
         <div className={innerDivClasses}>
           <span className="tooltip">{tooltipText}</span>
-          <i className="pnm-rec text-[11px] lg:text-[12px] font-['Nunito Sans'] font-bold" />
+          <RecIconSVG classes="h-[7px] w-auto" />
         </div>
       </button>
     </>

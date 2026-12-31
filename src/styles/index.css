@@ -2,7 +2,6 @@
 
 @import 'tailwindcss';
 
-@import './plugnmeet-font.css' layer(base);
 @import './variables.css' layer(theme);
 
 @import './media-blocks.css' layer(components);
@@ -10,6 +9,18 @@
 @import './media.css' layer(utilities);
 @import './keyframes-animation.css' layer(utilities);
 @import './recorder.css' layer(utilities);
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  src: url('../assets/fonts/InterVariable.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: italic;
+  src: url('../assets/fonts/InterVariable-Italic.woff2') format('woff2');
+}
 
 @custom-variant dark (&:is(.dark *));
 

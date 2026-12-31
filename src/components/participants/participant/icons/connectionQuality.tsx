@@ -4,6 +4,7 @@ import { useAppSelector } from '../../../../store';
 import { participantsSelector } from '../../../../store/slices/participantSlice';
 import { PnmConnectionQuality } from '../../../../helpers/livekit/ConnectionQualityMonitor';
 import IconWrapper from './iconWrapper';
+import { NetworkIconSVG } from '../../../../assets/Icons/NetworkIconSVG';
 
 interface ConnectionQualityIconProps {
   userId: string;
@@ -30,7 +31,9 @@ const ConnectionQualityIcon = ({ userId }: ConnectionQualityIconProps) => {
   ) {
     return (
       <IconWrapper>
-        <i style={{ color: getColor() }} className="pnm-network text-xs 3xl:text-sm" />
+        <span style={{ color: getColor() }} className="inline-flex">
+          <NetworkIconSVG classes="h-3 3xl:h-3.5 w-auto" />
+        </span>
       </IconWrapper>
     );
   }

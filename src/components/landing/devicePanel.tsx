@@ -5,6 +5,7 @@ import { useDeviceSetupController } from '../../engine/controllers/landing/useDe
 import { MicrophoneOff } from '../../assets/Icons/MicrophoneOff';
 import { Microphone } from '../../assets/Icons/Microphone';
 import { CameraOff } from '../../assets/Icons/CameraOff';
+import { LockIconSVG } from '../../assets/Icons/LockIconSVG';
 import MicrophoneIcon from './microphone';
 import WebcamIcon from './webcam';
 import WebcamPreview from '../footer/modals/webcam/webcamPreview';
@@ -82,7 +83,7 @@ const DevicePanel = () => {
             {lockMicrophone ? (
               <div className="microphone-wrap relative cursor-not-allowed shadow-IconBox border border-Red-200 rounded-2xl h-11 w-11 flex items-center justify-center transition-all duration-300 text-Gray-950">
                 <MicrophoneOff classes="h-6 w-6 text-red-200" />
-                <i className="pnm-lock absolute -top-1 -end-1 z-10 text-red-500"></i>
+                <LockIconSVG classes="absolute -top-1 -end-1 z-10 h-4 w-auto text-red-500" />
               </div>
             ) : (
               <MicrophoneIcon
@@ -97,7 +98,7 @@ const DevicePanel = () => {
               (lockWebcam ? (
                 <div className="cam-wrap relative cursor-not-allowed shadow-IconBox border border-Red-200 rounded-2xl h-11 w-11 flex items-center justify-center transition-all duration-300 text-Gray-950">
                   <CameraOff classes="h-6 w-6 text-red-200" />
-                  <i className="pnm-lock absolute -top-1 -end-1 z-10 text-red-500" />
+                  <LockIconSVG classes="absolute -top-1 -end-1 z-10 h-4 w-auto text-red-500" />
                 </div>
               ) : (
                 <WebcamIcon

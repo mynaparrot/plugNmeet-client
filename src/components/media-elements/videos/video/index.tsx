@@ -13,6 +13,8 @@ import Participant from './participant';
 import { useAppSelector } from '../../../../store';
 import { participantsSelector } from '../../../../store/slices/participantSlice';
 import ReconnectingIndicator from '../../../../helpers/ui/reconnectingIndicator';
+import { FullscreenIconSVG } from '../../../../assets/Icons/FullscreenIconSVG';
+import { PipIconSVG } from '../../../../assets/Icons/PipIconSVG';
 
 export interface IVideoComponentProps {
   userId: string;
@@ -95,7 +97,7 @@ const VideoComponent = ({
                   onClick={fullScreen}
                   aria-label="Fullscreen"
                 >
-                  <i className="icon pnm-fullscreen text-[14px] text-white" />
+                  <FullscreenIconSVG classes="h-2.5 w-auto text-white" />
                 </button>
                 {document.pictureInPictureEnabled && (
                   <button
@@ -103,7 +105,7 @@ const VideoComponent = ({
                     onClick={pictureInPicture}
                     aria-label="Picture in picture"
                   >
-                    <i className="icon pnm-pip text-[14px] text-white" />
+                    <PipIconSVG classes="h-[10.5px] w-auto text-white" />
                   </button>
                 )}
               </>

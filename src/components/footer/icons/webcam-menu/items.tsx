@@ -15,6 +15,7 @@ import {
 } from '../../../../store/slices/bottomIconsActivitySlice';
 import { CheckMarkIcon } from '../../../../assets/Icons/CheckMarkIcon';
 import { CameraOff } from '../../../../assets/Icons/CameraOff';
+import { LogoutIconSVG } from '../../../../assets/Icons/LogoutIconSVG';
 import { unpublishNativeMedia } from '../../../../helpers/nativeBridge';
 
 interface IWebcamMenuItemsProps {
@@ -123,7 +124,7 @@ const WebcamMenuItems = ({
               className="group h-8 w-full flex items-center text-sm gap-2 leading-none font-medium text-red-700 px-2 rounded-lg transition-all duration-300 hover:bg-Red-600 hover:text-white data-[focus]:bg-Red-600 data-[focus]:text-white focus-ring cursor-pointer"
               onClick={leaveWebcam}
             >
-              <i className="pnm-logout text-base transition ease-in" />
+              <LogoutIconSVG classes="h-3 w-auto transition ease-in" />
               {t('footer.menus.leave-webcam')}
             </button>
           )}

@@ -14,6 +14,7 @@ import { IWhiteboardOfficeFile } from '../../../store/slices/interfaces/whiteboa
 import { getWhiteboardController, loadWhiteboardLastPage } from '../collab';
 import { broadcastCurrentFileId } from '../helpers/handleRequests';
 import { RefreshIcon } from '../../../assets/Icons/RefreshIcon';
+import { AttachmentIconSVG } from '../../../assets/Icons/AttachmentIconSVG';
 
 interface ManageOfficeFilesModalProps {
   roomId: string;
@@ -180,7 +181,7 @@ const ManageOfficeFilesModal = ({
                     <span className="line inline-block h-[1px] w-20 bg-Gray-200 dark:bg-Gray-700"></span>
                   </div>
                   <button className="h-9 w-auto m-auto px-4 flex items-center justify-center rounded-xl text-sm font-medium 3xl:font-semibold text-Gray-950 dark:text-white bg-Gray-25 dark:bg-dark-secondary2 border border-Gray-300 dark:border-Gray-700 transition-all duration-300 hover:bg-Gray-50 shadow-button-shadow dark:shadow-none cursor-pointer">
-                    <i className="pnm-attachment text-[14px] ltr:mr-1 rtl:ml-1" />
+                    <AttachmentIconSVG classes="h-[14px] w-auto ltr:mr-1 rtl:ml-1" />
                     {t('whiteboard.select-file')}
                   </button>
                 </div>

@@ -43,11 +43,11 @@ const DarkThemeSwitcher = () => {
       <div className="mobile flex md:hidden cursor-pointer items-center justify-center">
         {theme === 'dark' ? (
           <div className="moon w-8 h-8 rounded-full flex items-center justify-center">
-            <i className="pnm-moon w-4 h-4 text-primaryColor dark:text-white" />
+            <MoonIcon classes="w-4 h-4 text-primaryColor dark:text-white" />
           </div>
         ) : (
           <div className="sun w-8 h-8 rounded-full flex items-center justify-center">
-            <i className="pnm-sun w-4 h-4 text-primaryColor dark:text-white" />
+            <SunIcon classes="w-4 h-4 text-primaryColor dark:text-white" />
           </div>
         )}
       </div>

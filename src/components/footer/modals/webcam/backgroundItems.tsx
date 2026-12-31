@@ -13,6 +13,8 @@ import sendAPIRequest from '../../../../helpers/api/plugNmeetAPI';
 import { getPnmApiError } from '../../../../helpers/api/apiError';
 import { backgroundImageUrls, loadBackgroundImageUrls } from './backgroundHelper';
 import { BackgroundConfig } from '../../../../helpers/libs/TwilioTrackProcessor';
+import { BanIconSVG } from '../../../../assets/Icons/BanIconSVG';
+import { BlurIconSVG } from '../../../../assets/Icons/BlurIconSVG';
 
 interface IBackgroundItemsProps {
   onSelect: (bg: BackgroundConfig) => void;
@@ -133,7 +135,7 @@ const BackgroundItems = ({ onSelect }: IBackgroundItemsProps) => {
         <div
           className={`cursor-pointer w-full h-full flex items-center justify-center bg-Gray-50 dark:bg-transparent overflow-hidden ${selectedBg.type === 'none' ? 'border border-Blue dark:border-none shadow-virtual-item dark:shadow-none rounded-xl' : 'rounded-2xl dark:border dark:border-Gray-700'}`}
         >
-          <i className="pnm-ban-solid dark:text-white" />
+          <BanIconSVG classes="h-4 w-auto dark:text-white" />
         </div>
       </button>
       <button
@@ -145,7 +147,7 @@ const BackgroundItems = ({ onSelect }: IBackgroundItemsProps) => {
         <div
           className={`cursor-pointer w-full h-full flex items-center justify-center bg-Gray-50 dark:bg-transparent overflow-hidden ${selectedBg.type === 'blur' ? 'border border-Blue dark:border-none shadow-virtual-item dark:shadow-none rounded-xl' : 'rounded-2xl dark:border dark:border-Gray-700'}`}
         >
-          <i className="pnm-blur dark:text-white" />
+          <BlurIconSVG classes="h-4 w-auto dark:text-white" />
         </div>
       </button>
       {bgImgs.map((imageUrl, i) => {

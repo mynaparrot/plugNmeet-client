@@ -15,3 +15,5 @@ export {
   WebcamIcon,
   WhiteboardIcon,
 } from './blocks/controls';
+
+export { RecIconSVG } from '../../assets/Icons/RecIconSVG';

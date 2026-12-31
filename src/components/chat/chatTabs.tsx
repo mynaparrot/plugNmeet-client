@@ -19,6 +19,8 @@ import i18n from '../../helpers/i18n';
 import { getNatsConn } from '../../helpers/nats';
 import ChatTranslation from './chatTranslation';
 import { DropdownIconSVG } from '../../assets/Icons/DropdownIconSVG';
+import { ChatIconSVG } from '../../assets/Icons/ChatIconSVG';
+import { PipIconSVG } from '../../assets/Icons/PipIconSVG';
 import { usePip } from '../pip/pipProvider';
 
 interface IChatOption {
@@ -161,7 +163,7 @@ const ChatTabs = ({ isRecorder }: ChatTabsProps) => {
               className="flex h-7 w-7 items-center justify-center text-Gray-600 cursor-pointer focus-ring"
               onClick={() => openPip('chat')}
             >
-              <i className="icon pnm-pip text-[14px]" />
+              <PipIconSVG classes="h-[10.5px] w-auto" />
             </button>
           )}
           {selectedChatOption === 'public' && (
@@ -196,7 +198,7 @@ const ChatTabs = ({ isRecorder }: ChatTabsProps) => {
             <span className="pointer-events-none absolute inset-y-0 end-3 3xl:end-5 flex items-center">
               {hasUnreadMessages && (
                 <span className="shake pe-1 -mb-1">
-                  <i className="pnm-chat shake" />
+                  <ChatIconSVG classes="h-auto w-3.5 3xl:w-4" />
                 </span>
               )}
               <DropdownIconSVG />
@@ -225,7 +227,7 @@ const ChatTabs = ({ isRecorder }: ChatTabsProps) => {
                       {option.title}
                       {option.hasUnread && (
                         <span className="shake ps-2">
-                          <i className="pnm-chat shake" />
+                          <ChatIconSVG classes="h-auto w-3.5 3xl:w-4" />
                         </span>
                       )}
                     </span>

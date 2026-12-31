@@ -234,7 +234,7 @@ describe('ApplicationSettings template ordering', () => {
     );
     expect(syncButton?.getAttribute('title')).toBe('header.room-settings.template-sync');
     expect(syncButton?.querySelector('svg')).not.toBeNull();
-    expect(syncButton?.querySelector('i.pnm-send')).toBeNull();
+    expect(syncButton?.querySelector('i')).toBeNull();
     expect(syncButton?.textContent).toBe('');
     expect(
       syncButton?.parentElement?.querySelector('[data-testid="dropdown-template"]'),

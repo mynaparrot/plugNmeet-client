@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppSelector } from '../../../../store';
 import { participantsSelector } from '../../../../store/slices/participantSlice';
 import { getConnectionQualityColor } from '../../../../helpers/utils';
+import { NetworkIconSVG } from '../../../../assets/Icons/NetworkIconSVG';
 
 interface IConnectionStatusProps {
   userId: string;
@@ -35,7 +36,9 @@ const ConnectionStatus = ({ userId, name }: IConnectionStatusProps) => {
         aria-label={`${t('header.connection-status.title')}: ${label}${name ? ` — ${name}` : ''}`}
         aria-expanded={open}
       >
-        <i style={{ color: color }} className="pnm-network text-[7px]" />
+        <span style={{ color: color }} className="inline-flex">
+          <NetworkIconSVG classes="h-[7px] w-auto" />
+        </span>
       </button>
       {open && (
         <div

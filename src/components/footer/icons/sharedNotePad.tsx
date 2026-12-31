@@ -8,6 +8,7 @@ import {
 } from '../../../store/slices/bottomIconsActivitySlice';
 import { addUserNotification } from '../../../store/slices/roomSettingsSlice';
 import { SharedNotepadIconSVG } from '../../../assets/Icons/SharedNotepadIconSVG';
+import { LockIconSVG } from '../../../assets/Icons/LockIconSVG';
 import { participantsSelector } from '../../../store/slices/participantSlice';
 import {
   getSharedNotepadPlacement,
@@ -131,10 +132,7 @@ const SharedNotePadIcon = () => {
         >
           <span className="tooltip">{tooltipText}</span>
           {isFloatingPadInProgress && (
-            <i
-              aria-hidden="true"
-              className="pnm-lock primaryColor absolute top-1 end-1 text-[10px]"
-            />
+            <LockIconSVG classes="primaryColor absolute top-1 end-1 h-2.5 w-auto" />
           )}
           <SharedNotepadIconSVG classes="h-5 w-auto" />
         </div>

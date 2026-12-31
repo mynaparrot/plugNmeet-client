@@ -20,6 +20,7 @@ import {
 import { CheckMarkIcon } from '../../../../assets/Icons/CheckMarkIcon';
 import { Microphone } from '../../../../assets/Icons/Microphone';
 import { MicrophoneOff } from '../../../../assets/Icons/MicrophoneOff';
+import { LogoutIconSVG } from '../../../../assets/Icons/LogoutIconSVG';
 
 interface IMicMenuItemsProps {
   currentRoom: Room;
@@ -161,7 +162,7 @@ const MicMenuItems = ({ currentRoom, hybrid, isLocked }: IMicMenuItemsProps) => 
               className="group h-8 w-full flex items-center text-sm gap-2 leading-none font-medium px-2 rounded-lg transition-all duration-300 hover:bg-Red-600 hover:text-white data-[focus]:bg-Red-600 data-[focus]:text-white text-red-700 focus-ring cursor-pointer"
               onClick={leaveMic}
             >
-              <i className="pnm-logout text-base transition ease-in" />
+              <LogoutIconSVG classes="h-3 w-auto transition ease-in" />
               {t('footer.menus.leave-microphone')}
             </button>
           )}

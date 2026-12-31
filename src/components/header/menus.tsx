@@ -11,6 +11,11 @@ import { getConnectionQualityColor } from '../../helpers/utils';
 import { canLeaveBreakoutRoom, getEndActionUi } from '../breakout-room/utils/breakoutRoom';
 import MenuItemHelper from '../../helpers/ui/menuItemHelper';
 import { ConnectionStatusPanel } from './connectionStatus';
+import { NetworkIconSVG } from '../../assets/Icons/NetworkIconSVG';
+import { SettingsIconSVG } from '../../assets/Icons/SettingsIconSVG';
+import { KeyboardIconSVG } from '../../assets/Icons/KeyboardIconSVG';
+import { DownloadSolidIconSVG } from '../../assets/Icons/DownloadSolidIconSVG';
+import { LogoutIconSVG } from '../../assets/Icons/LogoutIconSVG';
 
 interface IHeaderMenusProps {
   onOpenAlert(task: string): void;
@@ -51,10 +56,12 @@ const HeaderMenus = ({ onOpenAlert, onOpenExportHub, extraItems }: IHeaderMenusP
             className="h-9 w-full cursor-pointer flex items-center hover:bg-Gray-50 dark:hover:bg-dark-secondary2 text-sm gap-2 leading-none font-medium text-Gray-950 dark:text-white px-2 md:px-3 rounded-lg transition-all duration-300 relative"
             onClick={() => setShowConnectionStats(!showConnectionStats)}
           >
-            <i
+            <span
               style={{ color: overallColor }}
-              className="pnm-network text-primary-color dark:text-Blue2-500 text-base me-2 transition ease-in"
-            />
+              className="inline-flex me-2 text-primary-color dark:text-Blue2-500 transition ease-in"
+            >
+              <NetworkIconSVG classes="h-4 w-auto" />
+            </span>
             <span className="flex-1 text-left">
               {overallQuality
                 ? t(`header.connection-status.qualities.${overallQuality}`)
@@ -86,20 +93,22 @@ const HeaderMenus = ({ onOpenAlert, onOpenExportHub, extraItems }: IHeaderMenusP
       </MenuItem>
       <MenuItemHelper
         onClick={() => dispatch(updateShowRoomSettingsModal(true))}
-        icon={<i className="pnm-settings text-primary-color dark:text-Blue2-500 text-base" />}
+        icon={<SettingsIconSVG classes="h-3.5 w-auto text-primary-color dark:text-Blue2-500" />}
         text={t('header.menus.settings')}
       />
 
       <MenuItemHelper
         onClick={() => dispatch(updateShowKeyboardShortcutsModal(true))}
-        icon={<i className="pnm-keyboard text-primary-color dark:text-Blue2-500 text-lg" />}
+        icon={<KeyboardIconSVG classes="h-[10px] w-auto text-primary-color dark:text-Blue2-500" />}
         text={t('header.menus.keyboard-shortcuts')}
       />
 
       {isAdmin && (
         <MenuItemHelper
           onClick={() => onOpenExportHub()}
-          icon={<i className="pnm-download text-primary-color dark:text-Blue2-500 text-lg" />}
+          icon={
+            <DownloadSolidIconSVG classes="h-3 w-auto text-primary-color dark:text-Blue2-500" />
+          }
           text={t('header.menus.export')}
           customClass="whitespace-nowrap"
         />
@@ -110,7 +119,7 @@ const HeaderMenus = ({ onOpenAlert, onOpenExportHub, extraItems }: IHeaderMenusP
       {(!isBreakoutRoom || canLeaveBreakout) && (
         <MenuItemHelper
           onClick={() => onOpenAlert('logout')}
-          icon={<i className="pnm-logout text-primary-color dark:text-Blue2-500 text-lg" />}
+          icon={<LogoutIconSVG classes="h-3.5 w-auto text-primary-color dark:text-Blue2-500" />}
           text={t(endAction.menuLabelKey)}
         />
       )}

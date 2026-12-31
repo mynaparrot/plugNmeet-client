@@ -117,6 +117,7 @@ vi.mock('../../sdk/controls', async () => {
     ScreenShareIcon: control('sdk-screenshare-control'),
     ReactionsIcon: control('sdk-reactions'),
     RecordingIcon: control('sdk-recording-icon'),
+    RecIconSVG: control('sdk-rec-icon'),
     ChatIcon: control('sdk-chat-toggle'),
     ParticipantsIcon: control('sdk-participants-count-toggle'),
     LeaveButton: control('sdk-leave'),

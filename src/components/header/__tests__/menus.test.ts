@@ -190,7 +190,7 @@ describe('HeaderMenus', () => {
     expect(sharedItems[2].getAttribute('data-custom-class')).toBe('whitespace-nowrap');
     expect(sharedItems[0].getAttribute('data-custom-class')).toBe('');
     for (const item of sharedItems) {
-      expect(item.querySelector('[data-testid="shared-menu-item-icon"] i')).not.toBeNull();
+      expect(item.querySelector('[data-testid="shared-menu-item-icon"] svg')).not.toBeNull();
     }
 
     const custom = items!.querySelector('[data-testid="custom-menu-item"]');

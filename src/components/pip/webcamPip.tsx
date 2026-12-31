@@ -6,6 +6,7 @@ import { VideoParticipantProps } from '../media-elements/videos/videoParticipant
 import { getPipItems, IPipItem } from './pipUtils';
 import PipVideoTrack from './pipVideoTrack';
 import { usePip } from './pipProvider';
+import { PipIconSVG } from '../../assets/Icons/PipIconSVG';
 
 interface IWebcamPipProps {
   pipParticipants: ReactElement<VideoParticipantProps>[];
@@ -62,7 +63,7 @@ const WebcamPip = ({ pipParticipants }: IWebcamPipProps) => {
           }}
           title={t('pip.label')}
         >
-          <i className="icon pnm-pip text-[14px] text-white dark:text-Gray-900" />
+          <PipIconSVG classes="h-[10.5px] w-auto text-white dark:text-Gray-900" />
         </button>
       )}
     </>

@@ -99,9 +99,9 @@ const VolumeControl = () => {
           </p>
           <span aria-hidden="true" className="w-5 h-5">
             {localRoomVolume > 0 ? (
-              <i className="pnm-speaker text-Gray-950 dark:text-white" />
+              <VolumeHeader classes="w-auto h-4 text-Gray-950 dark:text-white" />
             ) : (
-              <i className="pnm-speaker-muted  text-Gray-950 dark:text-white" />
+              <VolumeMutedSVG classes="w-auto h-4 text-Gray-950 dark:text-white" />
             )}
           </span>
         </section>
@@ -122,9 +122,9 @@ const VolumeControl = () => {
           </p>
           <span aria-hidden="true" className="w-5 h-5">
             {localScreenShareVolume > 0 ? (
-              <i className="pnm-speaker text-Gray-950 dark:text-white" />
+              <VolumeHeader classes="w-auto h-4 text-Gray-950 dark:text-white" />
             ) : (
-              <i className="pnm-speaker-muted text-Gray-950 dark:text-white" />
+              <VolumeMutedSVG classes="w-auto h-4 text-Gray-950 dark:text-white" />
             )}
           </span>
         </section>

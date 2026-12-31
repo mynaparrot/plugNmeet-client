@@ -7,6 +7,7 @@ import './style.css';
 import { store, useAppSelector } from '../../../store';
 import { participantsSelector } from '../../../store/slices/participantSlice';
 import { LoadingIcon } from '../../../assets/Icons/Loading';
+import { FullscreenIconSVG } from '../../../assets/Icons/FullscreenIconSVG';
 
 /** Hide spinner even if media events never fire (headless Chrome / MediaStream quirks). */
 const LOADED_FALLBACK_MS = 3000;
@@ -115,7 +116,7 @@ const VideoElm = ({ track, userId, withWebcams = false }: IVideoElmProps) => {
             onClick={fullScreen}
             aria-label="Fullscreen"
           >
-            <i className="icon pnm-fullscreen text-[18px] text-white" />
+            <FullscreenIconSVG classes="h-3 w-auto text-white" />
           </button>
         )}
         <video

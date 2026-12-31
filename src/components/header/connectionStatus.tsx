@@ -6,6 +6,7 @@ import { useAppSelector } from '../../store';
 import { getConnectionQualityColor } from '../../helpers/utils';
 import { getMediaServerConn } from '../../helpers/livekit/utils';
 import CopyIcon from '../../assets/Icons/CopyIcon';
+import { NetworkIconSVG } from '../../assets/Icons/NetworkIconSVG';
 import Tooltip from '../../helpers/ui/tooltip';
 
 export const ConnectionStatusPanel = () => {
@@ -130,7 +131,9 @@ const ConnectionStatus = () => {
         className="flex items-center justify-center w-9 h-9 rounded-xl transition-all cursor-pointer focus-ring data-[open]:bg-gray-200 data-[open]:dark:bg-Gray-700 data-[open]:scale-105 hover:bg-gray-100 dark:hover:bg-Gray-800"
         aria-label={t('header.connection-status.title').toString()}
       >
-        <i style={{ color: overallColor }} className="pnm-network text-lg" />
+        <span style={{ color: overallColor }} className="inline-flex">
+          <NetworkIconSVG classes="h-[18px] w-auto" />
+        </span>
       </PopoverButton>
 
       <PopoverPanel

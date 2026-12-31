@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 
 import { useAppDispatch, useAppSelector } from '../../../../store';
 import { updatePinCamUserId } from '../../../../store/slices/roomSettingsSlice';
+import { PinIconSVG } from '../../../../assets/Icons/PinIconSVG';
 
 interface IPinWebcamProps {
   userId: string;
@@ -27,9 +28,9 @@ const PinWebcam = ({ userId }: IPinWebcamProps) => {
       onClick={togglePin}
     >
       {isPinCamActive ? (
-        <i className="pnm-pin text-white text-[12px]" />
+        <PinIconSVG classes="h-3 w-auto text-white" />
       ) : (
-        <i className="pnm-pin -rotate-90 text-white text-[12px]" />
+        <PinIconSVG classes="h-3 w-auto text-white -rotate-90" />
       )}
     </button>
   );

@@ -44,6 +44,7 @@ import { Microphone } from '../../../assets/Icons/Microphone';
 import { MicrophoneOff } from '../../../assets/Icons/MicrophoneOff';
 import { PlusIcon } from '../../../assets/Icons/PlusIcon';
 import { CloseIconSVG } from '../../../assets/Icons/CloseIconSVG';
+import { LockIconSVG } from '../../../assets/Icons/LockIconSVG';
 import { useMicrophoneActivity } from './hooks/useMicrophoneActivity';
 import { usePushToTalk } from './hooks/usePushToTalk';
 import {
@@ -536,7 +537,7 @@ const MicrophoneIcon = () => {
               <>
                 <Microphone classes={'h-4 3xl:h-5 w-auto'} />
                 <span className="add absolute -top-1.5 md:-top-2 -end-1.5 md:-end-2 z-10">
-                  {isLocked ? <i className="pnm-lock primaryColor" /> : <PlusIcon />}
+                  {isLocked ? <LockIconSVG classes="h-4 w-auto primaryColor" /> : <PlusIcon />}
                 </span>
               </>
             ) : null}

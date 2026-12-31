@@ -26,6 +26,8 @@ import { BreakoutRoomIconSVG } from '../../../../assets/Icons/BreakoutRoomIconSV
 import { RoomLockIconSVG } from '../../../../assets/Icons/RoomLockIconSVG';
 import { AiIconSVG } from '../../../../assets/Icons/AiIconSVG';
 import { TimerIconSVG } from '../../../../assets/Icons/TimerIconSVG';
+import { MicrophoneOff } from '../../../../assets/Icons/MicrophoneOff';
+import { WaitingRoomIconSVG } from '../../../../assets/Icons/WaitingRoomIconSVG';
 import { hasInsightsAiSettingsTabs } from '../../../insights-ai/featureGate';
 import { isWorkspaceControlledByAIAgent } from '../../../../helpers/aiAgentSession';
 import {
@@ -182,7 +184,7 @@ const AdminMenus = () => {
           <div className="divider h-1 w-[110%] bg-Gray-50 dark:bg-Gray-700 -ms-3 my-0.5"></div>
           <MenuItemHelper
             onClick={muteAllUsers}
-            icon={<i className="pnm-mic-mute" />}
+            icon={<MicrophoneOff classes="h-4 w-auto" />}
             text={t('footer.menus.mute-all-users')}
           />
           <MenuItemHelper
@@ -195,7 +197,7 @@ const AdminMenus = () => {
       {roomFeatures?.waitingRoomFeatures?.isActive && (
         <MenuItemHelper
           onClick={openManageWaitingRoomModal}
-          icon={<i className="pnm-waiting-room" />}
+          icon={<WaitingRoomIconSVG classes="h-3.5 w-auto" />}
           text={t('footer.menus.manage-waiting-room')}
         />
       )}
