@@ -14,7 +14,6 @@ import {
   canControlSharedNotepad,
   isSharedNotepadFeatureActive,
 } from '../components/shared-notepad/helpers/sharedNotepadVisibility';
-import { canControlWhiteboard } from '../components/whiteboard/helpers/whiteboardVisibility';
 import { participantsSelector } from '../store/slices/participantSlice';
 import { isEffectiveMediaLocked } from '../helpers/utils';
 import {
@@ -168,21 +167,11 @@ export const selectBlockState = (state: RootState, id: BlockId): BlockState => {
         }),
       };
     case 'whiteboardControl': {
-      const isAiWorkspaceControlled = isWorkspaceControlledByAIAgent(state);
-      const isPresenter = participantsSelector.selectById(state, currentUserId ?? '')?.metadata
-        .isPresenter;
-      const canControl = canControlWhiteboard({
-        isAiWorkspaceControlled,
-        isAdmin,
-        isPresenter,
-        isRecorder,
-      });
-      const isPresenterBoardInProgress =
-        !canControl && !!features?.whiteboardFeatures?.visible && !!bottomIcons.isActiveWhiteboard;
+      // Participants run their own local board; only the AI agent takes control away.
       return {
         allowed: !isRecorder && !!features?.whiteboardFeatures?.isAllow,
         active: bottomIcons.isActiveWhiteboard,
-        isLocked: isAiWorkspaceControlled || isPresenterBoardInProgress,
+        isLocked: isWorkspaceControlledByAIAgent(state),
       };
     }
     case 'notepadControl': {

@@ -32,12 +32,15 @@ export const reconcileWhiteboardVisibility = ({
   return { active: !!isVisible };
 };
 
+/** Only a controller may change room visibility; everyone else stays local. */
 export const shouldSendWhiteboardVisibilityRequest = ({
   allowedWhiteboard,
+  canControl,
   isActive,
   isVisible,
 }: {
   allowedWhiteboard?: boolean;
+  canControl: boolean;
   isActive: boolean;
   isVisible?: boolean;
-}): boolean => !!allowedWhiteboard && isActive !== isVisible;
+}): boolean => !!allowedWhiteboard && canControl && isActive !== isVisible;

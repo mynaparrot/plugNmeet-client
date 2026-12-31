@@ -67,9 +67,6 @@ const IconsInMenu = () => {
   const isActiveWhiteboard = useAppSelector(
     (state) => state.bottomIconsActivity.isActiveWhiteboard,
   );
-  const isWhiteboardVisibleByPresenter = useAppSelector(
-    (state) => !!state.session.currentRoom.metadata?.roomFeatures?.whiteboardFeatures?.visible,
-  );
   const toggleWhiteboard = useCallback(() => {
     if (store.getState().bottomIconsActivity.isActiveScreenshare) {
       return;
@@ -78,25 +75,8 @@ const IconsInMenu = () => {
       notifyWorkspaceControlled();
       return;
     }
-    if (!isPresenter && isWhiteboardVisibleByPresenter && isActiveWhiteboard) {
-      dispatch(
-        addUserNotification({
-          message: t('footer.notice.whiteboard-in-progress'),
-          typeOption: 'warning',
-        }),
-      );
-      return;
-    }
     void setWhiteboardActive(!isActiveWhiteboard);
-  }, [
-    dispatch,
-    isActiveWhiteboard,
-    isWhiteboardVisibleByPresenter,
-    isAiWorkspaceControlled,
-    isPresenter,
-    notifyWorkspaceControlled,
-    t,
-  ]);
+  }, [isActiveWhiteboard, isAiWorkspaceControlled, notifyWorkspaceControlled]);
 
   const isActiveSharedNotePad = useAppSelector(
     (state) => state.bottomIconsActivity.isActiveSharedNotePad,

@@ -37,6 +37,17 @@ export const resolvePageTransitionDirection = (
 };
 
 /**
+ * Whether the initial navigation hydrates the active page from the server
+ * instead of trusting the peers: the presenter always does, and a follower does
+ * whenever no presenter is online or the initial handshake found no donor.
+ */
+export const shouldHydrateInitialSync = (params: {
+  isPresenter: boolean;
+  hasPresenterOnline: boolean;
+  hasDonor: boolean;
+}): boolean => params.isPresenter || !params.hasPresenterOnline || !params.hasDonor;
+
+/**
  * The page metadata for `page` of `fileId`, or null when the store describes a
  * different active document: page lists belong to one document and must never
  * be used to load another file's page.

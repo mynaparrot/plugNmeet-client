@@ -50,6 +50,7 @@ import bottomIconsReducer, {
   setActiveSidePanel,
   updateDisplaySpeechSettingsModal,
   updateIsActiveSharedNotePad,
+  updateIsActiveWhiteboard,
   updateTotalUnreadChatMsgs,
 } from '../../../store/slices/bottomIconsActivitySlice';
 import * as stageCoordinator from '../../../engine/controllers/stageCoordinator';
@@ -170,20 +171,15 @@ describe('stage actions', () => {
     expect(setSharedNotepadActive).toBe(stageCoordinator.setSharedNotepadActive);
   });
 
-  it('keeps feature, role, recorder and AI rejections safe through the SDK', async () => {
+  it('keeps feature-disabled and AI rejections safe while a recorder only toggles locally', async () => {
     setState({ whiteboardAllow: false });
     await expect(setWhiteboardActive(true)).resolves.toEqual({ status: false, msg: '' });
     expect(dispatch).not.toHaveBeenCalled();
 
     setState({ recorder: true });
-    await expect(setWhiteboardActive(true)).resolves.toEqual({ status: false, msg: '' });
-    expect(dispatch).toHaveBeenCalledWith({
-      type: 'test/notify',
-      payload: {
-        message: 'footer.notice.whiteboard-in-progress',
-        typeOption: 'warning',
-      },
-    });
+    await expect(setWhiteboardActive(true)).resolves.toEqual({ status: true, msg: '' });
+    expect(sendAPIRequest).not.toHaveBeenCalled();
+    expect(dispatch).toHaveBeenCalledWith(updateIsActiveWhiteboard(true));
     dispatch.mockClear();
 
     setState({ aiAgent: true });

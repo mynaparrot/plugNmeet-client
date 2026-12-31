@@ -11,6 +11,7 @@ import {
   LatestNavigationQueue,
   resolvePageTransitionDirection,
   runNavigationTransition,
+  shouldHydrateInitialSync,
   type NavigationTarget,
   type NavigationTransitionSteps,
 } from '../helpers/navigationQueue';
@@ -600,6 +601,33 @@ describe('page transition direction', () => {
     expect(resolvePageTransitionDirection(target(2, 'file1'), target(1, 'file2'))).toBe('fade');
     // Nothing settled yet (bootstrap): never assume a direction.
     expect(resolvePageTransitionDirection(null, target(3))).toBe('fade');
+  });
+});
+
+describe('initial hydration fallback', () => {
+  it('hydrates from the server when the handshake produced no donor', () => {
+    // Timeout or nobody to ask: the donor-first path has nothing to paint.
+    expect(
+      shouldHydrateInitialSync({ isPresenter: false, hasPresenterOnline: true, hasDonor: false }),
+    ).toBe(true);
+  });
+
+  it('leaves a donor-answered fallback to the peer sync run', () => {
+    expect(
+      shouldHydrateInitialSync({ isPresenter: false, hasPresenterOnline: true, hasDonor: true }),
+    ).toBe(false);
+  });
+
+  it('keeps presenter and no-presenter behavior unchanged', () => {
+    expect(
+      shouldHydrateInitialSync({ isPresenter: true, hasPresenterOnline: true, hasDonor: true }),
+    ).toBe(true);
+    expect(
+      shouldHydrateInitialSync({ isPresenter: true, hasPresenterOnline: true, hasDonor: false }),
+    ).toBe(true);
+    expect(
+      shouldHydrateInitialSync({ isPresenter: false, hasPresenterOnline: false, hasDonor: true }),
+    ).toBe(true);
   });
 });
 

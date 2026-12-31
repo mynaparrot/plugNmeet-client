@@ -206,25 +206,21 @@ export const setWhiteboardActive = async (active: boolean): Promise<StageActionR
     isPresenter: getIsPresenter(state),
     isRecorder: state.session.currentUser?.isRecorder,
   });
-  if (!canControl) {
-    store.dispatch(
-      addUserNotification({
-        message: i18n.t('footer.notice.whiteboard-in-progress'),
-        typeOption: 'warning',
-      }),
-    );
-    return { status: false, msg: '' };
-  }
 
-  const isVisible = features.visible;
   if (
     !shouldSendWhiteboardVisibilityRequest({
       allowedWhiteboard: features.isAllow,
+      canControl,
       isActive: active,
-      isVisible,
+      isVisible: features.visible,
     })
   ) {
-    reconcileWhiteboardStage();
+    if (canControl) {
+      reconcileWhiteboardStage();
+    } else {
+      // Room visibility stays presenter-only; participants only toggle their own board.
+      store.dispatch(updateIsActiveWhiteboard(active));
+    }
     return { status: true, msg: '' };
   }
   return sendWhiteboardVisibility(active);

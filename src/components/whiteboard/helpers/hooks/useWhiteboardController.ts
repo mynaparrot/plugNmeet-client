@@ -11,8 +11,9 @@ export const useWhiteboardController = () => {
     (state) => state.session.currentRoom.metadata?.roomFeatures?.whiteboardFeatures?.visible,
   );
 
-  // Room visibility is authoritative; the coordinator ignores only our own
-  // matching in-flight echo.
+  // Every presenter-driven visibility transition is authoritative. Primitive selectors
+  // keep unrelated metadata refreshes from re-running this, so a participant's own
+  // open/closed choice stands until `visible` actually changes.
   useEffect(() => {
     reconcileWhiteboardStage();
     // Metadata selectors only trigger reconciliation; the coordinator reads the store.

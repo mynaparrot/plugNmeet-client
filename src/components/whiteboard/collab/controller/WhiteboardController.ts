@@ -1579,7 +1579,7 @@ export class WhiteboardController {
       }
 
       // No presenter online: no peer can answer, so report the store scope and
-      // let the caller hydrate from the server (no 4s timeout wait). The switch
+      // let the caller hydrate from the server (no timeout wait). The switch
       // itself stays inside the caller's navigation ownership.
       if (!this.hasPresenterOnline()) {
         resolve(this.storeScope());
@@ -1619,7 +1619,7 @@ export class WhiteboardController {
 
       /*
        * A presenter that is still hydrating (setupDoc/fetchSessionData) cannot
-       * answer the first request, so retry fast instead of waiting for the 4s
+       * answer the first request, so retry fast instead of waiting for the
        * timeout. Earlier request ids stay pending: a late answer to any attempt
        * still resolves the bootstrap.
        */

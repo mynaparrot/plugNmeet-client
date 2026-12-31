@@ -65,6 +65,7 @@ import {
   LatestNavigationQueue,
   resolvePageTransitionDirection,
   runNavigationTransition,
+  shouldHydrateInitialSync,
   type NavigationTarget,
   type OfficePageLoad,
 } from './helpers/navigationQueue';
@@ -618,6 +619,8 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
 
       // Only a human presenter on another client dictates the page here.
       let followingPresenter = false;
+      // Peer that answered the initial handshake, or null when none did.
+      let donor: NavigationTarget | null = null;
 
       if (isPresenter) {
         // Broadcast the active file id (control message); scene content syncs via yjs.
@@ -626,7 +629,7 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
           return;
         }
       } else {
-        const donor = await Promise.race([
+        donor = await Promise.race([
           controller.requestInitialData(),
           navigation.waitForSupersede().then(() => null),
         ]);
@@ -659,8 +662,14 @@ const Whiteboard = ({ onReadyExcalidrawAPI }: WhiteboardProps) => {
         }
       }
 
-      // Hydrate from the server when no presenter is online to answer a peer sync.
-      const hydrate = !!isPresenter || !controller.hasPresenterOnline();
+      // Hydrate from the server when no presenter is online to answer a peer sync,
+      // and when the handshake ended without a donor (timeout / nobody to ask):
+      // the donor-first path above leaves nothing to paint in that case.
+      const hydrate = shouldHydrateInitialSync({
+        isPresenter: !!isPresenter,
+        hasPresenterOnline: controller.hasPresenterOnline(),
+        hasDonor: !!donor,
+      });
       await controller.sync(target.fileId, target.page, { hydrate });
       if (!isCurrent()) {
         return;

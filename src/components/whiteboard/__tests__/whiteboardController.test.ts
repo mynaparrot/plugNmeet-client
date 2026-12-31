@@ -83,7 +83,10 @@ vi.mock('../collab/whiteboardPersistence', () => ({
 
 import { store } from '../../../store';
 import { WhiteboardController } from '../collab/controller/WhiteboardController';
-import { INITIAL_REQUEST_RETRY_MS } from '../collab/controller/constants';
+import {
+  INITIAL_REQUEST_RETRY_MS,
+  INITIAL_REQUEST_TIMEOUT_MS,
+} from '../collab/controller/constants';
 import {
   SYNC_ROUND_RETRY_MS,
   SYNC_TARGET_TIMEOUT_MS,
@@ -106,6 +109,8 @@ type Internals = {
   syncRequest: SequentialSyncRequest;
   initialRequestIds: Set<string>;
   initialRequestResolver: unknown;
+  initialRequestTimer: unknown;
+  initialRequestRetryTimer: unknown;
   missingUpdateResyncs: number;
 };
 
@@ -1107,7 +1112,7 @@ describe('initial bootstrap ownership', () => {
     expect(syncRequestSends()).toHaveLength(2);
     expect(retryId).toBeDefined();
 
-    // Answering the retry resolves long before the 4s timeout.
+    // Answering the retry resolves long before the 2s timeout.
     deliverInitialData(controller, retryId!, 3);
     await vi.advanceTimersByTimeAsync(0);
 
@@ -1168,6 +1173,105 @@ describe('initial bootstrap ownership', () => {
     expect(
       syncRequestSends().filter((call) => call[1].message !== undefined).length,
     ).toBeGreaterThan(0);
+  });
+
+  it('gives up at 2s: one attempt per 500ms tick across the three ranked targets', async () => {
+    const controller = setup([
+      { userId: 'me' },
+      { userId: 'peer1', isPresenter: true },
+      { userId: 'peer2' },
+      { userId: 'peer3' },
+    ]);
+    const initial = controller.requestInitialData();
+    expect(syncRequestSends().map((call) => call[1].to)).toEqual(['peer1']);
+
+    await vi.advanceTimersByTimeAsync(INITIAL_REQUEST_RETRY_MS);
+    await vi.advanceTimersByTimeAsync(INITIAL_REQUEST_RETRY_MS);
+    expect(syncRequestSends().map((call) => call[1].to)).toEqual(['peer1', 'peer2', 'peer3']);
+
+    // The fourth attempt wraps back to the presenter.
+    await vi.advanceTimersByTimeAsync(INITIAL_REQUEST_RETRY_MS);
+    expect(syncRequestSends().map((call) => call[1].to)).toEqual([
+      'peer1',
+      'peer2',
+      'peer3',
+      'peer1',
+    ]);
+
+    // The timeout wins the 2s tie with the next retry, so the caller is handed
+    // null (and may hydrate from the server) with everything cleaned up.
+    await vi.advanceTimersByTimeAsync(INITIAL_REQUEST_RETRY_MS);
+    await expect(initial).resolves.toBeNull();
+    const internals = internalsOf(controller);
+    expect(internals.initialRequestIds.size).toBe(0);
+    expect(internals.initialRequestTimer).toBeNull();
+    expect(internals.initialRequestRetryTimer).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(INITIAL_REQUEST_TIMEOUT_MS * 2);
+    expect(bootstrapSends()).toHaveLength(4);
+  });
+
+  it('asks a single target 4 times in 2s instead of 8', async () => {
+    const controller = setup([{ userId: 'me' }, { userId: 'peer1', isPresenter: true }]);
+    const initial = controller.requestInitialData();
+
+    await vi.advanceTimersByTimeAsync(INITIAL_REQUEST_TIMEOUT_MS - 1);
+    expect(bootstrapSends().map((call) => call[1].to)).toEqual([
+      'peer1',
+      'peer1',
+      'peer1',
+      'peer1',
+    ]);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(initial).resolves.toBeNull();
+
+    await vi.advanceTimersByTimeAsync(INITIAL_REQUEST_TIMEOUT_MS * 2);
+    expect(bootstrapSends()).toHaveLength(4);
+  });
+
+  it('drops a donor answer that lands after the 2s timeout', async () => {
+    const controller = setup([{ userId: 'me' }, { userId: 'peer1', isPresenter: true }]);
+    const initial = controller.requestInitialData();
+    const requestId = syncRequestSends()[0][1].id as string;
+
+    await vi.advanceTimersByTimeAsync(INITIAL_REQUEST_TIMEOUT_MS);
+    await expect(initial).resolves.toBeNull();
+
+    deliverInitialData(controller, requestId, 3);
+    await vi.advanceTimersByTimeAsync(0);
+
+    // The request id died with the handshake: the donor scope is never adopted
+    // and no doc is created, leaving the server snapshot as the only source.
+    expect(controller.getSnapshot()).toBeNull();
+    expect(vi.mocked(store.dispatch)).not.toHaveBeenCalled();
+  });
+
+  it('hydrates from the server after the timeout and lets the peer run extend it', async () => {
+    const controller = setup([{ userId: 'me' }, { userId: 'peer1', isPresenter: true }]);
+    const initial = controller.requestInitialData();
+    await vi.advanceTimersByTimeAsync(INITIAL_REQUEST_TIMEOUT_MS);
+    await expect(initial).resolves.toBeNull();
+
+    // No donor: the caller's fallback hydrates the page from the server.
+    conn.sendWhiteboardData.mockClear();
+    const syncing = controller.sync('file1', 1, { hydrate: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(JSON.parse(conn.sendMessageToSystemWorker.mock.calls[0][0].msg).key).toBe('file1_1');
+
+    const server = new Y.Doc();
+    server.getMap<string>('elements').set('server-ink', JSON.stringify(el('server-ink')));
+    controller.handleSessionDataResponse(header('file1_1'), Y.encodeStateAsUpdate(server));
+    await vi.advanceTimersByTimeAsync(SAVE_ACK_TIMEOUT_MS); // the diff fetch times out
+    await syncing;
+
+    expect(controller.getElements().map((element) => element.id)).toEqual(['server-ink']);
+
+    // doSync()'s own run then asks the peers for the rest, with a state vector
+    // that already covers the hydrated page.
+    const regular = syncRequestSends().filter((call) => call[1].message !== undefined);
+    expect(regular.map((call) => call[1].to)).toEqual(['peer1']);
+    expect(Y.decodeStateVector(regular[0][1].binMessage!).size).toBe(1);
   });
 
   it('still bootstraps from the donor when nothing newer was authorized', async () => {

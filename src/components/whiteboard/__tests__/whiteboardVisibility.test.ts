@@ -130,6 +130,7 @@ describe('shouldSendWhiteboardVisibilityRequest', () => {
     expect(
       shouldSendWhiteboardVisibilityRequest({
         allowedWhiteboard: false,
+        canControl: true,
         isActive: true,
         isVisible: false,
       }),
@@ -137,6 +138,26 @@ describe('shouldSendWhiteboardVisibilityRequest', () => {
     expect(
       shouldSendWhiteboardVisibilityRequest({
         allowedWhiteboard: undefined,
+        canControl: true,
+        isActive: false,
+        isVisible: true,
+      }),
+    ).toBe(false);
+  });
+
+  it('never sends for a participant who cannot control room visibility', () => {
+    expect(
+      shouldSendWhiteboardVisibilityRequest({
+        allowedWhiteboard: true,
+        canControl: false,
+        isActive: true,
+        isVisible: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldSendWhiteboardVisibilityRequest({
+        allowedWhiteboard: true,
+        canControl: false,
         isActive: false,
         isVisible: true,
       }),
@@ -147,6 +168,7 @@ describe('shouldSendWhiteboardVisibilityRequest', () => {
     expect(
       shouldSendWhiteboardVisibilityRequest({
         allowedWhiteboard: true,
+        canControl: true,
         isActive: true,
         isVisible: true,
       }),
@@ -154,6 +176,7 @@ describe('shouldSendWhiteboardVisibilityRequest', () => {
     expect(
       shouldSendWhiteboardVisibilityRequest({
         allowedWhiteboard: true,
+        canControl: true,
         isActive: false,
         isVisible: false,
       }),
@@ -164,6 +187,7 @@ describe('shouldSendWhiteboardVisibilityRequest', () => {
     expect(
       shouldSendWhiteboardVisibilityRequest({
         allowedWhiteboard: true,
+        canControl: true,
         isActive: true,
         isVisible: false,
       }),
@@ -171,6 +195,7 @@ describe('shouldSendWhiteboardVisibilityRequest', () => {
     expect(
       shouldSendWhiteboardVisibilityRequest({
         allowedWhiteboard: true,
+        canControl: true,
         isActive: false,
         isVisible: true,
       }),

@@ -402,6 +402,29 @@ describe('selectBlockState', () => {
     expect(selectBlockState(presenterBoard, 'whiteboardControl')).toEqual({
       allowed: true,
       active: true,
+      isLocked: false,
+    });
+
+    const participantBoard = makeState({
+      presenter: false,
+      features: { whiteboardFeatures: { isAllow: true, visible: true } },
+      bottomIcons: { isActiveWhiteboard: true },
+    });
+    expect(selectBlockState(participantBoard, 'whiteboardControl')).toEqual({
+      allowed: true,
+      active: true,
+      isLocked: false,
+    });
+
+    const agentControlledBoard = makeState({
+      presenter: false,
+      agent: agentState(AIAgentRuntimeState.AI_AGENT_RUNTIME_STATE_LISTENING),
+      features: { whiteboardFeatures: { isAllow: true, visible: true } },
+      bottomIcons: { isActiveWhiteboard: true },
+    });
+    expect(selectBlockState(agentControlledBoard, 'whiteboardControl')).toEqual({
+      allowed: true,
+      active: true,
       isLocked: true,
     });
 

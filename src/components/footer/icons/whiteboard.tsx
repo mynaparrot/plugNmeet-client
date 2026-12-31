@@ -5,47 +5,26 @@ import { store, useAppDispatch, useAppSelector } from '../../../store';
 import { addUserNotification } from '../../../store/slices/roomSettingsSlice';
 import { WhiteBoardIconSVG } from '../../../assets/Icons/WhiteBoardIconSVG';
 import { LockIconSVG } from '../../../assets/Icons/LockIconSVG';
-import { participantsSelector } from '../../../store/slices/participantSlice';
 import { isWorkspaceControlledByAIAgent } from '../../../helpers/aiAgentSession';
-import { canControlWhiteboard } from '../../whiteboard/helpers/whiteboardVisibility';
 import { setWhiteboardActive } from '../../../engine/controllers/stageCoordinator';
 
 const WhiteboardIcon = () => {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
 
-  const { showTooltip, allowedWhiteboard, currentUserId, isAdmin, isRecorder } = useMemo(() => {
+  const { showTooltip, allowedWhiteboard } = useMemo(() => {
     const session = store.getState().session;
-    const currentUser = session.currentUser;
     return {
       showTooltip: session.userDeviceType === 'desktop',
       allowedWhiteboard: session.currentRoom.metadata?.roomFeatures?.whiteboardFeatures?.isAllow,
-      currentUserId: currentUser?.userId,
-      isAdmin: currentUser?.metadata?.isAdmin,
-      isRecorder: currentUser?.isRecorder,
     };
   }, []);
 
   const isActiveWhiteboard = useAppSelector(
     (state) => state.bottomIconsActivity.isActiveWhiteboard,
   );
-  const isVisible = useAppSelector(
-    (state) => state.session.currentRoom.metadata?.roomFeatures?.whiteboardFeatures?.visible,
-  );
-  const isPresenter = useAppSelector(
-    (state) => participantsSelector.selectById(state, currentUserId ?? '')?.metadata.isPresenter,
-  );
 
   const isAiWorkspaceControlled = useAppSelector(isWorkspaceControlledByAIAgent);
-  const canControl = canControlWhiteboard({
-    isAiWorkspaceControlled,
-    isAdmin,
-    isPresenter,
-    isRecorder,
-  });
-  // The AI agent automates the board; a board the presenter opened stays open.
-  const isPresenterBoardInProgress = !canControl && !!isVisible && !!isActiveWhiteboard;
-  const isLockedControl = isAiWorkspaceControlled || isPresenterBoardInProgress;
 
   const toggleWhiteboard = useCallback(() => {
     // prevent toggling whiteboard during screen sharing
@@ -61,25 +40,14 @@ const WhiteboardIcon = () => {
       );
       return;
     }
-    if (isPresenterBoardInProgress) {
-      dispatch(
-        addUserNotification({
-          message: t('footer.notice.whiteboard-in-progress'),
-          typeOption: 'warning',
-        }),
-      );
-      return;
-    }
     void setWhiteboardActive(!isActiveWhiteboard);
-  }, [dispatch, isActiveWhiteboard, isAiWorkspaceControlled, isPresenterBoardInProgress, t]);
+  }, [dispatch, isActiveWhiteboard, isAiWorkspaceControlled, t]);
 
   const tooltipText = isAiWorkspaceControlled
     ? t('ai-agent.notifications.workspace-controlled-by-ai')
-    : isPresenterBoardInProgress
-      ? t('footer.notice.whiteboard-in-progress')
-      : isActiveWhiteboard
-        ? t('footer.icons.hide-whiteboard')
-        : t('footer.icons.show-whiteboard');
+    : isActiveWhiteboard
+      ? t('footer.icons.hide-whiteboard')
+      : t('footer.icons.show-whiteboard');
 
   return (
     allowedWhiteboard && (
@@ -95,7 +63,7 @@ const WhiteboardIcon = () => {
           } ${isActiveWhiteboard ? 'bg-gray-100 dark:bg-Gray-700' : 'bg-white dark:bg-Gray-800'}`}
         >
           <span className="tooltip">{tooltipText}</span>
-          {isLockedControl && (
+          {isAiWorkspaceControlled && (
             <LockIconSVG classes="primaryColor absolute top-1 end-1 h-2.5 w-auto" />
           )}
           <WhiteBoardIconSVG />

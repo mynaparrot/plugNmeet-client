@@ -284,41 +284,34 @@ describe('whiteboard stage intent', () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
-  it('rejects whiteboard activation from a non-controlling participant', async () => {
-    setState({ isAdmin: false, isPresenter: false });
+  it('opens a participant local board while the presenter board is closed', async () => {
+    setState({ isAdmin: false, isPresenter: false, whiteboard: { visible: false } });
 
     const result = await setWhiteboardActive(true);
 
-    expect(result).toEqual({ status: false, msg: '' });
+    expect(result).toEqual({ status: true, msg: '' });
     expect(sendAPIRequest).not.toHaveBeenCalled();
-    expect(dispatch).toHaveBeenCalledWith({
-      type: 'stage/notify',
-      payload: {
-        message: 'footer.notice.whiteboard-in-progress',
-        typeOption: 'warning',
-      },
-    });
+    expect(dispatch).toHaveBeenCalledWith({ type: 'stage/whiteboard', payload: true });
+    expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'stage/notify' }));
     expect(whiteboardMetadata().visible).toBe(false);
   });
 
-  it('rejects whiteboard activation from a non-presenter admin', async () => {
-    setState({ isAdmin: true, isPresenter: false });
+  it('opens a participant local board while the presenter board is already open', async () => {
+    setState({
+      isAdmin: true,
+      isPresenter: false,
+      whiteboard: { visible: true },
+    });
 
     const result = await setWhiteboardActive(true);
 
-    expect(result).toEqual({ status: false, msg: '' });
+    expect(result).toEqual({ status: true, msg: '' });
     expect(sendAPIRequest).not.toHaveBeenCalled();
-    expect(dispatch).toHaveBeenCalledWith({
-      type: 'stage/notify',
-      payload: {
-        message: 'footer.notice.whiteboard-in-progress',
-        typeOption: 'warning',
-      },
-    });
-    expect(whiteboardMetadata().visible).toBe(false);
+    expect(dispatch).toHaveBeenCalledWith({ type: 'stage/whiteboard', payload: true });
+    expect(whiteboardMetadata().visible).toBe(true);
   });
 
-  it('rejects hiding a visible whiteboard without presenter control', async () => {
+  it('closes a participant local board without touching the visible presenter board', async () => {
     setState({
       isAdmin: false,
       isPresenter: false,
@@ -328,17 +321,104 @@ describe('whiteboard stage intent', () => {
 
     const result = await setWhiteboardActive(false);
 
+    expect(result).toEqual({ status: true, msg: '' });
+    expect(sendAPIRequest).not.toHaveBeenCalled();
+    expect(dispatch).toHaveBeenCalledWith({ type: 'stage/whiteboard', payload: false });
+    expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'stage/notify' }));
+    expect(whiteboardMetadata().visible).toBe(true);
+  });
+
+  it('keeps a participant local close until the next presenter visibility transition', async () => {
+    setState({
+      isAdmin: false,
+      isPresenter: false,
+      isActiveWhiteboard: true,
+      whiteboard: { visible: true },
+    });
+    reconcileWhiteboardStage();
+    expect(dispatch).not.toHaveBeenCalled();
+
+    await setWhiteboardActive(false);
+    expect(dispatch).toHaveBeenCalledWith({ type: 'stage/whiteboard', payload: false });
+    hoisted.state.current.bottomIconsActivity.isActiveWhiteboard = false;
+    dispatch.mockClear();
+
+    // Reconciliation only runs on real `visible` transitions (the hook keys on primitive
+    // metadata), so a presenter-driven close keeps the board hidden and the next open wins.
+    whiteboardMetadata().visible = false;
+    reconcileWhiteboardStage();
+    expect(dispatch).not.toHaveBeenCalled();
+
+    whiteboardMetadata().visible = true;
+    reconcileWhiteboardStage();
+    expect(dispatch).toHaveBeenCalledWith({ type: 'stage/whiteboard', payload: true });
+  });
+
+  it('reopens a locally closed board once the participant controls room visibility', async () => {
+    setState({
+      isAdmin: false,
+      isPresenter: false,
+      isActiveWhiteboard: true,
+      whiteboard: { visible: true },
+    });
+    reconcileWhiteboardStage();
+
+    await setWhiteboardActive(false);
+    expect(dispatch).toHaveBeenCalledWith({ type: 'stage/whiteboard', payload: false });
+    hoisted.state.current.bottomIconsActivity.isActiveWhiteboard = false;
+    dispatch.mockClear();
+
+    const session = hoisted.state.current.session.currentUser.metadata;
+    session.isAdmin = true;
+    session.isPresenter = true;
+    hoisted.state.current.participants.me.metadata.isPresenter = true;
+
+    // The request already matches the visible room board, so no request is sent and the
+    // controller must still reopen the board it closed a moment ago as a participant.
+    await expect(setWhiteboardActive(true)).resolves.toEqual({ status: true, msg: '' });
+    expect(sendAPIRequest).not.toHaveBeenCalled();
+    expect(dispatch).toHaveBeenCalledWith({ type: 'stage/whiteboard', payload: true });
+  });
+
+  it('overrides a locally closed board when the presenter opens it', () => {
+    setState({ isAdmin: false, isPresenter: false, whiteboard: { visible: false } });
+    reconcileWhiteboardStage();
+    expect(dispatch).not.toHaveBeenCalled();
+
+    whiteboardMetadata().visible = true;
+    reconcileWhiteboardStage();
+    expect(dispatch).toHaveBeenCalledWith({ type: 'stage/whiteboard', payload: true });
+  });
+
+  it('overrides a locally open board when the presenter closes it', () => {
+    setState({ isAdmin: false, isPresenter: false, whiteboard: { visible: true } });
+    reconcileWhiteboardStage();
+    expect(dispatch).toHaveBeenCalledWith({ type: 'stage/whiteboard', payload: true });
+    hoisted.state.current.bottomIconsActivity.isActiveWhiteboard = true;
+    dispatch.mockClear();
+
+    whiteboardMetadata().visible = false;
+    reconcileWhiteboardStage();
+    expect(dispatch).toHaveBeenCalledWith({ type: 'stage/whiteboard', payload: false });
+  });
+
+  it('sends a presenter close request instead of toggling locally', async () => {
+    setState({ isActiveWhiteboard: true, whiteboard: { visible: true } });
+
+    await setWhiteboardActive(false);
+
+    expect(sendAPIRequest).toHaveBeenCalledTimes(1);
+    expect(sentBody(ChangeVisibilityResSchema).visibleWhiteBoard).toBe(false);
+  });
+
+  it('blocks a participant local toggle while the AI agent controls the workspace', async () => {
+    setState({ isAdmin: false, isPresenter: false, aiControlled: true });
+
+    const result = await setWhiteboardActive(true);
+
     expect(result).toEqual({ status: false, msg: '' });
     expect(sendAPIRequest).not.toHaveBeenCalled();
-    expect(dispatch).toHaveBeenCalledWith({
-      type: 'stage/notify',
-      payload: {
-        message: 'footer.notice.whiteboard-in-progress',
-        typeOption: 'warning',
-      },
-    });
-    expect(whiteboardMetadata().visible).toBe(true);
-    expect(hoisted.state.current.bottomIconsActivity.isActiveWhiteboard).toBe(true);
+    expect(dispatch).not.toHaveBeenCalled();
   });
 
   it('dedupes a matching in-flight request', async () => {
