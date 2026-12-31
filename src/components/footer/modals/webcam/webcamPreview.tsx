@@ -111,7 +111,15 @@ const WebcamPreview = ({ deviceId, resolution: resolutionPreset, onRetry }: Webc
 
   // Mirrored so the preview matches what others will see disposition-wise
   // and feels natural (same as in-room local tile via videoElm mirrored).
-  return <video ref={videoRef} className="w-full h-full -scale-x-100" autoPlay muted playsInline />;
+  return (
+    <video
+      ref={videoRef}
+      className="w-full h-full object-contain -scale-x-100"
+      autoPlay
+      muted
+      playsInline
+    />
+  );
 };
 
 export default WebcamPreview;

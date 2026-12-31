@@ -27,19 +27,21 @@ const WebcamSettings = ({ deviceId, resolution, onRetry }: WebcamSettingsProps) 
   }
 
   return (
-    <div className="">
-      <div className="w-full overflow-hidden rounded-lg relative bg-black h-64 3xl:h-80">
-        <WebcamPreview deviceId={deviceId} resolution={resolution} onRetry={onRetry} />
+    <>
+      <div className="min-w-0">
+        <div className="relative w-full aspect-video max-h-[38dvh] overflow-hidden rounded-lg bg-black">
+          <WebcamPreview deviceId={deviceId} resolution={resolution} onRetry={onRetry} />
+        </div>
       </div>
       {isSupported && (
-        <>
-          <div className="title text-xs md:text-sm leading-none text-Gray-700 dark:text-dark-text px-1 md:px-3 uppercase pt-5 3x:pt-8 pb-5">
+        <div className="col-span-full">
+          <div className="title text-xs md:text-sm leading-none text-Gray-700 dark:text-dark-text px-1 uppercase pb-3">
             {t('footer.modal.chose-virtual-bg')}
           </div>
           <BackgroundItems onSelect={onSelectBg} />
-        </>
+        </div>
       )}
-    </div>
+    </>
   );
 };
 

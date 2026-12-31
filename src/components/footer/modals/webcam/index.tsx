@@ -159,7 +159,9 @@ const ShareWebcamModal = ({
         show={showVideoShareModal}
         onClose={onClose}
         title={t('footer.modal.configure-webcam')}
-        customClass="ChooseBackgroud"
+        maxWidth="max-w-lg md:max-w-3xl"
+        customClass="ChooseBackgroud flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden"
+        customBodyClass="min-h-0 flex-1 overflow-y-auto"
         renderButtons={() => (
           <div className="flex items-center justify-end gap-3">
             <button
@@ -177,7 +179,7 @@ const ShareWebcamModal = ({
       >
         {loading && devices.length === 0 ? (
           <div className="grid gap-3" aria-live="polite">
-            <div className="h-64 3xl:h-80 animate-pulse rounded-lg bg-Gray-100 dark:bg-Gray-800" />
+            <div className="w-full aspect-video max-h-[38dvh] animate-pulse rounded-lg bg-Gray-100 dark:bg-Gray-800" />
             <p className="text-xs text-Gray-500 dark:text-Gray-400">
               {t('footer.modal.cam-loading')}
             </p>
@@ -196,81 +198,81 @@ const ShareWebcamModal = ({
             </button>
           </div>
         ) : (
-          <>
-            {showDeviceSelection && (
-              <div className="flex items-center justify-between mb-4">
-                <span className="text-xs font-semibold uppercase tracking-wide text-Gray-500 dark:text-Gray-400">
-                  {t('footer.modal.select-webcam')}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setRefreshKey((k) => k + 1)}
-                  disabled={loading}
-                  className="flex items-center gap-1.5 text-xs font-semibold text-Blue2-600 dark:text-Blue2-400 hover:underline focus-ring rounded cursor-pointer disabled:cursor-wait disabled:opacity-70"
-                >
-                  {refreshing && (
-                    <span
-                      className="h-3 w-3 animate-spin rounded-full border-2 border-Blue2-400 border-t-transparent"
-                      aria-hidden="true"
-                    />
-                  )}
-                  {t('footer.modal.mic-refresh')}
-                </button>
-              </div>
-            )}
-            {showDeviceSelection && (
-              <div className="webcam-dropdown mb-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 landscape:grid-cols-2">
+            <div className="min-w-0">
+              {showDeviceSelection && (
+                <div className="flex items-center justify-between mb-4">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-Gray-500 dark:text-Gray-400">
+                    {t('footer.modal.select-webcam')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setRefreshKey((k) => k + 1)}
+                    disabled={loading}
+                    className="flex items-center gap-1.5 text-xs font-semibold text-Blue2-600 dark:text-Blue2-400 hover:underline focus-ring rounded cursor-pointer disabled:cursor-wait disabled:opacity-70"
+                  >
+                    {refreshing && (
+                      <span
+                        className="h-3 w-3 animate-spin rounded-full border-2 border-Blue2-400 border-t-transparent"
+                        aria-hidden="true"
+                      />
+                    )}
+                    {t('footer.modal.mic-refresh')}
+                  </button>
+                </div>
+              )}
+              {showDeviceSelection && (
+                <div className="webcam-dropdown mb-4">
+                  <Dropdown
+                    id="webcam"
+                    value={selectedWebcam}
+                    onChange={setSelectWebcam}
+                    disabled={devices.length <= 1}
+                    options={devices.map((d) => ({
+                      value: d.id,
+                      text: d.label || t('footer.modal.cam-unknown-label'),
+                    }))}
+                  />
+                </div>
+              )}
+              <div className="mb-4">
                 <Dropdown
-                  id="webcam"
-                  value={selectedWebcam}
-                  onChange={setSelectWebcam}
-                  disabled={devices.length <= 1}
-                  options={devices.map((d) => ({
-                    value: d.id,
-                    text: d.label || t('footer.modal.cam-unknown-label'),
+                  id="webcam-resolution"
+                  label={t('footer.modal.video-quality')}
+                  value={selectedResolution}
+                  onChange={setSelectedResolution}
+                  disabled={isActiveWebcam || virtualBackground.type !== 'none' || !selectedWebcam}
+                  options={getCappedResolutions(
+                    WEBCAM_RESOLUTION_KEYS,
+                    getConfigValue<string>('defaultWebcamResolution', 'h720'),
+                  ).map((resolution) => ({
+                    value: resolution,
+                    text: t(`footer.modal.webcam-resolution.${resolution}`),
                   }))}
                 />
+                {virtualBackground.type !== 'none' && (
+                  <p className="text-xs text-Gray-500 dark:text-Gray-400">
+                    {t('footer.modal.quality-disabled-background')}
+                  </p>
+                )}
+                {isActiveWebcam && virtualBackground.type === 'none' && (
+                  <p className="text-xs text-Gray-500 dark:text-Gray-400">
+                    {t('footer.modal.quality-next-start')}
+                  </p>
+                )}
               </div>
-            )}
-            <div className="mb-4">
-              <Dropdown
-                id="webcam-resolution"
-                label={t('footer.modal.video-quality')}
-                value={selectedResolution}
-                onChange={setSelectedResolution}
-                disabled={isActiveWebcam || virtualBackground.type !== 'none' || !selectedWebcam}
-                options={getCappedResolutions(
-                  WEBCAM_RESOLUTION_KEYS,
-                  getConfigValue<string>('defaultWebcamResolution', 'h720'),
-                ).map((resolution) => ({
-                  value: resolution,
-                  text: t(`footer.modal.webcam-resolution.${resolution}`),
-                }))}
-              />
-              {virtualBackground.type !== 'none' && (
-                <p className="text-xs text-Gray-500 dark:text-Gray-400">
-                  {t('footer.modal.quality-disabled-background')}
+              {!selectedWebcam ? (
+                <p className="text-xs text-Gray-500 dark:text-Gray-400 mb-2" role="note">
+                  {t('footer.modal.cam-choose-prompt')}
                 </p>
-              )}
-              {isActiveWebcam && virtualBackground.type === 'none' && (
-                <p className="text-xs text-Gray-500 dark:text-Gray-400">
-                  {t('footer.modal.quality-next-start')}
-                </p>
-              )}
+              ) : null}
             </div>
-            {!selectedWebcam ? (
-              <p className="text-xs text-Gray-500 dark:text-Gray-400 mb-2" role="note">
-                {t('footer.modal.cam-choose-prompt')}
-              </p>
-            ) : null}
-            <div className="w-full">
-              <WebcamSettings
-                deviceId={selectedWebcam}
-                resolution={selectedResolution}
-                onRetry={() => setRefreshKey((k) => k + 1)}
-              />
-            </div>
-          </>
+            <WebcamSettings
+              deviceId={selectedWebcam}
+              resolution={selectedResolution}
+              onRetry={() => setRefreshKey((k) => k + 1)}
+            />
+          </div>
         )}
       </Modal>
     )

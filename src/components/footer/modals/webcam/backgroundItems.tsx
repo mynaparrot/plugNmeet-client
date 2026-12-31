@@ -125,10 +125,10 @@ const BackgroundItems = ({ onSelect }: IBackgroundItemsProps) => {
   };
 
   return (
-    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-1 md:h-[175px] overflow-auto scrollBar">
+    <div className="grid grid-cols-4 gap-1 overflow-y-auto scrollBar md:grid-cols-8 landscape:grid-cols-8 md:max-h-[175px] landscape:max-h-[175px]">
       <button
         type="button"
-        className={`wrap overflow-hidden rounded-2xl h-20 focus-ring ${selectedBg.type === 'none' ? 'border-4 border-focus-ring' : 'border-4 border-transparent'}`}
+        className={`wrap overflow-hidden rounded-2xl aspect-[4/3] focus-ring ${selectedBg.type === 'none' ? 'border-4 border-focus-ring' : 'border-4 border-transparent'}`}
         onClick={() => handleOnClick('none', '')}
         aria-label="No background"
       >
@@ -140,7 +140,7 @@ const BackgroundItems = ({ onSelect }: IBackgroundItemsProps) => {
       </button>
       <button
         type="button"
-        className={`wrap overflow-hidden rounded-2xl h-20 focus-ring ${selectedBg.type === 'blur' ? 'border-4 border-focus-ring' : 'border-4 border-transparent'}`}
+        className={`wrap overflow-hidden rounded-2xl aspect-[4/3] focus-ring ${selectedBg.type === 'blur' ? 'border-4 border-focus-ring' : 'border-4 border-transparent'}`}
         onClick={() => handleOnClick('blur', '')}
         aria-label="Blur background"
       >
@@ -154,7 +154,7 @@ const BackgroundItems = ({ onSelect }: IBackgroundItemsProps) => {
         return (
           <button
             type="button"
-            className={`wrap overflow-hidden rounded-2xl h-20 transition-all duration-200 focus-ring ${selectedBg.url === imageUrl ? 'border-4 border-focus-ring' : 'border-4 border-transparent'}`}
+            className={`wrap overflow-hidden rounded-2xl aspect-[4/3] transition-all duration-200 focus-ring ${selectedBg.url === imageUrl ? 'border-4 border-focus-ring' : 'border-4 border-transparent'}`}
             onClick={() => handleOnClick('image', imageUrl)}
             key={imageUrl}
           >
@@ -166,9 +166,9 @@ const BackgroundItems = ({ onSelect }: IBackgroundItemsProps) => {
           </button>
         );
       })}
-      <div className="upload-btn-wrap relative border-4 border-transparent">
+      <div className="upload-btn-wrap relative aspect-[4/3] border-4 border-transparent">
         <button
-          className="cursor-pointer h-18 w-full border border-dashed border-Blue rounded-2xl flex items-center justify-center bg-Gray-50 dark:bg-transparent overflow-hidden"
+          className="cursor-pointer h-full w-full border border-dashed border-Blue rounded-2xl flex items-center justify-center bg-Gray-50 dark:bg-transparent overflow-hidden"
           aria-label="Upload background"
         >
           <svg
