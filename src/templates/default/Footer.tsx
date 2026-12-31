@@ -20,7 +20,11 @@ import {
 } from '../sdk/controls';
 import { store } from '../sdk/unstable';
 
-const Footer = () => {
+interface IFooterProps {
+  extraItems?: React.ReactNode;
+}
+
+const Footer = ({ extraItems }: IFooterProps) => {
   const { t } = useTranslation();
   const isRecorder = store.getState().session.currentUser?.isRecorder;
 
@@ -54,7 +58,7 @@ const Footer = () => {
           <div className="icon block md:hidden">
             <ChatIcon />
           </div>
-          <MoreMenuIcon />
+          <MoreMenuIcon extraItems={extraItems} />
           <div className="icon block md:hidden">
             <LeaveButton />
           </div>

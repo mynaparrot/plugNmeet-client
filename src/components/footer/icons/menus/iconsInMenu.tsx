@@ -32,7 +32,7 @@ import {
 } from '../../../breakout-room/utils/breakoutRoom';
 import { useGetBreakoutRoomsQuery } from '../../../../store/services/breakoutRoomApi';
 import useScreenshare from '../hooks/useScreenshare';
-import MenuItemHelper from './menuItemHelper';
+import MenuItemHelper from '../../../../helpers/ui/menuItemHelper';
 
 const IconsInMenu = () => {
   const { t } = useTranslation();

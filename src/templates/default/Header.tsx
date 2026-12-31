@@ -17,7 +17,11 @@ import {
 } from '../sdk';
 import { store } from '../sdk/unstable';
 
-const Header = () => {
+interface IHeaderProps {
+  extraItems?: React.ReactNode;
+}
+
+const Header = ({ extraItems }: IHeaderProps) => {
   const { t } = useTranslation();
   const isRecorder = store.getState().session.currentUser?.isRecorder;
 
@@ -55,7 +59,7 @@ const Header = () => {
           <div className="hidden md:block">
             <VolumeControl />
           </div>
-          <HeaderMenu />
+          <HeaderMenu extraItems={extraItems} />
         </div>
       </header>
       <MediaDegradationBanner />

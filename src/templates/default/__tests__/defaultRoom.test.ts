@@ -38,7 +38,12 @@ vi.mock('../../sdk', async () => {
     AIAgentStatus: component('ai-agent-status'),
     BackToMainButton: component('back-to-main'),
     MediaDegradationBanner: component('media-degradation-banner'),
-    HeaderMenu: component('header-menu'),
+    HeaderMenu: ({ extraItems }: { extraItems?: React.ReactNode } = {}) =>
+      React.createElement(
+        'span',
+        { 'data-testid': 'sdk-header-menu' },
+        extraItems ?? 'sdk-header-menu',
+      ),
     DefaultStage: () => React.createElement('section', { 'data-testid': 'sdk-default-stage' }),
   };
 });
@@ -64,7 +69,12 @@ vi.mock('../../sdk/controls', async () => {
     RecordingIcon: component('recording'),
     ParticipantsIcon: component('participants-toggle'),
     ChatIcon: component('chat-toggle'),
-    MoreMenuIcon: component('more-menu'),
+    MoreMenuIcon: ({ extraItems }: { extraItems?: React.ReactNode } = {}) =>
+      React.createElement(
+        'span',
+        { 'data-testid': 'sdk-more-menu' },
+        extraItems ?? 'sdk-more-menu',
+      ),
     LeaveButton: component('leave'),
   };
 });
@@ -183,6 +193,26 @@ describe('default template room composition', () => {
     const footer = container.querySelector('#main-footer');
     expect(footer).not.toBeNull();
     expect(footer?.className).toContain('hidden');
+  });
+
+  it('forwards extra menu items to the default header and footer menus', async () => {
+    await render(
+      createElement(Header, {
+        extraItems: createElement('span', { 'data-testid': 'header-extra-item' }),
+      }),
+    );
+    expect(
+      container.querySelector('[data-testid="sdk-header-menu"] [data-testid="header-extra-item"]'),
+    ).not.toBeNull();
+
+    await render(
+      createElement(Footer, {
+        extraItems: createElement('span', { 'data-testid': 'footer-extra-item' }),
+      }),
+    );
+    expect(
+      container.querySelector('[data-testid="sdk-more-menu"] [data-testid="footer-extra-item"]'),
+    ).not.toBeNull();
   });
 
   it('composes the default room from Header, DefaultStage, and Footer', async () => {

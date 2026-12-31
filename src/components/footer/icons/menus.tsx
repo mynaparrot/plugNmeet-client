@@ -8,9 +8,10 @@ import IconsInMenu from './menus/iconsInMenu';
 
 interface MenusIconProps {
   isAdmin: boolean;
+  extraItems?: React.ReactNode;
 }
 
-const MenusIcon = ({ isAdmin }: MenusIconProps) => {
+const MenusIcon = ({ isAdmin, extraItems }: MenusIconProps) => {
   const { t } = useTranslation();
 
   return (
@@ -39,6 +40,7 @@ const MenusIcon = ({ isAdmin }: MenusIconProps) => {
               {isAdmin && <AdminMenus />}
               <div className="divider block md:hidden h-1 w-[110%] bg-Gray-50 dark:bg-Gray-700 -ms-3 my-0.5 last-one"></div>
               <IconsInMenu />
+              {extraItems}
             </MenuItems>
           </div>
         )}

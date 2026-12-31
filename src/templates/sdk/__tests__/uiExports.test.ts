@@ -12,6 +12,9 @@ vi.mock('../../../helpers/ui/rangeSlider', () => ({ default: 'RangeSlider' }));
 vi.mock('../../../helpers/ui/settingsSwitch', () => ({ default: 'SettingsSwitch' }));
 vi.mock('../../../helpers/ui/tabs', () => ({ default: 'Tabs' }));
 vi.mock('../../../helpers/ui/tooltip', () => ({ default: 'Tooltip' }));
+vi.mock('../../../helpers/ui/menuItemHelper', () => ({
+  default: 'TemplateMenuItem',
+}));
 vi.mock('../../../helpers/i18n', () => ({ default: { t: (key: string) => key } }));
 vi.mock('../../../components/main-area/layoutWrapper', () => ({ default: 'LayoutWrapper' }));
 vi.mock('../../../components/main-area/hooks/useVideoLayout', () => ({
@@ -40,6 +43,7 @@ describe('SDK UI exports', () => {
       RangeSlider: 'RangeSlider',
       SettingsSwitch: 'SettingsSwitch',
       Tabs: 'Tabs',
+      TemplateMenuItem: 'TemplateMenuItem',
       Tooltip: 'Tooltip',
     };
 

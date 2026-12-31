@@ -94,9 +94,11 @@ vi.mock('../../../components/header/menus', async () => {
     default: ({
       onOpenAlert,
       onOpenExportHub,
+      extraItems,
     }: {
       onOpenAlert: (task: string) => void;
       onOpenExportHub: () => void;
+      extraItems?: React.ReactNode;
     }) =>
       React.createElement(
         'div',
@@ -109,6 +111,7 @@ vi.mock('../../../components/header/menus', async () => {
           'data-testid': 'open-export',
           onClick: onOpenExportHub,
         }),
+        extraItems,
       ),
   };
 });
@@ -232,6 +235,18 @@ describe('SDK header blocks', () => {
 
     expect(h.openDialog).toHaveBeenCalledWith('logoutConfirmation');
     expect(h.dispatch).toHaveBeenCalledWith({ type: 'test/showExportHub', payload: true });
+  });
+
+  it('forwards extra menu items to the header menu', async () => {
+    await renderElement(
+      createElement(HeaderMenu, {
+        extraItems: createElement('span', { 'data-testid': 'custom-menu-item' }),
+      }),
+    );
+
+    expect(
+      container.querySelector('[data-testid="header-menus"] [data-testid="custom-menu-item"]'),
+    ).not.toBeNull();
   });
 
   it('does not hide header blocks for recorder state', async () => {

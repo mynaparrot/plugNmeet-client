@@ -9,14 +9,16 @@ import {
 } from '../../store/slices/roomSettingsSlice';
 import { getConnectionQualityColor } from '../../helpers/utils';
 import { canLeaveBreakoutRoom, getEndActionUi } from '../breakout-room/utils/breakoutRoom';
+import MenuItemHelper from '../../helpers/ui/menuItemHelper';
 import { ConnectionStatusPanel } from './connectionStatus';
 
 interface IHeaderMenusProps {
   onOpenAlert(task: string): void;
   onOpenExportHub(): void;
+  extraItems?: React.ReactNode;
 }
 
-const HeaderMenus = ({ onOpenAlert, onOpenExportHub }: IHeaderMenusProps) => {
+const HeaderMenus = ({ onOpenAlert, onOpenExportHub, extraItems }: IHeaderMenusProps) => {
   const dispatch = useAppDispatch();
   const { t } = useTranslation();
 
@@ -82,52 +84,35 @@ const HeaderMenus = ({ onOpenAlert, onOpenExportHub }: IHeaderMenusProps) => {
           )}
         </div>
       </MenuItem>
-      <MenuItem>
-        <button
-          type="button"
-          className="h-9 md:h-10 w-full cursor-pointer flex items-center hover:bg-Gray-50 dark:hover:bg-dark-secondary2 data-[focus]:bg-Gray-50 dark:data-[focus]:bg-dark-secondary2 text-sm gap-2 leading-none font-medium text-Gray-950 dark:text-white px-2 md:px-3 rounded-lg transition-all duration-300 relative"
-          onClick={() => dispatch(updateShowRoomSettingsModal(true))}
-        >
-          <i className="pnm-settings text-primary-color dark:text-Blue2-500 text-base me-2 transition ease-in" />
-          {t('header.menus.settings')}
-        </button>
-      </MenuItem>
+      <MenuItemHelper
+        onClick={() => dispatch(updateShowRoomSettingsModal(true))}
+        icon={<i className="pnm-settings text-primary-color dark:text-Blue2-500 text-base" />}
+        text={t('header.menus.settings')}
+      />
 
-      <MenuItem>
-        <button
-          type="button"
-          className="h-9 md:h-10 w-full cursor-pointer flex items-center hover:bg-Gray-50 dark:hover:bg-dark-secondary2 data-[focus]:bg-Gray-50 dark:data-[focus]:bg-dark-secondary2 text-sm gap-2 leading-none font-medium text-Gray-950 dark:text-white px-2 md:px-3 rounded-lg transition-all duration-300 relative"
-          onClick={() => dispatch(updateShowKeyboardShortcutsModal(true))}
-        >
-          <i className="pnm-keyboard text-primary-color dark:text-Blue2-500 text-lg me-2 transition ease-in" />
-          {t('header.menus.keyboard-shortcuts')}
-        </button>
-      </MenuItem>
+      <MenuItemHelper
+        onClick={() => dispatch(updateShowKeyboardShortcutsModal(true))}
+        icon={<i className="pnm-keyboard text-primary-color dark:text-Blue2-500 text-lg" />}
+        text={t('header.menus.keyboard-shortcuts')}
+      />
 
       {isAdmin && (
-        <MenuItem>
-          <button
-            type="button"
-            className="h-9 md:h-10 w-full cursor-pointer flex items-center whitespace-nowrap hover:bg-Gray-50 dark:hover:bg-dark-secondary2 data-[focus]:bg-Gray-50 dark:data-[focus]:bg-dark-secondary2 text-sm gap-2 leading-none font-medium text-Gray-950 dark:text-white px-2 md:px-3 rounded-lg transition-all duration-300 relative"
-            onClick={() => onOpenExportHub()}
-          >
-            <i className="pnm-download text-primary-color dark:text-Blue2-500 text-lg me-2 transition ease-in" />
-            {t('header.menus.export')}
-          </button>
-        </MenuItem>
+        <MenuItemHelper
+          onClick={() => onOpenExportHub()}
+          icon={<i className="pnm-download text-primary-color dark:text-Blue2-500 text-lg" />}
+          text={t('header.menus.export')}
+          customClass="whitespace-nowrap"
+        />
       )}
 
+      {extraItems}
+
       {(!isBreakoutRoom || canLeaveBreakout) && (
-        <MenuItem>
-          <button
-            type="button"
-            className="h-9 md:h-10 w-full cursor-pointer flex items-center hover:bg-Gray-50 dark:hover:bg-dark-secondary2 data-[focus]:bg-Gray-50 dark:data-[focus]:bg-dark-secondary2 text-sm gap-2 leading-none font-medium text-Gray-950 dark:text-white px-2 md:px-3 rounded-lg transition-all duration-300 relative"
-            onClick={() => onOpenAlert('logout')}
-          >
-            <i className="pnm-logout text-primary-color dark:text-Blue2-500 text-lg me-2 transition ease-in" />
-            {t(endAction.menuLabelKey)}
-          </button>
-        </MenuItem>
+        <MenuItemHelper
+          onClick={() => onOpenAlert('logout')}
+          icon={<i className="pnm-logout text-primary-color dark:text-Blue2-500 text-lg" />}
+          text={t(endAction.menuLabelKey)}
+        />
       )}
     </MenuItems>
   );

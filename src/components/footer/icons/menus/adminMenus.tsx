@@ -32,7 +32,7 @@ import {
   isAIAgentSessionRoom,
   isAutoPerUserAISessionRoom,
 } from '../../../../helpers/aiAgentSession';
-import MenuItemHelper from './menuItemHelper';
+import MenuItemHelper from '../../../../helpers/ui/menuItemHelper';
 
 const AdminMenus = () => {
   const dispatch = useAppDispatch();

@@ -52,7 +52,7 @@ export const AIAgentStatus = () => <AIAgentStatusBar />;
 export const BackToMainButton = () => <BackToMainButtonView />;
 export const MediaDegradationBanner = () => <MediaDegradationBannerView />;
 
-export const HeaderMenu = () => {
+export const HeaderMenu = ({ extraItems }: { extraItems?: React.ReactNode }) => {
   const dispatch = useAppDispatch();
   const { t } = useTranslation();
 
@@ -72,6 +72,7 @@ export const HeaderMenu = () => {
           <HeaderMenus
             onOpenAlert={() => openDialog('logoutConfirmation')}
             onOpenExportHub={() => dispatch(updateShowExportHub(true))}
+            extraItems={extraItems}
           />
         </div>
       )}

@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import { useAppSelector } from '../../../store';
 import { useBlockState } from '../useBlockState';
 import MicrophoneIcon from '../../../components/footer/icons/microphone';
@@ -81,10 +83,10 @@ export const ChatIcon = () => {
   return block.allowed ? <ChatIconComponent /> : null;
 };
 
-export const MoreMenuIcon = () => {
+export const MoreMenuIcon = ({ extraItems }: { extraItems?: ReactNode }) => {
   const block = useBlockState('moreMenu');
   const isAdmin = useAppSelector((state) => !!state.session.currentUser?.metadata?.isAdmin);
-  return block.allowed ? <MenusIcon isAdmin={isAdmin} /> : null;
+  return block.allowed ? <MenusIcon isAdmin={isAdmin} extraItems={extraItems} /> : null;
 };
 
 export const LeaveButton = () => {

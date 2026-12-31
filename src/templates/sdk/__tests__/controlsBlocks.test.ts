@@ -96,11 +96,15 @@ vi.mock('../../../components/footer/icons/chat', async () => {
 vi.mock('../../../components/footer/icons/menus', async () => {
   const React = await import('react');
   return {
-    default: ({ isAdmin }: { isAdmin?: boolean }) =>
-      React.createElement('div', {
-        'data-testid': 'more-menu',
-        'data-admin': String(!!isAdmin),
-      }),
+    default: ({ isAdmin, extraItems }: { isAdmin?: boolean; extraItems?: React.ReactNode }) =>
+      React.createElement(
+        'div',
+        {
+          'data-testid': 'more-menu',
+          'data-admin': String(!!isAdmin),
+        },
+        extraItems,
+      ),
   };
 });
 vi.mock('../../../components/footer/icons/endMeeting', async () => {
@@ -404,5 +408,19 @@ describe('SDK control blocks', () => {
     h.state.current = makeState({ admin: true, recorder: true });
     await expectHidden(MoreMenuIcon);
     await expectHidden(LeaveButton);
+  });
+
+  it('forwards extra items to the more menu', async () => {
+    await act(async () => {
+      root?.render(
+        createElement(MoreMenuIcon, {
+          extraItems: createElement('span', { 'data-testid': 'custom-menu-item' }),
+        }),
+      );
+    });
+
+    expect(
+      container.querySelector('[data-testid="more-menu"] [data-testid="custom-menu-item"]'),
+    ).not.toBeNull();
   });
 });

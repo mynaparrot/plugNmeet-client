@@ -9,6 +9,7 @@ export { default as RangeSlider } from '../../helpers/ui/rangeSlider';
 export { default as SettingsSwitch } from '../../helpers/ui/settingsSwitch';
 export { default as Tabs } from '../../helpers/ui/tabs';
 export { default as Tooltip } from '../../helpers/ui/tooltip';
+export { default as TemplateMenuItem } from '../../helpers/ui/menuItemHelper';
 
 export type { IActionButtonProps } from '../../helpers/ui/actionButton';
 export type { ICheckboxProps } from '../../helpers/ui/checkbox';
