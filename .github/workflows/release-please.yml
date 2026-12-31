@@ -108,15 +108,14 @@ jobs:
           # stays stable; production releases are skipped
           tag="beta"
 
+          # recreate instead of edit: GitHub derives a release's created_at from
+          # its target commit, so only a new release sorts above older ones
           if gh release view "$tag" > /dev/null 2>&1; then
-            # upload first: if it fails, the existing notes must not claim a
-            # new build was published
-            gh release upload "$tag" tmp/upload/client.zip --clobber
-            gh release edit "$tag" --title "Beta" --notes-file "$notes"
-          else
-            gh release create "$tag" tmp/upload/client.zip \
-              --prerelease \
-              --target "$GITHUB_SHA" \
-              --title "Beta" \
-              --notes-file "$notes"
+            gh release delete "$tag" -y --cleanup-tag
           fi
+
+          gh release create "$tag" tmp/upload/client.zip \
+            --prerelease \
+            --target "$(git rev-parse HEAD)" \
+            --title "Beta" \
+            --notes-file "$notes"
