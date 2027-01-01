@@ -1,5 +1,28 @@
 # Changelog
 
+## [2.7.0](https://github.com/mynaparrot/plugNmeet-client/compare/v2.6.1...v2.7.0) (2027-01-01)
+
+
+### Features
+
+* add extensible room templates with live sync and recorder support ([#1187](https://github.com/mynaparrot/plugNmeet-client/issues/1187)) ([9a8190c](https://github.com/mynaparrot/plugNmeet-client/commit/9a8190cd425fa0401f8217990bd3199950c5ffc8))
+* **layout:** add draggable side panel and webcam docks ([779a56f](https://github.com/mynaparrot/plugNmeet-client/commit/779a56ff482856c12b04b4ea85b2f165d8327fab))
+* **layout:** improve docking UX and webcam responsiveness ([a85a22b](https://github.com/mynaparrot/plugNmeet-client/commit/a85a22bc1f29c2ee5e42028bdf5b4b313295cf9a))
+* **template:** added ability to add items in the menu list ([57766e4](https://github.com/mynaparrot/plugNmeet-client/commit/57766e4ed0f97dc84d70e01a676b2632036430c2))
+* **UI:** added webinar template ([37aaf7c](https://github.com/mynaparrot/plugNmeet-client/commit/37aaf7cc4960b3cbc4fa1aeb6b44fe2f86ddcc61))
+
+
+### Bug Fixes
+
+* **ci:** recreate beta release so that remain on top ([4ed69d4](https://github.com/mynaparrot/plugNmeet-client/commit/4ed69d4da7fedc792488d6b347e8c4d6ea86ed1f))
+* migrate font based icons to SVG ([4683f66](https://github.com/mynaparrot/plugNmeet-client/commit/4683f66201ef8f92d82da759e665580cdbcb814e))
+* **nats:** prevent cross-room reply-subject injection ([4726b80](https://github.com/mynaparrot/plugNmeet-client/commit/4726b803656b30c30b523a58d33ec6d1c15efd16))
+* non-room screens ignored Redux ([cb79554](https://github.com/mynaparrot/plugNmeet-client/commit/cb79554378d8fcb82bfe76ead5fe909456861e41))
+* **UI:** improved webcam selector modal UI ([a0dc750](https://github.com/mynaparrot/plugNmeet-client/commit/a0dc7501411f45e791e73041560d2a18a72b70f8))
+* **UI:** navigation icon was out of view ([69def24](https://github.com/mynaparrot/plugNmeet-client/commit/69def24dd389d8a78bd163a45b609be0ed5207f3))
+* warning by static import templateRegistry from ../registry ([9358592](https://github.com/mynaparrot/plugNmeet-client/commit/9358592a52a7f71e9f4febdaba46e6dea97f9d50))
+* **whiteboard:** restore local controls and improve sync fallback ([2db2d38](https://github.com/mynaparrot/plugNmeet-client/commit/2db2d38e4d82e3813f7aa094dbe622a9a79c7e13))
+
 ## [2.6.1](https://github.com/mynaparrot/plugNmeet-client/compare/v2.6.0...v2.6.1) (2026-12-26)
 
 
