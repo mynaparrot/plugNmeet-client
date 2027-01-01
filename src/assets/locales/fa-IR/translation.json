@@ -1396,5 +1396,12 @@
       "top": "Top",
       "bottom": "Bottom"
     }
+  },
+  "webinar": {
+    "live": "Live",
+    "expand": "Expand",
+    "collapse": "Collapse",
+    "chat": "Chat",
+    "engagement": "Chat, polls, and participants"
   }
 }
