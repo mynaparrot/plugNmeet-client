@@ -71,6 +71,11 @@ describe('createTemplateRegistry', () => {
     expect(templateRegistry.get('stage')?.Waiting).toBeDefined();
   });
 
+  it('discovers the included webinar template', () => {
+    expect(templateRegistry.get('webinar')?.id).toBe('webinar');
+    expect(templateRegistry.get('webinar')?.name).toBe('Webinar');
+  });
+
   it('throws on duplicate template ids', () => {
     expect(() =>
       createTemplateRegistry({

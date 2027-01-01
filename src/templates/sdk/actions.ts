@@ -30,6 +30,7 @@ import {
   updateSelectedTemplateId,
   updateShowLogoutConfirmation,
 } from '../../store/slices/roomSettingsSlice';
+import { triggerRefreshWhiteboard } from '../../store/slices/whiteboard';
 import { participantsSelector } from '../../store/slices/participantSlice';
 import { canControlSharedNotepad } from '../../components/shared-notepad/helpers/sharedNotepadVisibility';
 import { templateRegistry } from '../registry';
@@ -37,7 +38,7 @@ import { templateRegistry } from '../registry';
 export { setSharedNotepadActive, setWhiteboardActive };
 export type { StageActionResult };
 
-export type PanelId = 'chat' | 'participants' | 'polls' | 'breakoutRooms';
+export type PanelId = 'chat' | 'participants' | 'polls' | 'breakoutRooms' | 'notepad';
 export type DialogId = 'logoutConfirmation' | 'speechSettings';
 
 const panelTargets: Record<PanelId, { blockId: BlockId; panel: NonNullable<SidePanelType> }> = {
@@ -45,6 +46,7 @@ const panelTargets: Record<PanelId, { blockId: BlockId; panel: NonNullable<SideP
   participants: { blockId: 'participantsToggle', panel: 'PARTICIPANTS' },
   polls: { blockId: 'pollsControl', panel: 'POLLS' },
   breakoutRooms: { blockId: 'breakoutControl', panel: 'BREAKOUT_ROOMS' },
+  notepad: { blockId: 'sharedNotepad', panel: 'SHARED_NOTEPAD' },
 };
 
 export const openPanel = (id: PanelId): void => {
@@ -57,6 +59,10 @@ export const openPanel = (id: PanelId): void => {
 
 export const closePanel = (): void => {
   store.dispatch(setActiveSidePanel(null));
+};
+
+export const refreshWhiteboard = (): void => {
+  store.dispatch(triggerRefreshWhiteboard());
 };
 
 export const switchTemplate = async (id: string): Promise<void> => {

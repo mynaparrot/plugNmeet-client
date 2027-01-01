@@ -87,6 +87,22 @@ vi.mock('../../../components/header/mediaDegradationBanner', async () => {
     default: () => React.createElement('span', { 'data-testid': 'media-degradation-banner' }),
   };
 });
+vi.mock('../../../components/footer/icons/menus/adminMenus', async () => {
+  const React = await import('react');
+  return {
+    default: () => React.createElement('div', { 'data-testid': 'admin-menus' }),
+  };
+});
+vi.mock('../../../components/footer/icons/menus/iconsInMenu', async () => {
+  const React = await import('react');
+  return {
+    default: ({ exposeSecondaryTools }: { exposeSecondaryTools?: boolean }) =>
+      React.createElement('div', {
+        'data-testid': 'icons-in-menu',
+        'data-expose-secondary-tools': String(!!exposeSecondaryTools),
+      }),
+  };
+});
 
 vi.mock('../../../components/header/menus', async () => {
   const React = await import('react');
@@ -95,14 +111,19 @@ vi.mock('../../../components/header/menus', async () => {
       onOpenAlert,
       onOpenExportHub,
       extraItems,
+      hideLeaveItem,
     }: {
       onOpenAlert: (task: string) => void;
       onOpenExportHub: () => void;
       extraItems?: React.ReactNode;
+      hideLeaveItem?: boolean;
     }) =>
       React.createElement(
         'div',
-        { 'data-testid': 'header-menus' },
+        {
+          'data-testid': 'header-menus',
+          'data-hide-leave-item': String(!!hideLeaveItem),
+        },
         React.createElement('button', {
           'data-testid': 'open-logout',
           onClick: () => onOpenAlert('logout'),
@@ -225,7 +246,9 @@ describe('SDK header blocks', () => {
       'button[aria-label="header.menus.menu"]',
     );
     expect(button).not.toBeNull();
+    expect(button?.className).toContain('header-menu-trigger');
     expect(button?.className).toContain('bg-Gray-50');
+    expect(button?.querySelector('.header-menu-label')).toBeNull();
     expect(container.querySelector('[data-testid="header-menu-icon"]')).not.toBeNull();
 
     await act(async () => {
@@ -253,5 +276,26 @@ describe('SDK header blocks', () => {
     h.state.current = { session: { currentUser: { isRecorder: true } } };
     await renderElement(createElement(HeaderMenu));
     expect(container.querySelector('[data-testid="header-menus"]')).not.toBeNull();
+  });
+
+  it('supports an opt-in visible menu label from the existing translation', async () => {
+    await renderElement(createElement(HeaderMenu, { showLabel: true }));
+
+    const button = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="header.menus.menu"]',
+    );
+    expect(button).not.toBeNull();
+    expect(button?.querySelector('.header-menu-label')?.textContent).toBe('header.menus.menu');
+    expect(
+      container.querySelector('[data-testid="header-menus"]')?.getAttribute('data-hide-leave-item'),
+    ).toBe('false');
+  });
+
+  it('can hide the duplicate leave item when a template shows the exit directly', async () => {
+    await renderElement(createElement(HeaderMenu, { hideLeaveItem: true }));
+
+    expect(
+      container.querySelector('[data-testid="header-menus"]')?.getAttribute('data-hide-leave-item'),
+    ).toBe('true');
   });
 });

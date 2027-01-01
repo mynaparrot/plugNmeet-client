@@ -39,6 +39,7 @@ import MenuItemHelper from '../../../../helpers/ui/menuItemHelper';
 const AdminMenus = () => {
   const dispatch = useAppDispatch();
   const { t } = useTranslation();
+  const isAdmin = useAppSelector((state) => !!state.session.currentUser?.metadata?.isAdmin);
 
   const isActiveRtmpBroadcasting = useAppSelector(
     (state) => state.session.isActiveRtmpBroadcasting,
@@ -91,6 +92,10 @@ const AdminMenus = () => {
   // The agent owns the workspace surfaces, so they are not toggled from here.
   const isAiWorkspaceControlled = useAppSelector(isWorkspaceControlledByAIAgent);
   const isAiAgentAllowed = !!metadata?.roomFeatures?.insightsFeatures?.aiAgentFeatures?.isAllow;
+
+  if (!isAdmin) {
+    return null;
+  }
 
   return (
     <>

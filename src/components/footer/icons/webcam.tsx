@@ -36,7 +36,11 @@ import {
   useNativePublisherStatus,
 } from '../../../helpers/nativeBridge';
 
-const WebcamIcon = () => {
+interface IWebcamIconProps {
+  menuPlacement?: 'top' | 'bottom';
+}
+
+const WebcamIcon = ({ menuPlacement }: IWebcamIconProps = {}) => {
   const dispatch = useAppDispatch();
   const currentRoom = getMediaServerConnRoom();
   const { t } = useTranslation();
@@ -328,6 +332,7 @@ const WebcamIcon = () => {
               isHybrid={hybrid}
               toggleWebcam={toggleWebcam}
               isLocked={isWebcamLocked}
+              placement={menuPlacement}
             />
           )}
         </div>

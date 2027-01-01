@@ -23,6 +23,7 @@ interface IWebcamMenuItemsProps {
   isHybrid: boolean;
   toggleWebcam: () => void;
   isLocked?: boolean;
+  placement?: 'top' | 'bottom';
 }
 
 const WebcamMenuItems = ({
@@ -30,6 +31,7 @@ const WebcamMenuItems = ({
   currentRoom,
   isHybrid,
   isLocked,
+  placement = 'top',
 }: IWebcamMenuItemsProps) => {
   const dispatch = useAppDispatch();
   const { t } = useTranslation();
@@ -97,7 +99,7 @@ const WebcamMenuItems = ({
   return (
     <MenuItems
       unmount={false}
-      anchor="top end"
+      anchor={placement === 'bottom' ? 'bottom end' : 'top end'}
       transition
       className="menu z-10 border border-Gray-100 dark:border-Gray-700 bg-white dark:bg-dark-primary shadow-lg rounded-2xl p-2 w-max focus:outline-hidden [--anchor-gap:8px] transition ease-out data-[closed]:scale-95 data-[closed]:opacity-0 data-[enter]:duration-200 data-[leave]:duration-150"
     >

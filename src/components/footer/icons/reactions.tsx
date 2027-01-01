@@ -17,7 +17,11 @@ import { addReaction, REACTION_EMOJIS } from '../../../store/slices/reactionsSli
 import { ReactionsIconSVG } from '../../../assets/Icons/ReactionsIconSVG';
 import { HandsIconSVG } from '../../../assets/Icons/HandsIconSVG';
 
-const ReactionsIcon = () => {
+interface IReactionsIconProps {
+  placement?: 'top' | 'bottom';
+}
+
+const ReactionsIcon = ({ placement = 'top' }: IReactionsIconProps = {}) => {
   const { t } = useTranslation();
   const conn = getNatsConn();
   const dispatch = useAppDispatch();
@@ -157,7 +161,11 @@ const ReactionsIcon = () => {
 
             <PopoverPanel
               transition
-              className="absolute bottom-full start-1/2 ltr:-translate-x-1/2 rtl:translate-x-1/2 mb-3 z-50 transition ease-out data-[closed]:scale-95 data-[closed]:opacity-0 data-[enter]:duration-200 data-[leave]:duration-150"
+              className={
+                placement === 'bottom'
+                  ? 'absolute top-full start-1/2 ltr:-translate-x-1/2 rtl:translate-x-1/2 mt-3 z-50 transition ease-out data-[closed]:scale-95 data-[closed]:opacity-0 data-[enter]:duration-200 data-[leave]:duration-150'
+                  : 'absolute bottom-full start-1/2 ltr:-translate-x-1/2 rtl:translate-x-1/2 mb-3 z-50 transition ease-out data-[closed]:scale-95 data-[closed]:opacity-0 data-[enter]:duration-200 data-[leave]:duration-150'
+              }
             >
               <div className="flex flex-col gap-2 p-2 rounded-2xl bg-white dark:bg-dark-primary border border-Gray-100 dark:border-Gray-700 shadow-lg">
                 {canReact && (

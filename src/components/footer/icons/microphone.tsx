@@ -55,7 +55,11 @@ import {
   useNativePublisherStatus,
 } from '../../../helpers/nativeBridge';
 
-const MicrophoneIcon = () => {
+interface IMicrophoneIconProps {
+  menuPlacement?: 'top' | 'bottom';
+}
+
+const MicrophoneIcon = ({ menuPlacement = 'top' }: IMicrophoneIconProps = {}) => {
   const dispatch = useAppDispatch();
   const { t } = useTranslation();
   const currentRoom = getMediaServerConnRoom();
@@ -551,6 +555,7 @@ const MicrophoneIcon = () => {
               isMicMuted={isMicMuted}
               hybrid={hybrid}
               isLocked={isLocked}
+              placement={menuPlacement}
             />
           )}
         </div>

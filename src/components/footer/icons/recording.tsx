@@ -11,8 +11,14 @@ import useLocalRecording from './recording/useLocalRecording';
 import useCloudRecording from './recording/useCloudRecording';
 import { addUserNotification } from '../../../store/slices/roomSettingsSlice';
 import { RecIconSVG } from '../../../assets/Icons/RecIconSVG';
+import { RecordIconSVG } from '../../../assets/Icons/RecordIconSVG';
 
-const RecordingIcon = () => {
+interface IRecordingIconProps {
+  /** Opt-in universally recognizable record symbol for header placements. */
+  recordSymbol?: boolean;
+}
+
+const RecordingIcon = ({ recordSymbol = false }: IRecordingIconProps = {}) => {
   const dispatch = useAppDispatch();
   const {
     hasError: localRecordingError,
@@ -265,7 +271,11 @@ const RecordingIcon = () => {
       >
         <div className={innerDivClasses}>
           <span className="tooltip">{tooltipText}</span>
-          <RecIconSVG classes="h-[7px] w-auto" />
+          {recordSymbol ? (
+            <RecordIconSVG classes="record-symbol h-4 3xl:h-5 w-auto" />
+          ) : (
+            <RecIconSVG classes="h-[7px] w-auto" />
+          )}
         </div>
       </button>
     </>

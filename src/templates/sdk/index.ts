@@ -40,6 +40,7 @@ export {
   closePanel,
   openDialog,
   openPanel,
+  refreshWhiteboard,
   setSharedNotepadActive,
   setWhiteboardActive,
   switchTemplate,
@@ -68,6 +69,7 @@ export type { IUseVideoLayoutParams } from '../../components/main-area/hooks/use
 export { useMainAreaState } from '../../components/main-area/hooks/useMainAreaState';
 export { useMainAreaCustomCSS } from '../../components/main-area/hooks/useMainAreaCustomCSS';
 export type { IUseMainAreaCustomCSS } from '../../components/main-area/hooks/useMainAreaCustomCSS';
+export { getSharedNotepadPlacement, isCentralNotepadVisible } from '../../helpers/aiAgentSession';
 export { APP_LAYOUT_CLASSES } from '../../helpers/dimensions';
 
 export {
@@ -79,6 +81,9 @@ export {
   SidePanel,
 } from './blocks/panels';
 export type { PanelBlockProps, SharedNotepadProps, SidePanelProps } from './blocks/panels';
+
+export { default as AdminMenus } from '../../components/footer/icons/menus/adminMenus';
+export { default as IconsInMenu } from '../../components/footer/icons/menus/iconsInMenu';
 
 export {
   AIAgentStatus,

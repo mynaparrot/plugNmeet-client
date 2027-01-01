@@ -201,6 +201,29 @@ describe('HeaderMenus', () => {
     expect(items!.querySelector('button[aria-expanded]')).not.toBeNull();
   });
 
+  it('can omit the duplicate exit item while keeping settings and extra items', async () => {
+    await act(async () => {
+      root?.render(
+        createElement(HeaderMenus, {
+          onOpenAlert: handlers.onOpenAlert,
+          onOpenExportHub: handlers.onOpenExportHub,
+          extraItems: createElement('span', { 'data-testid': 'custom-menu-item' }),
+          hideLeaveItem: true,
+        }),
+      );
+    });
+
+    const items = container.querySelector<HTMLElement>('[data-testid="header-menu-items"]');
+    expect(items).not.toBeNull();
+    expect(
+      Array.from(items!.querySelectorAll('[data-testid="shared-menu-item"]')).map(
+        (item) => item.textContent,
+      ),
+    ).toEqual(['header.menus.settings', 'header.menus.keyboard-shortcuts']);
+    expect(items!.querySelector('[data-testid="custom-menu-item"]')).not.toBeNull();
+    expect(items!.textContent).not.toContain('header.menus.logout');
+  });
+
   it('preserves the standard action callbacks', async () => {
     h.state.current.session.currentUser.metadata.isAdmin = true;
     await renderMenus();

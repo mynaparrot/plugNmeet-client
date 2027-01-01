@@ -54,10 +54,12 @@ import bottomIconsReducer, {
   updateTotalUnreadChatMsgs,
 } from '../../../store/slices/bottomIconsActivitySlice';
 import * as stageCoordinator from '../../../engine/controllers/stageCoordinator';
+import { triggerRefreshWhiteboard } from '../../../store/slices/whiteboard';
 import {
   closePanel,
   openDialog,
   openPanel,
+  refreshWhiteboard,
   setSharedNotepadActive,
   setWhiteboardActive,
   switchTemplate,
@@ -193,11 +195,14 @@ describe('stage actions', () => {
 
 describe('panel actions', () => {
   it('opens each allowed panel with the existing side-panel action', () => {
-    const targets: Array<[PanelId, 'CHAT' | 'PARTICIPANTS' | 'POLLS' | 'BREAKOUT_ROOMS']> = [
+    const targets: Array<
+      [PanelId, 'CHAT' | 'PARTICIPANTS' | 'POLLS' | 'BREAKOUT_ROOMS' | 'SHARED_NOTEPAD']
+    > = [
       ['chat', 'CHAT'],
       ['participants', 'PARTICIPANTS'],
       ['polls', 'POLLS'],
       ['breakoutRooms', 'BREAKOUT_ROOMS'],
+      ['notepad', 'SHARED_NOTEPAD'],
     ];
 
     for (const [id, panel] of targets) {
@@ -252,6 +257,11 @@ describe('panel actions', () => {
   it('closes the active panel through the existing action', () => {
     closePanel();
     expect(dispatch).toHaveBeenCalledWith(setActiveSidePanel(null));
+  });
+
+  it('refreshes the whiteboard through the existing signal action', () => {
+    refreshWhiteboard();
+    expect(dispatch).toHaveBeenCalledWith(triggerRefreshWhiteboard());
   });
 });
 

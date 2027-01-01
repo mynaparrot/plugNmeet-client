@@ -43,15 +43,33 @@ vi.mock('../../../engine/controllers/landing/useE2EEKeyController', () => ({
 
 vi.mock('../../../components/footer/icons/microphone', async () => {
   const React = await import('react');
-  return { default: () => React.createElement('div', { 'data-testid': 'mic-control' }) };
+  return {
+    default: ({ menuPlacement }: { menuPlacement?: string } = {}) =>
+      React.createElement('div', {
+        'data-testid': 'mic-control',
+        'data-menu-placement': menuPlacement ?? '',
+      }),
+  };
 });
 vi.mock('../../../components/footer/icons/webcam', async () => {
   const React = await import('react');
-  return { default: () => React.createElement('div', { 'data-testid': 'webcam-control' }) };
+  return {
+    default: ({ menuPlacement }: { menuPlacement?: string } = {}) =>
+      React.createElement('div', {
+        'data-testid': 'webcam-control',
+        'data-menu-placement': menuPlacement ?? '',
+      }),
+  };
 });
 vi.mock('../../../components/footer/icons/screenshare', async () => {
   const React = await import('react');
-  return { default: () => React.createElement('div', { 'data-testid': 'screenshare-control' }) };
+  return {
+    default: ({ showOnCompact }: { showOnCompact?: boolean } = {}) =>
+      React.createElement('div', {
+        'data-testid': 'screenshare-control',
+        'data-show-on-compact': String(!!showOnCompact),
+      }),
+  };
 });
 vi.mock('../../../components/footer/icons/whiteboard', async () => {
   const React = await import('react');
@@ -59,7 +77,13 @@ vi.mock('../../../components/footer/icons/whiteboard', async () => {
 });
 vi.mock('../../../components/footer/icons/reactions', async () => {
   const React = await import('react');
-  return { default: () => React.createElement('div', { 'data-testid': 'reactions-control' }) };
+  return {
+    default: ({ placement }: { placement?: string } = {}) =>
+      React.createElement('div', {
+        'data-testid': 'reactions-control',
+        'data-placement': placement ?? '',
+      }),
+  };
 });
 vi.mock('../../../components/footer/icons/sharedNotePad', async () => {
   const React = await import('react');
@@ -79,7 +103,13 @@ vi.mock('../../../components/footer/icons/translation', async () => {
 });
 vi.mock('../../../components/footer/icons/recording', async () => {
   const React = await import('react');
-  return { default: () => React.createElement('div', { 'data-testid': 'recording-control' }) };
+  return {
+    default: ({ recordSymbol }: { recordSymbol?: boolean } = {}) =>
+      React.createElement('div', {
+        'data-testid': 'recording-control',
+        'data-record-symbol': String(!!recordSymbol),
+      }),
+  };
 });
 vi.mock('../../../components/footer/icons/insightAiTextChat', async () => {
   const React = await import('react');
@@ -109,7 +139,9 @@ vi.mock('../../../components/footer/icons/menus', async () => {
 });
 vi.mock('../../../components/footer/icons/endMeeting', async () => {
   const React = await import('react');
-  return { default: () => React.createElement('div', { 'data-testid': 'leave-button' }) };
+  return {
+    default: () => React.createElement('div', { 'data-testid': 'leave-button' }),
+  };
 });
 
 import {
@@ -422,5 +454,80 @@ describe('SDK control blocks', () => {
     expect(
       container.querySelector('[data-testid="more-menu"] [data-testid="custom-menu-item"]'),
     ).not.toBeNull();
+  });
+
+  it('keeps control block defaults free of opt-in header placement and visibility props', async () => {
+    await renderBlock(MicIcon);
+    expect(
+      container.querySelector('[data-testid="mic-control"]')?.getAttribute('data-menu-placement'),
+    ).toBe('');
+    await renderBlock(WebcamIcon);
+    expect(
+      container
+        .querySelector('[data-testid="webcam-control"]')
+        ?.getAttribute('data-menu-placement'),
+    ).toBe('');
+    await renderBlock(ScreenShareIcon);
+    expect(
+      container
+        .querySelector('[data-testid="screenshare-control"]')
+        ?.getAttribute('data-show-on-compact'),
+    ).toBe('false');
+    await renderBlock(ReactionsIcon);
+    expect(
+      container.querySelector('[data-testid="reactions-control"]')?.getAttribute('data-placement'),
+    ).toBe('');
+
+    h.state.current = makeState({ admin: true });
+    await renderBlock(RecordingIcon);
+    expect(
+      container
+        .querySelector('[data-testid="recording-control"]')
+        ?.getAttribute('data-record-symbol'),
+    ).toBe('false');
+  });
+
+  it('forwards opt-in header placement and compact visibility props', async () => {
+    await act(async () => {
+      root?.render(createElement(MicIcon, { menuPlacement: 'bottom' }));
+    });
+    expect(
+      container.querySelector('[data-testid="mic-control"]')?.getAttribute('data-menu-placement'),
+    ).toBe('bottom');
+
+    await act(async () => {
+      root?.render(createElement(WebcamIcon, { menuPlacement: 'bottom' }));
+    });
+    expect(
+      container
+        .querySelector('[data-testid="webcam-control"]')
+        ?.getAttribute('data-menu-placement'),
+    ).toBe('bottom');
+
+    await act(async () => {
+      root?.render(createElement(ScreenShareIcon, { showOnCompact: true }));
+    });
+    expect(
+      container
+        .querySelector('[data-testid="screenshare-control"]')
+        ?.getAttribute('data-show-on-compact'),
+    ).toBe('true');
+
+    await act(async () => {
+      root?.render(createElement(ReactionsIcon, { placement: 'bottom' }));
+    });
+    expect(
+      container.querySelector('[data-testid="reactions-control"]')?.getAttribute('data-placement'),
+    ).toBe('bottom');
+
+    h.state.current = makeState({ admin: true });
+    await act(async () => {
+      root?.render(createElement(RecordingIcon, { recordSymbol: true }));
+    });
+    expect(
+      container
+        .querySelector('[data-testid="recording-control"]')
+        ?.getAttribute('data-record-symbol'),
+    ).toBe('true');
   });
 });

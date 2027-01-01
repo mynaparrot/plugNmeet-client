@@ -26,9 +26,10 @@ interface IMicMenuItemsProps {
   currentRoom: Room;
   hybrid?: boolean;
   isLocked?: boolean;
+  placement?: 'top' | 'bottom';
 }
 
-const MicMenuItems = ({ currentRoom, hybrid, isLocked }: IMicMenuItemsProps) => {
+const MicMenuItems = ({ currentRoom, hybrid, isLocked, placement = 'top' }: IMicMenuItemsProps) => {
   const dispatch = useAppDispatch();
   const { t } = useTranslation();
 
@@ -87,7 +88,7 @@ const MicMenuItems = ({ currentRoom, hybrid, isLocked }: IMicMenuItemsProps) => 
   return (
     <MenuItems
       unmount={false}
-      anchor="top end"
+      anchor={placement === 'bottom' ? 'bottom end' : 'top end'}
       transition
       className="menu z-10 border border-Gray-100 dark:border-Gray-700 bg-white dark:bg-dark-primary shadow-lg rounded-2xl p-2 w-max focus:outline-hidden [--anchor-gap:8px] transition ease-out data-[closed]:scale-95 data-[closed]:opacity-0 data-[enter]:duration-200 data-[leave]:duration-150"
     >

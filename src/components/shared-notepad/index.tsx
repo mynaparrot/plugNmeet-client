@@ -126,13 +126,14 @@ const SharedNotepad = () => {
   }, []);
 
   // A whiteboard-enabled agent session docks the pad so its board stays visible;
-  // the notepad-only workspace keeps the user's central/side choice.
+  // the notepad-only workspace keeps the user's central/side choice. Normal
+  // rooms keep the user's side/floating choice across template remounts.
   useEffect(() => {
     resetFloatingSize();
-    if (canUseCentralNotepad) {
+    if (canUseCentralNotepad || !isAiWorkspaceControlled) {
       return;
     }
-    dispatch(updateIsSharedNotepadDocked(isAiWorkspaceControlled));
+    dispatch(updateIsSharedNotepadDocked(true));
   }, [isAiWorkspaceControlled, canUseCentralNotepad, dispatch, resetFloatingSize]);
 
   const toggleMode = useCallback(() => {

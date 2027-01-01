@@ -18,19 +18,39 @@ import ChatIconComponent from '../../../components/footer/icons/chat';
 import MenusIcon from '../../../components/footer/icons/menus';
 import EndMeetingButton from '../../../components/footer/icons/endMeeting';
 
-export const MicIcon = () => {
+export interface MediaControlProps {
+  /** Opt-in menu direction for top-header controls; default opens upward like the footer. */
+  menuPlacement?: 'top' | 'bottom';
+}
+
+export interface ScreenShareControlProps {
+  /** Keep the direct control visible below md for header layouts. */
+  showOnCompact?: boolean;
+}
+
+export interface ReactionsControlProps {
+  /** Opt-in popover direction for top-header controls; default opens upward like the footer. */
+  placement?: 'top' | 'bottom';
+}
+
+export interface RecordingControlProps {
+  /** Opt-in record circle glyph for header placements; default keeps the REC wordmark. */
+  recordSymbol?: boolean;
+}
+
+export const MicIcon = ({ menuPlacement }: MediaControlProps) => {
   const block = useBlockState('microphone');
-  return block.allowed ? <MicrophoneIcon /> : null;
+  return block.allowed ? <MicrophoneIcon menuPlacement={menuPlacement} /> : null;
 };
 
-export const WebcamIcon = () => {
+export const WebcamIcon = ({ menuPlacement }: MediaControlProps) => {
   const block = useBlockState('webcam');
-  return block.allowed ? <WebcamIconComponent /> : null;
+  return block.allowed ? <WebcamIconComponent menuPlacement={menuPlacement} /> : null;
 };
 
-export const ScreenShareIcon = () => {
+export const ScreenShareIcon = ({ showOnCompact }: ScreenShareControlProps) => {
   const block = useBlockState('screenShareControl');
-  return block.allowed ? <ScreenshareIcon /> : null;
+  return block.allowed ? <ScreenshareIcon showOnCompact={showOnCompact} /> : null;
 };
 
 export const WhiteboardIcon = () => {
@@ -38,9 +58,9 @@ export const WhiteboardIcon = () => {
   return block.allowed ? <WhiteboardIconComponent /> : null;
 };
 
-export const ReactionsIcon = () => {
+export const ReactionsIcon = ({ placement }: ReactionsControlProps) => {
   const block = useBlockState('reactions');
-  return block.allowed ? <ReactionsIconComponent /> : null;
+  return block.allowed ? <ReactionsIconComponent placement={placement} /> : null;
 };
 
 export const NotepadIcon = () => {
@@ -63,9 +83,9 @@ export const TranslationIcon = () => {
   return block.allowed ? <Translation /> : null;
 };
 
-export const RecordingIcon = () => {
+export const RecordingIcon = ({ recordSymbol }: RecordingControlProps) => {
   const block = useBlockState('recording');
-  return block.allowed ? <RecordingIconComponent /> : null;
+  return block.allowed ? <RecordingIconComponent recordSymbol={recordSymbol} /> : null;
 };
 
 export const InsightsAiChatIcon = () => {

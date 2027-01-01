@@ -6,7 +6,12 @@ import { ShareScreenIconSVG } from '../../../assets/Icons/ShareScreenIconSVG';
 import { LockIconSVG } from '../../../assets/Icons/LockIconSVG';
 import useScreenshare from './hooks/useScreenshare';
 
-const ScreenshareIcon = () => {
+interface IScreenshareIconProps {
+  /** Keep the direct control visible below md instead of deferring to an overflow menu. */
+  showOnCompact?: boolean;
+}
+
+const ScreenshareIcon = ({ showOnCompact = false }: IScreenshareIconProps = {}) => {
   const { t } = useTranslation();
   const {
     isScreenShareAllowed,
@@ -33,8 +38,9 @@ const ScreenshareIcon = () => {
   };
 
   const wrapperClasses = clsx(
-    'share-screen hidden md:block relative footer-icon cursor-pointer w-11 3xl:w-[52px] h-11 3xl:h-[52px] rounded-[15px] 3xl:rounded-[18px] border-[3px] 3xl:border-4',
+    'share-screen relative footer-icon cursor-pointer w-11 3xl:w-[52px] h-11 3xl:h-[52px] rounded-[15px] 3xl:rounded-[18px] border-[3px] 3xl:border-4',
     {
+      'hidden md:block': !showOnCompact,
       'focus-ring': true,
       'border-focus-ring dark:border-Gray-800': isActiveShare,
       'border-transparent': !isActiveShare,

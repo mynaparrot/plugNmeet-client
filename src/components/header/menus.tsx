@@ -21,9 +21,16 @@ interface IHeaderMenusProps {
   onOpenAlert(task: string): void;
   onOpenExportHub(): void;
   extraItems?: React.ReactNode;
+  /** Hide the in-menu leave/end item when a template shows the action directly. */
+  hideLeaveItem?: boolean;
 }
 
-const HeaderMenus = ({ onOpenAlert, onOpenExportHub, extraItems }: IHeaderMenusProps) => {
+const HeaderMenus = ({
+  onOpenAlert,
+  onOpenExportHub,
+  extraItems,
+  hideLeaveItem = false,
+}: IHeaderMenusProps) => {
   const dispatch = useAppDispatch();
   const { t } = useTranslation();
 
@@ -116,7 +123,7 @@ const HeaderMenus = ({ onOpenAlert, onOpenExportHub, extraItems }: IHeaderMenusP
 
       {extraItems}
 
-      {(!isBreakoutRoom || canLeaveBreakout) && (
+      {!hideLeaveItem && (!isBreakoutRoom || canLeaveBreakout) && (
         <MenuItemHelper
           onClick={() => onOpenAlert('logout')}
           icon={<LogoutIconSVG classes="h-3.5 w-auto text-primary-color dark:text-Blue2-500" />}

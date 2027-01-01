@@ -9,7 +9,7 @@ Templates are compiled-in presentation modules under `client/src/templates`. Cor
 - `sdk/`: public API surface. Import from `sdk`, `sdk/controls`, `sdk/ui`, `sdk/landing`, or `sdk/unstable` (plus relative files inside `src/templates`). Do not import core `components`, `helpers`, `store`, `engine`, `styles`, or `assets` directly.
 - `registry.ts`: template auto-discovery, id resolution, and default-first ordering in `getTemplates()`.
 - `default/`: complete built-in fallback template.
-- `media-room/`, `stage/`: example templates and reference implementations.
+- `media-room/`, `stage/`, `webinar/`: example templates and reference implementations.
 - `__tests__/` and `*/__tests__/`: registry and template tests.
 - `engine/templates/` (outside this directory): core `TemplateRoot`, screen markers (`data-pnm-screen`, `data-pnm-ready`), `data-template`, fallback, and error boundaries. Templates do not own these.
 - `.gitignore`: local/custom template directories are ignored by default; add new built-in template directories to its allowlist.

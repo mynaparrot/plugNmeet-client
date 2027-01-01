@@ -34,7 +34,16 @@ import { useGetBreakoutRoomsQuery } from '../../../../store/services/breakoutRoo
 import useScreenshare from '../hooks/useScreenshare';
 import MenuItemHelper from '../../../../helpers/ui/menuItemHelper';
 
-const IconsInMenu = () => {
+interface IIconsInMenuProps {
+  /**
+   * Opt-in for a header "More" menu: keep secondary tools available at every width.
+   * Whiteboard stays compact-only because it has a direct desktop control; sharing
+   * is direct at every width there, so it is omitted from the menu.
+   */
+  exposeSecondaryTools?: boolean;
+}
+
+const IconsInMenu = ({ exposeSecondaryTools = false }: IIconsInMenuProps = {}) => {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const {
@@ -190,7 +199,7 @@ const IconsInMenu = () => {
           customClass="md:hidden"
         />
       )}
-      {isScreenShareAllowed && !(isMobileOrTablet && !hybrid) && (
+      {!exposeSecondaryTools && isScreenShareAllowed && !(isMobileOrTablet && !hybrid) && (
         <MenuItemHelper
           onClick={toggleScreenShare}
           icon={<ShareScreenIconSVG classes="w-auto h-4" />}
@@ -205,7 +214,7 @@ const IconsInMenu = () => {
           customClass="md:hidden"
         />
       )}
-      {roomFeatures?.sharedNotePadFeatures?.isActive && (
+      {roomFeatures?.sharedNotePadFeatures?.isActive && !exposeSecondaryTools && (
         <MenuItemHelper
           onClick={toggleSharedNotePad}
           icon={<SharedNotepadIconSVG classes="" />}
@@ -218,7 +227,7 @@ const IconsInMenu = () => {
           customClass="md:hidden"
         />
       )}
-      {isActivePoll && (
+      {!exposeSecondaryTools && isActivePoll && (
         <MenuItemHelper
           onClick={togglePollsPanel}
           icon={<PollsIconSVG classes="" />}
@@ -246,7 +255,7 @@ const IconsInMenu = () => {
                 : t('footer.icons.show-breakout-rooms-panel')
           }
           isActive={isActiveBreakoutRoomsPanel}
-          customClass="md:hidden"
+          customClass={exposeSecondaryTools ? undefined : 'md:hidden'}
         />
       )}
       {isEnabledTranscription && (
@@ -259,7 +268,7 @@ const IconsInMenu = () => {
               : t('footer.icons.show-translation-settings')
           }
           isActive={isActiveDisplaySpeechSettingOptionsModal}
-          customClass="md:hidden"
+          customClass={exposeSecondaryTools ? undefined : 'md:hidden'}
         />
       )}
       {isEnabledAiTextChat && (
@@ -272,7 +281,7 @@ const IconsInMenu = () => {
               : t('footer.icons.show-ai-chat-panel')
           }
           isActive={isActiveAiTextChat}
-          customClass="md:hidden"
+          customClass={exposeSecondaryTools ? undefined : 'md:hidden'}
         />
       )}
     </>
